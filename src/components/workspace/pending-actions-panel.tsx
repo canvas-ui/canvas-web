@@ -67,7 +67,7 @@ const EVENT_REFRESH_MS = 2000
 // `doc <id>` reference (rule summaries, the handler column) that opens the
 // shared document modal, so a reviewer can check what an action would touch
 // before approving it. The row itself toggles expansion — don't bubble.
-function DocLink({ workspaceId, id, children }: { workspaceId: string; id: number; children?: React.ReactNode }) {
+export function DocLink({ workspaceId, id, children }: { workspaceId: string; id: number; children?: React.ReactNode }) {
   const { open } = useDocumentModal()
   const { showToast } = useToast()
   const [opening, setOpening] = useState(false)

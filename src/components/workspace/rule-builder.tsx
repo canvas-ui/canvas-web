@@ -1150,6 +1150,14 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-base font-semibold leading-6">{rule.description || rule.id}</h3>
             {rule.approval === true && <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">needs approval</span>}
+            {rule.proposedBy && !enabled && (
+              <span
+                className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary"
+                title={`Proposed ${new Date(rule.proposedBy.at).toLocaleString()}. Review it, then enable it to put it to work.`}
+              >
+                proposed by {rule.proposedBy.agent}
+              </span>
+            )}
             {rule.cascade === true && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">incl. automation-created</span>}
             {!editable && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" title="This rule uses matchers the builder cannot show; edit it as JSON.">JSON only</span>}
           </div>

@@ -586,9 +586,9 @@ function WorkspaceSettingsContent() {
   // ?addRulePath=backends:/workspace/home/foo&addRuleTarget=dir:/foo — deep
   // link from the backends tree's "Add rule" context-menu item.
   const [searchParams, setSearchParams] = useSearchParams()
-  // ?section=runs|hooks|scripts|pending deep-links a Hooks panel section.
+  // ?section=runs|hooks|scripts|pending|history deep-links a Hooks panel section.
   const sectionParam = searchParams.get('section')
-  const hooksSection = (['pending', 'rules', 'hooks', 'scripts', 'runs'] as const).find((s) => s === sectionParam)
+  const hooksSection = (['pending', 'rules', 'hooks', 'scripts', 'runs', 'history'] as const).find((s) => s === sectionParam)
   const runsHandlerParam = searchParams.get('handler') || undefined
   const runIdParam = searchParams.get('run') || undefined
   const addRuleKind = searchParams.get('addRuleKind')

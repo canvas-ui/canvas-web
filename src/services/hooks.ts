@@ -28,6 +28,26 @@ export async function deleteHook(workspaceId: string, path: string): Promise<voi
   await api.delete(`${hooksBase(workspaceId)}/${path}`)
 }
 
+/** What agent tokens may do with hooks, rules and scripts (workspace `hooks.agentAccess`). */
+export type AgentAccess = 'none' | 'read' | 'propose' | 'write'
+
+export const AGENT_ACCESS_HELP: Record<AgentAccess, string> = {
+  none: 'Agents cannot see or change automation.',
+  read: 'Agents can read rules, hooks, scripts and runs.',
+  propose: 'Agents can add rules. They stay disabled until you enable them.',
+  write: 'Agents can edit rules, hooks and scripts and run them. Full trust.',
+}
+
+export async function getAgentAccess(workspaceId: string): Promise<AgentAccess> {
+  const res = await api.get<{ agentAccess: AgentAccess }>(`${hooksBase(workspaceId)}/settings`)
+  return res?.agentAccess ?? 'none'
+}
+
+export async function setAgentAccess(workspaceId: string, agentAccess: AgentAccess): Promise<AgentAccess> {
+  const res = await api.put<{ agentAccess: AgentAccess }>(`${hooksBase(workspaceId)}/settings`, { agentAccess })
+  return res?.agentAccess ?? agentAccess
+}
+
 // An `example-`, `disabled-` or (legacy) `_` prefix on the filename marks a
 // hook as inactive; the engine skips those. Toggling enable/disable is just a
 // rename: enabling strips the prefix, disabling prepends `disabled-`.
@@ -108,6 +128,8 @@ export interface HookRule {
   editable?: string[]
   /** Expire undecided proposals after e.g. '24h', '15m' or ms. */
   ttl?: string | number
+  /** Set by the server on a rule an agent added; it stays disabled until a user enables it. */
+  proposedBy?: { agent: string; at: string }
   /** `event` is one name or an array (any-of). */
   when: { event: string | string[]; [key: string]: unknown }
   then: HookRuleAction[]
@@ -564,3 +586,51 @@ export async function appendHookRules(workspaceId: string, rule: HookRule | Hook
 }
 
 export const addAutoLinkRule = appendHookRules
+
+/** One line of the workspace transaction log (canvas-server docs/transaction-log.md). */
+export interface Transaction {
+  ts: string
+  /** insert, update, move, link, unlink, delete, or a tree event name (tree.path.inserted, …). */
+  op: string
+  id?: number
+  schema?: string
+  title?: string
+  /** Tree-qualified: ctx:/projects/x, dir:/Archive, backends:/imap/account/INBOX. */
+  paths?: string[]
+  /** user:<email>, user:owner, agent:<name>, share-token, rule, hook, backfill, replay or system. */
+  by: string
+  via?: string
+  origin?: string
+  causedBy?: string
+  from?: string
+  url?: string
+  mime?: string
+  features?: string[]
+  moved?: { from: string; to: string }
+  recursive?: boolean
+  silent?: boolean
+}
+
+export interface TransactionFilter {
+  op?: string
+  schema?: string
+  by?: string
+  path?: string
+  documentId?: number
+  q?: string
+  before?: string
+  limit?: number
+}
+
+export async function listTransactions(
+  workspaceId: string,
+  filter: TransactionFilter = {},
+): Promise<{ entries: Transaction[]; nextBefore: string | null }> {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filter)) {
+    if (value !== undefined && value !== '') params.set(key, String(value))
+  }
+  const query = params.toString()
+  const res = await api.get<{ entries: Transaction[]; nextBefore?: string | null }>(`/workspaces/${workspaceId}/transactions${query ? `?${query}` : ''}`)
+  return { entries: res?.entries || [], nextBefore: res?.nextBefore ?? null }
+}

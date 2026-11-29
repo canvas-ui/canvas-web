@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Plus, Save, Trash2, RefreshCw, Power, PowerOff, GitBranch, BookOpen, History, RotateCcw, Maximize2, Minimize2, Inbox, Play, Sparkles, Terminal, SlidersHorizontal, ScrollText, X, ChevronDown } from 'lucide-react'
+import { Plus, Save, Trash2, RefreshCw, Power, PowerOff, GitBranch, BookOpen, History, RotateCcw, Maximize2, Minimize2, Inbox, Play, Sparkles, Terminal, SlidersHorizontal, ScrollText, X, ChevronDown, Activity } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CodeEditor } from '@/components/ui/code-editor'
@@ -28,6 +28,10 @@ import {
   setBackfillLimit,
   clampBackfillLimit,
   BACKFILL_MAX_LIMIT,
+  getAgentAccess,
+  setAgentAccess,
+  AGENT_ACCESS_HELP,
+  type AgentAccess,
   type HookFile,
   type HooksMeta,
   type HookRun,
@@ -37,8 +41,9 @@ import { listScripts, getScript, saveScript, deleteScript } from '@/services/scr
 import { RuleBuilder } from '@/components/workspace/rule-builder'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
 import { PendingActionsPanel } from '@/components/workspace/pending-actions-panel'
+import { TransactionLogPanel } from '@/components/workspace/transaction-log-panel'
 
-type Section = 'pending' | 'rules' | 'hooks' | 'scripts' | 'runs'
+type Section = 'pending' | 'rules' | 'hooks' | 'scripts' | 'runs' | 'history'
 
 interface HooksPanelProps {
   workspaceId: string
@@ -104,6 +109,20 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
   const [replayingId, setReplayingId] = useState<string | null>(null)
   const [isMaximized, setIsMaximized] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
+  const [agentAccess, setAgentAccessState] = useState<AgentAccess | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    getAgentAccess(workspaceId).then((level) => { if (!cancelled) setAgentAccessState(level) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [workspaceId])
+  const changeAgentAccess = async (level: AgentAccess) => {
+    try {
+      setAgentAccessState(await setAgentAccess(workspaceId, level))
+      showToast({ title: 'Agent access', description: AGENT_ACCESS_HELP[level] })
+    } catch (error) {
+      showToast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to change agent access', variant: 'destructive' })
+    }
+  }
   const [runningPath, setRunningPath] = useState<string | null>(null)
   // Backfill batch size (documents per pass), shared by rule backfills and
   // hook runs; persisted per browser.
@@ -146,12 +165,12 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
     ? { list: listScripts, get: getScript, save: saveScript, del: deleteScript }
     : { list: listHooks, get: getHook, save: saveHook, del: deleteHook }
 
-  // Sections owning their own data (RuleBuilder / PendingActionsPanel) skip
+  // Sections owning their own data (RuleBuilder, PendingActionsPanel, TransactionLogPanel) skip
   // the shared file loader; `isFileSection` gates the file-list + editor UI.
   const isFileSection = section === 'hooks' || section === 'scripts'
 
   const loadFiles = async () => {
-    if (section === 'rules' || section === 'pending') return
+    if (section === 'rules' || section === 'pending' || section === 'history') return
     if (section === 'runs') {
       try {
         setIsLoading(true)
@@ -358,6 +377,21 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
             programmable big brother; scripts are the shell helpers hooks spawn. Everything
             commits to the workspace git repo.
           </p>
+          {agentAccess && (
+            <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              Agents
+              <select
+                className="h-7 rounded-md border bg-background px-1.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                value={agentAccess}
+                onChange={(e) => changeAgentAccess(e.target.value as AgentAccess)}
+              >
+                {(Object.keys(AGENT_ACCESS_HELP) as AgentAccess[]).map((level) => (
+                  <option key={level} value={level}>{level}</option>
+                ))}
+              </select>
+              <span>{AGENT_ACCESS_HELP[agentAccess]} Approvals are always yours.</span>
+            </label>
+          )}
         </div>
         <div className="flex min-w-0 flex-col gap-2 @3xl:max-w-[60%] @3xl:flex-row @3xl:items-center">
           <div className="w-full min-w-0 @3xl:w-auto">
@@ -371,6 +405,7 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
                 { id: 'hooks', label: 'Hooks', icon: GitBranch },
                 { id: 'scripts', label: 'Scripts', icon: Terminal },
                 { id: 'runs', label: 'Runs', icon: History },
+                { id: 'history', label: 'History', icon: Activity },
               ]}
             />
           </div>
@@ -421,6 +456,8 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
       {section === 'pending' && (
         <PendingActionsPanel workspaceId={workspaceId} onPendingCount={setPendingCount} />
       )}
+
+      {section === 'history' && <TransactionLogPanel workspaceId={workspaceId} />}
 
       {section === 'rules' && (
         <RuleBuilder

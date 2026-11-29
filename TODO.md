@@ -10,6 +10,20 @@ everything; only what has been thought through.
 
 ---
 
+## History tab: open items
+
+The Automation panel's History tab lists the workspace transaction log
+(`GET /workspaces/:id/transactions`, canvas-server `docs/transaction-log.md`).
+Not covered yet:
+
+- An automated entry carries `causedBy` (the triggering event id), but the
+  runs list cannot be filtered by event id, so a row does not link to the run
+  that wrote it. Needs an `eventId` filter on `GET /hooks/runs`.
+- The list reloads on demand only; it does not follow workspace events.
+- No date range inputs, although the API takes `since` and `until`.
+
+---
+
 ## Creating on connected backends: open items (2026-11-18)
 
 The toolbox todo form and the Calendar event panel create on connected
