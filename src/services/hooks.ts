@@ -375,12 +375,13 @@ export async function getRun(workspaceId: string, runId: string): Promise<HookRu
 
 export async function listRuns(
   workspaceId: string,
-  opts: { limit?: number; handler?: string; event?: string; failed?: boolean } = {},
+  opts: { limit?: number; handler?: string; event?: string; eventId?: string; failed?: boolean } = {},
 ): Promise<HookRun[]> {
   const params = new URLSearchParams()
   if (opts.limit) params.set('limit', String(opts.limit))
   if (opts.handler) params.set('handler', opts.handler)
   if (opts.event) params.set('event', opts.event)
+  if (opts.eventId) params.set('eventId', opts.eventId)
   if (opts.failed) params.set('failed', 'true')
   const query = params.toString()
   const res = await api.get<HookRun[]>(`${hooksBase(workspaceId)}/runs${query ? `?${query}` : ''}`)
@@ -618,6 +619,9 @@ export interface TransactionFilter {
   path?: string
   documentId?: number
   q?: string
+  /** ISO times: entries at or after `since`, before `until`. */
+  since?: string
+  until?: string
   before?: string
   limit?: number
 }

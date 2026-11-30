@@ -42,13 +42,25 @@ interface Filters {
   schema: string
   path: string
   q: string
+  /** Local calendar days (yyyy-mm-dd), both inclusive. */
+  from: string
+  to: string
   documentId: number | null
 }
 
-const NO_FILTERS: Filters = { op: '', by: '', schema: '', path: '', q: '', documentId: null }
+const NO_FILTERS: Filters = { op: '', by: '', schema: '', path: '', q: '', from: '', to: '', documentId: null }
+
+/** Start of a local calendar day as an ISO time, `offsetDays` later. */
+function dayStart(day: string, offsetDays = 0): string | undefined {
+  const [year, month, date] = day.split('-').map(Number)
+  const start = new Date(year, month - 1, date + offsetDays)
+  return Number.isNaN(start.getTime()) ? undefined : start.toISOString()
+}
 
 function toQuery(filters: Filters): TransactionFilter {
   return {
+    since: filters.from ? dayStart(filters.from) : undefined,
+    until: filters.to ? dayStart(filters.to, 1) : undefined,
     op: filters.op, by: filters.by, schema: filters.schema.trim(), path: filters.path.trim(), q: filters.q.trim(),
     documentId: filters.documentId ?? undefined,
   }
@@ -64,7 +76,11 @@ function describeTarget(entry: Transaction): string {
  * The workspace transaction log: what was added, changed, filed, unfiled and
  * deleted, by whom and where, newest first.
  */
-export function TransactionLogPanel({ workspaceId }: { workspaceId: string }) {
+export function TransactionLogPanel({ workspaceId, onShowRuns }: {
+  workspaceId: string
+  /** Open the runs an event started (the `causedBy` of an automated entry). */
+  onShowRuns?: (eventId: string) => void
+}) {
   const { showToast } = useToast()
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   // Text filters apply on Enter or blur; the draft holds what is being typed.
@@ -149,6 +165,14 @@ export function TransactionLogPanel({ workspaceId }: { workspaceId: string }) {
           className="h-8 min-w-32 flex-1 text-xs" placeholder="Search title, sender, url, path"
           value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} onBlur={commitDraft} onKeyDown={onEnter}
         />
+        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          from
+          <input type="date" className={SELECT_CLASS} value={filters.from} max={filters.to || undefined} onChange={(e) => applyFilters({ from: e.target.value })} />
+        </label>
+        <label className="flex items-center gap-1 text-xs text-muted-foreground">
+          to
+          <input type="date" className={SELECT_CLASS} value={filters.to} min={filters.from || undefined} onChange={(e) => applyFilters({ to: e.target.value })} />
+        </label>
         {filters.documentId !== null && (
           <button
             type="button"
@@ -235,6 +259,15 @@ export function TransactionLogPanel({ workspaceId }: { workspaceId: string }) {
                         <span className="ml-1.5 text-[10px] uppercase tracking-wide rounded bg-muted-foreground/15 px-1 py-0.5 text-muted-foreground">{entry.origin}</span>
                       )}
                       {entry.via && <span className="block text-muted-foreground">{entry.via}</span>}
+                      {entry.causedBy && onShowRuns && (
+                        <button
+                          type="button" className="block text-primary underline-offset-2 hover:underline"
+                          title="Show the rule or hook run that wrote this"
+                          onClick={() => onShowRuns(entry.causedBy as string)}
+                        >
+                          show run
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )

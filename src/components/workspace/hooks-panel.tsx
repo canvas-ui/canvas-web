@@ -91,6 +91,8 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
   const [runsFailedOnly, setRunsFailedOnly] = useState(false)
   // Runs filtered to one rule / hook (from a rule card's "ran N×" or ?handler=).
   const [runsHandler, setRunsHandler] = useState<string | null>(initialRunsHandler || null)
+  // Runs of one event only: set from a History entry's "show run".
+  const [runsEventId, setRunsEventId] = useState<string | null>(null)
   // Expanded run (execution trace), fetched on demand from GET /runs/:runId.
   const [openRun, setOpenRun] = useState<{ runId: string; run: HookRun | null; error?: string } | null>(
     initialRunId ? { runId: initialRunId, run: null } : null,
@@ -174,7 +176,7 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
     if (section === 'runs') {
       try {
         setIsLoading(true)
-        setRuns(await listRuns(workspaceId, { limit: 100, failed: runsFailedOnly || undefined, handler: runsHandler || undefined }))
+        setRuns(await listRuns(workspaceId, { limit: 100, failed: runsFailedOnly || undefined, handler: runsHandler || undefined, eventId: runsEventId || undefined }))
       } catch {
         showToast({ title: 'Error', description: 'Failed to load hook runs', variant: 'destructive' })
       } finally {
@@ -193,7 +195,7 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
   }
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { loadFiles() }, [workspaceId, section, runsFailedOnly, runsHandler])
+  useEffect(() => { loadFiles() }, [workspaceId, section, runsFailedOnly, runsHandler, runsEventId])
 
   const switchSection = (next: Section) => {
     if (next === section) return
@@ -428,6 +430,16 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
                   {runsHandler} <X className="h-3 w-3" />
                 </button>
               )}
+              {runsEventId && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2.5 py-1 font-mono text-xs hover:bg-muted"
+                  title="Showing the runs one event started. Click to clear."
+                  onClick={() => setRunsEventId(null)}
+                >
+                  event {runsEventId.slice(0, 8)} <X className="h-3 w-3" />
+                </button>
+              )}
               <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
                 <input type="checkbox" checked={runsFailedOnly} onChange={(e) => setRunsFailedOnly(e.target.checked)} />
                 failed only
@@ -457,7 +469,12 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
         <PendingActionsPanel workspaceId={workspaceId} onPendingCount={setPendingCount} />
       )}
 
-      {section === 'history' && <TransactionLogPanel workspaceId={workspaceId} />}
+      {section === 'history' && (
+        <TransactionLogPanel
+          workspaceId={workspaceId}
+          onShowRuns={(eventId) => { setRunsHandler(null); setRunsFailedOnly(false); setRunsEventId(eventId); switchSection('runs') }}
+        />
+      )}
 
       {section === 'rules' && (
         <RuleBuilder
@@ -487,7 +504,9 @@ export function HooksPanel({ workspaceId, prefillRule, onPrefillConsumed, initia
             <p className="text-sm text-muted-foreground p-3">Loading...</p>
           ) : runs.length === 0 ? (
             <p className="text-sm text-muted-foreground p-3">
-              No runs recorded yet{runsFailedOnly ? ' (failed only)' : ''}. Runs appear here every time a rule or hook executes.
+              {runsEventId
+                ? 'No run of that event is in the run log any more. It keeps the most recent runs only.'
+                : `No runs recorded yet${runsFailedOnly ? ' (failed only)' : ''}. Runs appear here every time a rule or hook executes.`}
             </p>
           ) : (
             <table className="w-full text-sm">
