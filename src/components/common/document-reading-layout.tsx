@@ -41,10 +41,15 @@ function ReadingLayout({ workspaceId, scope, documents, loading, children, autoO
     setSelected(item.id)
     try { sessionStorage.setItem(storageKey, String(item.id)) } catch { /* Keep selection in memory. */ }
   }, [workspaceId, storageKey])
+  // Maximize is kept here, not in the card: stepping to the next picture
+  // swaps the card for the next document's.
+  const [maximized, setMaximized] = useState(false)
   const value = useMemo<SideViewContextValue>(() => ({
     entry: document ? { document, workspaceId } : null,
-    alwaysOn: true, open, preview: open, replace: open, close: () => setVisible(false),
-  }), [document, workspaceId, open])
+    location: document ? { workspaceId, documentId: document.id, section: 'view', maximized } : null,
+    update: change => { if (change.maximized !== undefined) setMaximized(change.maximized) },
+    alwaysOn: true, open, preview: open, replace: open, close: () => { setVisible(false); setMaximized(false) },
+  }), [document, workspaceId, open, maximized])
   return <SideViewContext.Provider value={value}>
     <div data-always-reader className="flex h-full min-h-0 min-w-0 flex-1 gap-shell">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</div>

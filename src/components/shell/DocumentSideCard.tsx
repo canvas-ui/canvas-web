@@ -8,6 +8,7 @@ import { getDocumentDisplayInfo } from '@/lib/document-display'
 import { pasteDocumentsToWorkspacePath } from '@/services/workspace'
 import { useSideView, type SideViewEntry } from './use-side-view'
 import { useLiveDocument } from '@/hooks/useLiveDocument'
+import { DocumentStepContext } from '@/components/common/document-host'
 import type { Document } from '@/types/workspace'
 
 function iconFor(document: Document) {
@@ -73,9 +74,11 @@ export function DocumentSideCard({ entry: entryProp, onClose, frame }: { entry?:
       onMaximizedChange={entryProp ? undefined : maximized => sideView.update?.({ maximized })}
     >
       {actions => <div className="document-side-content h-full min-h-0 min-w-0 w-full">
-        <ObjectPropertiesCard key={`${workspaceId}:${document.id}`} document={document} workspaceId={workspaceId} onChanged={onChanged} compact tabActions={actions}
-          initialTab={entryProp ? undefined : sideView.location?.section}
-          onTabChange={entryProp ? undefined : section => sideView.update?.({ section })} />
+        <DocumentStepContext.Provider value={entryProp || !sideView.replace ? null : next => sideView.replace?.(next, workspaceId)}>
+          <ObjectPropertiesCard key={`${workspaceId}:${document.id}`} document={document} workspaceId={workspaceId} onChanged={onChanged} compact tabActions={actions}
+            initialTab={entryProp ? undefined : sideView.location?.section}
+            onTabChange={entryProp ? undefined : section => sideView.update?.({ section })} />
+        </DocumentStepContext.Provider>
       </div>}
     </B5Card>
   )

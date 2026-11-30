@@ -1,17 +1,19 @@
-import { useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { ZoomableImage } from '@/components/common/zoomable-image'
 import { useIsMobile, useMediaQuery } from '@/hooks/use-mobile'
-import { Download, Maximize2 } from 'lucide-react'
-import { ImageLightbox } from '@/components/canvas/widgets/image-grid'
+import { Download } from 'lucide-react'
 import { isImageDoc } from '@/components/canvas/widgets/useCanvasImages'
+import { DocumentMaximizeContext, DocumentStepContext } from '@/components/common/document-host'
+import { StepArrows } from '@/components/common/step-arrows'
+import { useStepControls, type Step } from '@/components/common/use-step-controls'
 import { sequenceAround, useDocumentSequence } from '@/lib/document-sequence'
+import { IMAGE_PREVIEW_SIZE } from './image-preview'
 import { useDocumentBlobUrl, useDocumentStreamSrc } from './useDocumentBlobUrl'
 import { PdfViewer } from './PdfViewer'
 import { useDocumentThumbnail } from './useDocumentThumbnail'
 import { useDocumentContent } from './public-share'
 import { getLocationFilename } from '@/lib/document-display'
 import type { RendererProps } from './types'
-import type { Document } from '@/types/workspace'
 
 // Share-aware "Download original" button — hits the content endpoint with
 // download=1 (Content-Disposition: attachment) via an authed fetch, so no token
@@ -33,11 +35,6 @@ export function DownloadButton({ workspaceId, document }: RendererProps) {
   )
 }
 
-// Preview cap: a server-downscaled render (same sharp pipeline as thumbnails),
-// so opening a 7MP photo no longer streams the full original — that stays one
-// click away via "Download original".
-const IMAGE_PREVIEW_SIZE = 1600
-
 // Small blob-backed media renderers. Kept together — they share the exact
 // fetch/loading/error skeleton and differ only in the final element.
 
@@ -47,21 +44,47 @@ function MediaShell({ error, loading, children }: { error: string | null; loadin
   return <>{children}</>
 }
 
+// Previews already requested, so revisiting a picture does not warm its
+// neighbours again.
+const warmedPreviews = new Set<string>()
+
 export function ImageRenderer({ workspaceId, document: doc, className = '' }: RendererProps) {
-  // Full screen is the gallery lightbox, stepping through the pictures of the
-  // list this one was opened from (lib/document-sequence).
+  // Double-click maximizes the card or dialog the picture is shown in, and
+  // previous / next step through the pictures of the list it was opened from
+  // (lib/document-sequence), when the host can show another document.
+  const maximize = useContext(DocumentMaximizeContext)
+  const showDocument = useContext(DocumentStepContext)
   const sequence = useDocumentSequence()
-  const [lightbox, setLightbox] = useState<{ docs: Document[]; index: number } | null>(null)
-  const openLightbox = () => setLightbox(sequenceAround(sequence, workspaceId, doc, isImageDoc))
+  const { docs, index } = useMemo(() => showDocument ? sequenceAround(sequence, workspaceId, doc, isImageDoc) : { docs: [doc], index: 0 },
+    [showDocument, sequence, workspaceId, doc])
+  const hasPrev = index > 0
+  const hasNext = index < docs.length - 1
+  const onStep = (step: Step) => { const next = docs[index + step]; if (next) showDocument?.(next) }
+  const [zoomed, setZoomed] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const { visible, wake, swipeHandlers } = useStepControls({ hasPrev, hasNext, onStep, zoomed, keys: !!maximize?.maximized || hovered })
   const isMobile = useIsMobile()
   const isTouch = useMediaQuery('(pointer: coarse)')
-  // Downscaled preview (falls back to full bytes only if no thumbnail exists).
-  // Content checksum as cache version: immutable files keep a stable key,
-  // editable previews (drawings) roll to a fresh URL per edit.
+  // Server-downscaled preview (falls back to full bytes only if no thumbnail
+  // exists). Content checksum as cache version: immutable files keep a stable
+  // key, editable previews (drawings) roll to a fresh URL per edit.
   const { blobUrl, error, loading } = useDocumentThumbnail(workspaceId, doc.id, IMAGE_PREVIEW_SIZE, { version: doc.checksumArray?.[0] ?? null })
-  const { fetchBlob } = useDocumentContent(workspaceId)
+  const { fetchBlob, fetchThumbnail } = useDocumentContent(workspaceId)
   const filename = getLocationFilename(doc) || `document-${doc.id}`
   const [downloading, setDownloading] = useState(false)
+
+  // Warm the neighbours' previews so stepping does not wait on the server.
+  const neighbours = [docs[index + 1], docs[index - 1]].filter(Boolean).map(d => [d.id, d.checksumArray?.[0] ?? null] as const)
+  const neighboursKey = JSON.stringify(neighbours)
+  useEffect(() => {
+    for (const [id, version] of JSON.parse(neighboursKey) as Array<[number, string | null]>) {
+      const key = `${workspaceId}:${id}:${version}`
+      if (warmedPreviews.has(key)) continue
+      if (warmedPreviews.size > 500) warmedPreviews.clear()
+      warmedPreviews.add(key)
+      fetchThumbnail(id, IMAGE_PREVIEW_SIZE, version).catch(() => warmedPreviews.delete(key))
+    }
+  }, [neighboursKey, workspaceId, fetchThumbnail])
 
   // Fetch the FULL original only on demand, then trigger a browser download.
   // Share-aware (fetchBlob) so it works on public canvases too.
@@ -86,56 +109,56 @@ export function ImageRenderer({ workspaceId, document: doc, className = '' }: Re
     <MediaShell error={error} loading={loading}>
       {blobUrl && (
         <div className={`flex h-full min-h-0 flex-col gap-2 ${className}`}>
-          {isMobile || isTouch ? (
-            <div className="relative min-h-0 flex-1">
-              <ZoomableImage
+          <div
+            className="relative flex min-h-0 flex-1 flex-col"
+            onMouseMove={wake}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            {...swipeHandlers}
+          >
+            {isMobile || isTouch ? (
+              <div className="min-h-0 flex-1">
+                <ZoomableImage
+                  src={blobUrl}
+                  alt={filename}
+                  onZoomChange={setZoomed}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+            ) : (
+              <img
                 src={blobUrl}
                 alt={filename}
-                className="max-h-full max-w-full object-contain"
+                draggable={false}
+                onDoubleClick={maximize ? (event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  maximize.toggle()
+                } : undefined}
+                title={maximize ? (maximize.maximized ? 'Double-click to restore' : 'Double-click to maximize') : undefined}
+                className={`min-h-0 w-full flex-1 object-contain ${maximize ? (maximize.maximized ? 'cursor-zoom-out' : 'cursor-zoom-in') : ''}`}
               />
-              <button
-                type="button"
-                onClick={openLightbox}
-                className="absolute right-2 top-2 rounded-full bg-background/70 p-2 text-foreground shadow-elevation-1 backdrop-blur-sm"
-                aria-label="Full screen"
-                title="Full screen"
-              >
-                <Maximize2 className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <img
-              src={blobUrl}
-              alt={filename}
-              draggable={false}
-              onDoubleClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                openLightbox()
-              }}
-              title="Double-click for full screen"
-              className="min-h-0 w-full flex-1 cursor-zoom-in object-contain"
-            />
-          )}
-          <button
-            type="button"
-            onClick={downloadOriginal}
-            disabled={downloading}
-            className="inline-flex shrink-0 self-start items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            {downloading ? 'Preparing…' : 'Download original'}
-          </button>
+            )}
+            <StepArrows hasPrev={hasPrev} hasNext={hasNext} onStep={onStep} visible={visible} />
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={downloadOriginal}
+              disabled={downloading}
+              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {downloading ? 'Preparing…' : 'Download original'}
+            </button>
+            {docs.length > 1 && (
+              <span className="text-xs text-muted-foreground">
+                {index + 1} / {docs.length}
+                {!zoomed && <span className="ml-2 [@media(hover:hover)]:hidden">· swipe for the next one</span>}
+              </span>
+            )}
+          </div>
         </div>
-      )}
-      {lightbox && (
-        <ImageLightbox
-          workspaceId={workspaceId}
-          docs={lightbox.docs}
-          index={lightbox.index}
-          onClose={() => setLightbox(null)}
-          onNavigate={index => setLightbox(current => current && { ...current, index })}
-        />
       )}
     </MediaShell>
   )

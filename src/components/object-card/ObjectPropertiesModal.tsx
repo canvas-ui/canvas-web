@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useState } from 'react'
 import { SideViewContext } from '@/components/shell/use-side-view'
+import { DocumentMaximizeContext, DocumentStepContext } from '@/components/common/document-host'
 import { useDocumentOpenMode } from '@/lib/document-open-mode'
 import { createPortal } from 'react-dom'
 import { ExternalLink, Maximize2, Minimize2 } from 'lucide-react'
@@ -42,9 +43,13 @@ export function ObjectPropertiesModal(props: ObjectPropertiesModalProps) {
 function DocumentModal({ document: opened, isOpen, onClose, workspaceId, initialTab, initialEdit }: ObjectPropertiesModalProps) {
   const [fullscreen, setFullscreen] = useState(false)
   const toolbox = useToolboxOptional()
-  // `opened` is the list's snapshot — an edit saved inside the card never
+  // Previous / next inside the dialog (the picture viewer) replaces what the
+  // list opened, until the list opens something else.
+  const [stepped, setStepped] = useState<{ from: number | undefined; to: Document } | null>(null)
+  const shown = stepped && stepped.from === opened?.id ? stepped.to : opened
+  // `shown` is a list snapshot — an edit saved inside the card never
   // updates it, so re-read the document after every change and render that.
-  const { document, refresh } = useLiveDocument(workspaceId, opened)
+  const { document, refresh } = useLiveDocument(workspaceId, shown)
   useEscapeClose(() => fullscreen ? setFullscreen(false) : onClose(), isOpen && !!document)
 
   if (!isOpen || !document) return null
@@ -115,14 +120,19 @@ function DocumentModal({ document: opened, isOpen, onClose, workspaceId, initial
           </div>
         </div>
         <div className="min-h-0 flex-1">
-            <ObjectPropertiesCard
-              document={document}
-              workspaceId={workspaceId ?? ''}
-              initialTab={initialTab}
-              initialEdit={initialEdit}
-              onChanged={refresh}
-              onNavigate={onClose}
-            />
+          <DocumentMaximizeContext.Provider value={{ maximized: fullscreen, toggle: () => setFullscreen(value => !value) }}>
+            <DocumentStepContext.Provider value={next => setStepped({ from: opened?.id, to: next })}>
+              <ObjectPropertiesCard
+                key={document.id}
+                document={document}
+                workspaceId={workspaceId ?? ''}
+                initialTab={initialTab}
+                initialEdit={initialEdit}
+                onChanged={refresh}
+                onNavigate={onClose}
+              />
+            </DocumentStepContext.Provider>
+          </DocumentMaximizeContext.Provider>
         </div>
       </div>
     </div>,

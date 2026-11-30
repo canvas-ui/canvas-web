@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, MessageSquareText, Search, X, Play } from 'lucide-react'
 import { ZoomableImage } from '@/components/common/zoomable-image'
 import { Loader } from '@/components/ui/loader'
-import { cn } from '@/lib/utils'
-import { useDocumentBlobUrl, useDocumentStreamSrc } from '@/components/renderers/useDocumentBlobUrl'
+import { useDocumentStreamSrc } from '@/components/renderers/useDocumentBlobUrl'
+import { IMAGE_PREVIEW_SIZE } from '@/components/renderers/image-preview'
+import { StepArrows } from '@/components/common/step-arrows'
+import { useStepControls, type Step } from '@/components/common/use-step-controls'
 import { useDocumentThumbnail } from '@/components/renderers/useDocumentThumbnail'
 import { getDocumentComment, getLocationFilename } from '@/lib/document-display'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
@@ -91,12 +93,6 @@ export function ImageThumb({ workspaceId, doc, onClick, className = 'aspect-squa
   )
 }
 
-// Large round side arrows. With a mouse they show while it moves and fade
-// after a moment of stillness, as in photo and video viewers; keyboard focus
-// shows them too. Touch devices never see them, they swipe.
-const LIGHTBOX_ARROW = 'canvas-no-drag absolute top-1/2 z-10 -translate-y-1/2 rounded-full bg-foreground/10 p-3 text-foreground transition-opacity duration-300 hover:bg-foreground/20 focus-visible:opacity-100 [@media(hover:none)]:hidden'
-const CONTROLS_IDLE_MS = 2500
-
 export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }: {
   workspaceId: string
   docs: Document[]
@@ -105,7 +101,8 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
   onNavigate: (next: number) => void
 }) {
   const doc = docs[index]
-  const { blobUrl, error, loading } = useDocumentBlobUrl(workspaceId, doc.id, { version: doc.checksumArray?.[0] ?? null, enabled: !isVideoDoc(doc) })
+  // Screen-sized preview; originals run to several MB.
+  const { blobUrl, error, loading } = useDocumentThumbnail(workspaceId, doc.id, IMAGE_PREVIEW_SIZE, { version: doc.checksumArray?.[0] ?? null, enabled: !isVideoDoc(doc) })
   const title = getLocationFilename(doc) || `image-${doc.id}`
   const comment = getDocumentComment(doc)
   // While the picture is zoomed the whole surface belongs to the gesture: the
@@ -114,49 +111,11 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
   const [zoomed, setZoomed] = useState(false)
   const hasPrev = index > 0
   const hasNext = index < docs.length - 1
-  // Arrows visible while the mouse moves; hidden again after it rests.
-  const [controls, setControls] = useState(true)
-  const idle = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const wake = () => {
-    setControls(true)
-    if (idle.current) clearTimeout(idle.current)
-    idle.current = setTimeout(() => setControls(false), CONTROLS_IDLE_MS)
-  }
-  useEffect(() => {
-    idle.current = setTimeout(() => setControls(false), CONTROLS_IDLE_MS)
-    return () => { if (idle.current) clearTimeout(idle.current) }
-  }, [])
+  const onStep = (step: Step) => onNavigate(index + step)
+  const { visible, wake, swipeHandlers } = useStepControls({ hasPrev, hasNext, onStep, zoomed, keys: true })
 
-  // Swipe, as in phone photo apps: a mostly horizontal flick on touch or pen
-  // steps to the neighbour. Only at fit scale; a zoomed picture pans instead
-  // (ZoomableImage leaves single-pointer drags alone until it is zoomed).
-  const swipe = useRef<{ id: number; x: number; y: number } | null>(null)
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' || zoomed || !e.isPrimary) { swipe.current = null; return }
-    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
-  }
-  const onPointerUp = (e: React.PointerEvent) => {
-    const start = swipe.current
-    swipe.current = null
-    if (!start || start.id !== e.pointerId || zoomed) return
-    const dx = e.clientX - start.x
-    const dy = e.clientY - start.y
-    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-    if (dx < 0 && hasNext) onNavigate(index + 1)
-    if (dx > 0 && hasPrev) onNavigate(index - 1)
-  }
-
-  // Esc via the shared overlay stack (topmost-only close); arrows stay local.
+  // Esc via the shared overlay stack (topmost-only close).
   useEscapeClose(onClose)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('video')) return
-      if (e.key === 'ArrowLeft' && index > 0) onNavigate(index - 1)
-      if (e.key === 'ArrowRight' && index < docs.length - 1) onNavigate(index + 1)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [index, docs.length, onNavigate])
 
   // Portal to body — react-grid-layout applies transforms to grid items, which
   // breaks `position: fixed` and traps the overlay inside the widget cell.
@@ -176,32 +135,11 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
       <button type="button" onClick={onClose} className="canvas-no-drag absolute right-2 top-2 z-10 rounded-full bg-foreground/10 p-2 text-foreground hover:bg-foreground/20 touch-target sm:right-4 sm:top-4" title="Close">
         <X className="h-5 w-5" />
       </button>
-      {hasPrev && !zoomed && (
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onNavigate(index - 1) }}
-          className={cn(LIGHTBOX_ARROW, 'left-3', !controls && 'opacity-0')}
-          title="Previous (←)"
-          aria-label="Previous"
-        >
-          <ChevronLeft className="h-6 w-6 touch-target" />
-        </button>
-      )}
-      {hasNext && !zoomed && (
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onNavigate(index + 1) }}
-          className={cn(LIGHTBOX_ARROW, 'right-3', !controls && 'opacity-0')}
-          title="Next (→)"
-          aria-label="Next"
-        >
-          <ChevronRight className="h-6 w-6 touch-target" />
-        </button>
-      )}
+      <StepArrows hasPrev={hasPrev} hasNext={hasNext} onStep={onStep} visible={visible} />
       {/* The picture takes the whole surface and the caption sits under it, so
           the zoom viewport is the screen rather than whatever a shrink-wrapped
           <figure> happened to measure. */}
-      <figure className="flex min-h-0 flex-1 flex-col" onClick={(e) => e.stopPropagation()} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { swipe.current = null }}>
+      <figure className="flex min-h-0 flex-1 flex-col" onClick={(e) => e.stopPropagation()} {...swipeHandlers}>
         <div className="flex min-h-0 flex-1 items-center justify-center">
           {loading && <div className="text-sm text-foreground/70">Loading…</div>}
           {error && <div className="text-sm text-destructive">{error}</div>}
