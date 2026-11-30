@@ -50,7 +50,6 @@ export function useCalendarDocs(target: AppletTarget, start: Date, end: Date, wi
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<AppletScope | null>(null)
-  const [knownCalendars, setKnownCalendars] = useState<string[]>([])
 
   const startMs = start.getTime()
   const endMs = end.getTime()
@@ -111,27 +110,7 @@ export function useCalendarDocs(target: AppletTarget, start: Date, end: Date, wi
     return () => window.removeEventListener('workspace:documents:refresh', onRefresh)
   }, [reload])
 
-  // Calendar names come from two places: the `data/calendar/<name>` facet
-  // (every calendar events were ever filed under) and the workspace's domain
-  // timelines (a calendar created empty in the toolbox Timeline tab is a
-  // valid destination before it holds anything). Both are listed even when
-  // nothing falls in the visible range.
-  const workspaceName = scope?.workspaceName ?? null
-  const refreshCalendars = useCallback(() => {
-    if (!workspaceName) return Promise.resolve()
-    return Promise.all([listWorkspaceBitmaps(workspaceName), listWorkspaceTimelinesVerbose(workspaceName)]).then(([keys, timelines]) => {
-      const names = new Set<string>()
-      for (const k of keys) if (k.startsWith('data/calendar/') && k.length > 'data/calendar/'.length) names.add(k.slice('data/calendar/'.length))
-      for (const t of timelines) if (isCalendarTimeline(t.name)) names.add(t.name)
-      setKnownCalendars([...names].sort())
-    }).catch(() => {})
-  }, [workspaceName])
-  useEffect(() => { void refreshCalendars() }, [refreshCalendars, docs.length])
-  useEffect(() => {
-    const onChange = () => { void refreshCalendars() }
-    window.addEventListener('workspace:timelines:changed', onChange)
-    return () => window.removeEventListener('workspace:timelines:changed', onChange)
-  }, [refreshCalendars])
+  const knownCalendars = useWorkspaceCalendars(scope?.workspaceName ?? null, docs.length)
 
   const removeDoc = useCallback(async (id: number) => {
     if (!scope) throw new Error('No workspace scope resolved')
@@ -145,4 +124,29 @@ export function useCalendarDocs(target: AppletTarget, start: Date, end: Date, wi
 
   return useMemo(() => ({ docs, loading, error, scope, knownCalendars, reload, removeDoc, patchDoc }),
     [docs, loading, error, scope, knownCalendars, reload, removeDoc, patchDoc])
+}
+
+// Calendar names come from two places: the `data/calendar/<name>` facet
+// (every calendar events were ever filed under) and the workspace's domain
+// timelines (a calendar created empty in the toolbox Timeline tab is a valid
+// destination before it holds anything). `refreshKey` re-reads them, e.g.
+// when the loaded documents change.
+export function useWorkspaceCalendars(workspaceName: string | null, refreshKey: unknown = null): string[] {
+  const [loaded, setLoaded] = useState<{ workspaceName: string; names: string[] } | null>(null)
+  const refresh = useCallback(() => {
+    if (!workspaceName) return Promise.resolve()
+    return Promise.all([listWorkspaceBitmaps(workspaceName), listWorkspaceTimelinesVerbose(workspaceName)]).then(([keys, timelines]) => {
+      const names = new Set<string>()
+      for (const k of keys) if (k.startsWith('data/calendar/') && k.length > 'data/calendar/'.length) names.add(k.slice('data/calendar/'.length))
+      for (const t of timelines) if (isCalendarTimeline(t.name)) names.add(t.name)
+      setLoaded({ workspaceName, names: [...names].sort() })
+    }).catch(() => {})
+  }, [workspaceName])
+  useEffect(() => { void refresh() }, [refresh, refreshKey])
+  useEffect(() => {
+    const onChange = () => { void refresh() }
+    window.addEventListener('workspace:timelines:changed', onChange)
+    return () => window.removeEventListener('workspace:timelines:changed', onChange)
+  }, [refresh])
+  return useMemo(() => loaded && loaded.workspaceName === workspaceName ? loaded.names : [], [loaded, workspaceName])
 }

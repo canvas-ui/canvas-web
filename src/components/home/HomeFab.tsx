@@ -133,7 +133,7 @@ export function HomeFab({ initialKind, initialData, onInitialCardClose, onCardsO
               picker, minus Folder: on home a folder has no natural location,
               so folders are created inside the Link to… destination tree
               (long-press / right-click a row) instead. */}
-          <InsertMenu variant="stack" omit={['plaintext', 'folder', 'message']} onSelect={addCard} />
+          <InsertMenu variant="stack" omit={['plaintext', 'folder', 'message', 'event']} onSelect={addCard} />
         </div>
 
         {/* Center the smaller + over the toolbox FAB's column (both dock at
@@ -174,9 +174,10 @@ export function HomeFab({ initialKind, initialData, onInitialCardClose, onCardsO
             case 'photo': return <PhotoCardBody key={c.id} onClose={onClose} initialData={c.initialData} />
             case 'existing': return <ExistingCardBody key={c.id} onClose={onClose} />
             case 'sketch': return null // handed off to /apps/sketch in addCard
-            // 'folder' is omitted from the home stack — folders are created
-            // inside the Link to… destination tree instead.
+            // Omitted from the home stack: folders are created inside the Link
+            // to… destination tree, events in the calendar or a folder's Add.
             case 'folder':
+            case 'event':
             case 'message': return null
           }
         })}

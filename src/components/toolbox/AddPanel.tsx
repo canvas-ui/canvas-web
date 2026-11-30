@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { sketchEditor } from '@/components/editors/registry'
 import { useAddTarget, useBackendAddTarget } from './add/useAddTarget'
 import { useCallback, useRef, useState } from 'react'
-import { ArrowLeft, X, Maximize2, Minimize2, MessageSquarePlus, StickyNote, Link as LinkIcon, Upload, Camera, Brush, Plus, Pencil, FileSearch, FolderPlus, ListTodo, User } from 'lucide-react'
+import { ArrowLeft, X, Maximize2, Minimize2, CalendarDays, MessageSquarePlus, StickyNote, Link as LinkIcon, Upload, Camera, Brush, Plus, Pencil, FileSearch, FolderPlus, ListTodo, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useIsTooNarrowToDock } from '@/hooks/use-mobile'
 import { MessageComposer } from '@/components/common/MessageComposer'
@@ -16,6 +16,7 @@ import { type AddKind } from './toolbox-context'
 import { NoteForm } from './add/NoteForm'
 import { LinkForm } from './add/LinkForm'
 import { TodoForm } from './add/TodoForm'
+import { EventForm } from './add/EventForm'
 import { useCreateDestinations } from './add/useCreateDestinations'
 import { IdentityForm } from './add/IdentityForm'
 import { FileForm } from './add/FileForm'
@@ -33,6 +34,7 @@ const TITLES: Record<AddKind, { label: string; icon: typeof StickyNote }> = {
   note: { label: 'New Note', icon: StickyNote },
   link: { label: 'New Link', icon: LinkIcon },
   todo: { label: 'New Todo', icon: ListTodo },
+  event: { label: 'New Event', icon: CalendarDays },
   identity: { label: 'New Identity', icon: User },
   sketch: { label: 'New Sketch', icon: Brush },
   plaintext: { label: 'New Plaintext File', icon: FileText },
@@ -58,7 +60,7 @@ export function AddPanel() {
   const omitMessage = !messageWorkspace || !!state.addRelateTo
   const blockedKind = backendBlockedKind || (addKind === 'message' && omitMessage)
   const omittedKinds: AddKind[] = backend.isBackend
-    ? ['note', 'link', 'identity', 'sketch', 'existing', ...(backendTodo ? [] : ['todo' as const]), ...(backend.destination ? [] : ['file' as const, 'photo' as const, 'folder' as const, 'plaintext' as const])]
+    ? ['note', 'link', 'event', 'identity', 'sketch', 'existing', ...(backendTodo ? [] : ['todo' as const]), ...(backend.destination ? [] : ['file' as const, 'photo' as const, 'folder' as const, 'plaintext' as const])]
     : ['plaintext']
   if (omitMessage) omittedKinds.push('message')
   const formKey = target?.mode === 'workspace' ? `${target.workspaceName}:${target.treeName}:${target.path}` : target?.contextId
@@ -182,7 +184,7 @@ export function AddPanel() {
         {/* Shared insertion menu — same entries/order as the home quick-add */}
         {!isEditMode && isPicker && state.addRelateTo && (
           <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-            The new document will be related to {state.addRelateTo.documents.length} selected document{state.addRelateTo.documents.length === 1 ? '' : 's'}.
+            What you create or pick here gets related to {state.addRelateTo.documents.length} selected document{state.addRelateTo.documents.length === 1 ? '' : 's'}. Existing document relates one you already have.
           </p>
         )}
         {!isEditMode && backend.isBackend && addKind !== 'message' && (
@@ -198,6 +200,7 @@ export function AddPanel() {
         {!isEditMode && !backend.isBackend && addKind === 'note' && <NoteForm key={formKey} />}
         {!isEditMode && !backend.isBackend && addKind === 'link' && <LinkForm />}
         {!isEditMode && (!backend.isBackend || backendTodo) && addKind === 'todo' && <TodoForm />}
+        {!isEditMode && !backend.isBackend && addKind === 'event' && <EventForm key={formKey} />}
         {!isEditMode && !backend.isBackend && addKind === 'identity' && <IdentityForm />}
         {!isEditMode && backend.destination && addKind === 'plaintext' && <PlaintextFileForm key={formKey} />}
         {!isEditMode && (!backend.isBackend || backend.destination) && addKind === 'file' && <FileForm key={formKey} />}

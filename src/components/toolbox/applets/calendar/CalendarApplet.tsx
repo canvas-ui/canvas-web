@@ -6,8 +6,9 @@ import { useAppletTarget } from '../use-applet-target'
 import { describeTarget } from '../../add/useAddTarget'
 import type { AppletProps } from '../registry'
 import type { Document } from '@/types/workspace'
-import { addDays, addMonths, DAY_MS, formatDayLong, formatDayRange, formatDayShort, formatMonth, formatWeekRange, monthGrid, startOfDay, startOfWeek, startOfMonth } from '@/lib/calendar/dates'
-import { occurrencesIn, TASKS_CALENDAR, type Occurrence } from '@/lib/calendar/occurrences'
+import { addDays, addMonths, DAY_MS, nextSlot, formatDayLong, formatDayRange, formatDayShort, formatMonth, formatWeekRange, monthGrid, startOfDay, startOfWeek, startOfMonth } from '@/lib/calendar/dates'
+import { firstOccurrence, occurrencesIn, TASKS_CALENDAR, type Occurrence } from '@/lib/calendar/occurrences'
+import { onCalendarFocus, takeCalendarFocus } from './calendar-focus'
 import { movedData } from '@/lib/calendar/move'
 import { deleteBackendDocument, getBackend, updateWorkspaceDocument } from '@/services/workspace'
 import { CALENDAR_VIEWS, readPrefs, writePrefs, type CalendarPrefs, type CalendarView } from './calendar-prefs'
@@ -79,12 +80,14 @@ export function CalendarApplet({ autoAdd = false }: AppletProps) {
     setPrefsState(prev => { const next = { ...prev, ...patch }; writePrefs(workspaceKey, next); return next })
   }, [workspaceKey])
   const view = prefs.view
-  const [cursor, setCursor] = useState(() => startOfDay(new Date()))
+  // A pending "Open in calendar" request decides where the applet opens.
+  const [focus] = useState(() => { const doc = takeCalendarFocus(); return doc ? firstOccurrence(doc) : null })
+  const [cursor, setCursor] = useState(() => startOfDay(focus?.start ?? new Date()))
   const [dayCount, setDayCount] = useState(1)
   const [menu, setMenu] = useState<CalendarMenuState | null>(null)
   const navigate = useNavigate()
   const [scheduleSpan, setScheduleSpan] = useState({ before: 0, after: SCHEDULE_DAYS })
-  const [panel, setPanel] = useState<PanelSubject | null>(() => autoAdd ? { kind: 'draft', draft: { start: nextSlot(), allDay: false } } : null)
+  const [panel, setPanel] = useState<PanelSubject | null>(() => focus ? { kind: 'occurrence', occurrence: focus } : autoAdd ? { kind: 'draft', draft: { start: nextSlot(), allDay: false } } : null)
   const [calendarsOpen, setCalendarsOpen] = useState(false)
 
   // Host width drives the layout: the same applet lives in the toolbox and
@@ -142,6 +145,14 @@ export function CalendarApplet({ autoAdd = false }: AppletProps) {
     go(start, 'day')
     setDayCount(Math.max(1, days))
   }, [go])
+  // Requests made while the applet is already open.
+  useEffect(() => onCalendarFocus(() => {
+    const doc = takeCalendarFocus()
+    const occurrence = doc ? firstOccurrence(doc) : null
+    if (!occurrence) return
+    go(occurrence.start)
+    setPanel({ kind: 'occurrence', occurrence })
+  }), [go])
   const setView = useCallback((next: CalendarView) => { setDayCount(1); setPrefs({ view: next }) }, [setPrefs])
   // What the navigator highlights: the days the main view shows.
   const shownDays = useMemo(() => view === 'day' || view === 'week' ? { start: range.start, end: range.end } : { start: cursor, end: addDays(cursor, 1) }, [view, range, cursor])
@@ -356,12 +367,3 @@ export function CalendarApplet({ autoAdd = false }: AppletProps) {
     </div>
   )
 }
-
-/** The next half hour on the given day (or now), the default start for a new event. */
-function nextSlot(day?: Date): Date {
-  const now = new Date()
-  const d = day && !sameDayAs(day, now) ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9, 0) : new Date(now)
-  if (!day || sameDayAs(day, now)) d.setMinutes(now.getMinutes() < 30 ? 30 : 60, 0, 0)
-  return d
-}
-function sameDayAs(a: Date, b: Date): boolean { return a.toDateString() === b.toDateString() }

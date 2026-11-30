@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, MessageSquareText, Search, X, Play } from 'lucide-react'
 import { ZoomableImage } from '@/components/common/zoomable-image'
 import { Loader } from '@/components/ui/loader'
+import { cn } from '@/lib/utils'
 import { useDocumentBlobUrl, useDocumentStreamSrc } from '@/components/renderers/useDocumentBlobUrl'
 import { useDocumentThumbnail } from '@/components/renderers/useDocumentThumbnail'
 import { getDocumentComment, getLocationFilename } from '@/lib/document-display'
@@ -90,6 +91,12 @@ export function ImageThumb({ workspaceId, doc, onClick, className = 'aspect-squa
   )
 }
 
+// Large round side arrows. With a mouse they show while it moves and fade
+// after a moment of stillness, as in photo and video viewers; keyboard focus
+// shows them too. Touch devices never see them, they swipe.
+const LIGHTBOX_ARROW = 'canvas-no-drag absolute top-1/2 z-10 -translate-y-1/2 rounded-full bg-foreground/10 p-3 text-foreground transition-opacity duration-300 hover:bg-foreground/20 focus-visible:opacity-100 [@media(hover:none)]:hidden'
+const CONTROLS_IDLE_MS = 2500
+
 export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }: {
   workspaceId: string
   docs: Document[]
@@ -105,6 +112,39 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
   // arrows would sit on top of what the finger is panning, and a stray tap on
   // one would throw away the zoom the user just dialled in.
   const [zoomed, setZoomed] = useState(false)
+  const hasPrev = index > 0
+  const hasNext = index < docs.length - 1
+  // Arrows visible while the mouse moves; hidden again after it rests.
+  const [controls, setControls] = useState(true)
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const wake = () => {
+    setControls(true)
+    if (idle.current) clearTimeout(idle.current)
+    idle.current = setTimeout(() => setControls(false), CONTROLS_IDLE_MS)
+  }
+  useEffect(() => {
+    idle.current = setTimeout(() => setControls(false), CONTROLS_IDLE_MS)
+    return () => { if (idle.current) clearTimeout(idle.current) }
+  }, [])
+
+  // Swipe, as in phone photo apps: a mostly horizontal flick on touch or pen
+  // steps to the neighbour. Only at fit scale; a zoomed picture pans instead
+  // (ZoomableImage leaves single-pointer drags alone until it is zoomed).
+  const swipe = useRef<{ id: number; x: number; y: number } | null>(null)
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || zoomed || !e.isPrimary) { swipe.current = null; return }
+    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  }
+  const onPointerUp = (e: React.PointerEvent) => {
+    const start = swipe.current
+    swipe.current = null
+    if (!start || start.id !== e.pointerId || zoomed) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    if (dx < 0 && hasNext) onNavigate(index + 1)
+    if (dx > 0 && hasPrev) onNavigate(index - 1)
+  }
 
   // Esc via the shared overlay stack (topmost-only close); arrows stay local.
   useEscapeClose(onClose)
@@ -129,28 +169,31 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
       // p-4 on desktop, edge-to-edge on a phone: a 16:9 shot fitted into a
       // 360px screen is already only ~200px tall, and 32px of gutter is a
       // sixth of the picture.
-      className="fixed inset-0 z-fullscreen flex flex-col bg-scrim p-0 sm:p-4"
+      className="fixed inset-0 z-fullscreen flex flex-col bg-background/95 p-0 sm:p-4"
       onClick={onClose}
+      onMouseMove={wake}
     >
       <button type="button" onClick={onClose} className="canvas-no-drag absolute right-2 top-2 z-10 rounded-full bg-foreground/10 p-2 text-foreground hover:bg-foreground/20 touch-target sm:right-4 sm:top-4" title="Close">
         <X className="h-5 w-5" />
       </button>
-      {index > 0 && !zoomed && (
+      {hasPrev && !zoomed && (
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onNavigate(index - 1) }}
-          className="canvas-no-drag absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-foreground/10 p-2 text-foreground hover:bg-foreground/20"
-          title="Previous"
+          className={cn(LIGHTBOX_ARROW, 'left-3', !controls && 'opacity-0')}
+          title="Previous (←)"
+          aria-label="Previous"
         >
           <ChevronLeft className="h-6 w-6 touch-target" />
         </button>
       )}
-      {index < docs.length - 1 && !zoomed && (
+      {hasNext && !zoomed && (
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onNavigate(index + 1) }}
-          className="canvas-no-drag absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-foreground/10 p-2 text-foreground hover:bg-foreground/20"
-          title="Next"
+          className={cn(LIGHTBOX_ARROW, 'right-3', !controls && 'opacity-0')}
+          title="Next (→)"
+          aria-label="Next"
         >
           <ChevronRight className="h-6 w-6 touch-target" />
         </button>
@@ -158,7 +201,7 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
       {/* The picture takes the whole surface and the caption sits under it, so
           the zoom viewport is the screen rather than whatever a shrink-wrapped
           <figure> happened to measure. */}
-      <figure className="flex min-h-0 flex-1 flex-col" onClick={(e) => e.stopPropagation()}>
+      <figure className="flex min-h-0 flex-1 flex-col" onClick={(e) => e.stopPropagation()} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { swipe.current = null }}>
         <div className="flex min-h-0 flex-1 items-center justify-center">
           {loading && <div className="text-sm text-foreground/70">Loading…</div>}
           {error && <div className="text-sm text-destructive">{error}</div>}
@@ -186,6 +229,7 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
           {/* Stated, not discovered: nobody double-taps an image on the off
               chance that it zooms. Hidden once they have. */}
           {!zoomed && !isVideoDoc(doc) && <span className="ml-2 opacity-70">· double-tap to zoom</span>}
+          {!zoomed && docs.length > 1 && <span className="ml-2 opacity-70 [@media(hover:hover)]:hidden">· swipe for the next one</span>}
         </figcaption>
       </figure>
     </div>,

@@ -3,7 +3,7 @@ import { getLocationFilename } from '@/lib/document-display'
 import type { Document } from '@/types/workspace'
 import {
   classifyMime, youTubeVideoId,
-  NOTE_SCHEMA, EMAIL_SCHEMA, FILE_SCHEMA, DRAWING_SCHEMA, LINK_SCHEMA, TAB_SCHEMA, TODO_SCHEMA, IDENTITY_SCHEMA,
+  NOTE_SCHEMA, EMAIL_SCHEMA, FILE_SCHEMA, DRAWING_SCHEMA, LINK_SCHEMA, TAB_SCHEMA, TODO_SCHEMA, EVENT_SCHEMA, IDENTITY_SCHEMA,
   type RendererProps,
 } from './types'
 import { ImageRenderer, AudioRenderer, VideoRenderer, PdfRenderer } from './media'
@@ -13,6 +13,7 @@ import { UrlPdfRenderer } from './UrlPdfRenderer'
 import { isPdfUrl } from './pdf-url'
 import { LinkCardRenderer } from './LinkCardRenderer'
 import { TodoRenderer } from './TodoRenderer'
+import { EventRenderer } from './EventRenderer'
 import { EmailRenderer } from './EmailRenderer'
 import { HtmlRenderer } from './HtmlRenderer'
 import { MessageRenderer } from './MessageRenderer'
@@ -29,6 +30,7 @@ export function resolveRenderer(document: Document): ComponentType<RendererProps
   // A drawing's rendered preview IS its stored blob — image pipeline applies.
   if (schema === DRAWING_SCHEMA) return ImageRenderer
   if (schema === TODO_SCHEMA) return TodoRenderer
+  if (schema === EVENT_SCHEMA) return EventRenderer
   if (schema === EMAIL_SCHEMA) return EmailRenderer
   if (schema === 'data/schema/message') return MessageRenderer
   // Subtypes (`data/schema/identity/person`) render the same way — the leaf

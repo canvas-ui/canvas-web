@@ -1,14 +1,17 @@
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { ZoomableImage } from '@/components/common/zoomable-image'
 import { useIsMobile, useMediaQuery } from '@/hooks/use-mobile'
-import { ImageViewContext } from '@/components/common/image-view-context'
-import { Download } from 'lucide-react'
+import { Download, Maximize2 } from 'lucide-react'
+import { ImageLightbox } from '@/components/canvas/widgets/image-grid'
+import { isImageDoc } from '@/components/canvas/widgets/useCanvasImages'
+import { sequenceAround, useDocumentSequence } from '@/lib/document-sequence'
 import { useDocumentBlobUrl, useDocumentStreamSrc } from './useDocumentBlobUrl'
 import { PdfViewer } from './PdfViewer'
 import { useDocumentThumbnail } from './useDocumentThumbnail'
 import { useDocumentContent } from './public-share'
 import { getLocationFilename } from '@/lib/document-display'
 import type { RendererProps } from './types'
+import type { Document } from '@/types/workspace'
 
 // Share-aware "Download original" button — hits the content endpoint with
 // download=1 (Content-Disposition: attachment) via an authed fetch, so no token
@@ -45,7 +48,11 @@ function MediaShell({ error, loading, children }: { error: string | null; loadin
 }
 
 export function ImageRenderer({ workspaceId, document: doc, className = '' }: RendererProps) {
-  const toggleMaximized = useContext(ImageViewContext)
+  // Full screen is the gallery lightbox, stepping through the pictures of the
+  // list this one was opened from (lib/document-sequence).
+  const sequence = useDocumentSequence()
+  const [lightbox, setLightbox] = useState<{ docs: Document[]; index: number } | null>(null)
+  const openLightbox = () => setLightbox(sequenceAround(sequence, workspaceId, doc, isImageDoc))
   const isMobile = useIsMobile()
   const isTouch = useMediaQuery('(pointer: coarse)')
   // Downscaled preview (falls back to full bytes only if no thumbnail exists).
@@ -80,25 +87,34 @@ export function ImageRenderer({ workspaceId, document: doc, className = '' }: Re
       {blobUrl && (
         <div className={`flex h-full min-h-0 flex-col gap-2 ${className}`}>
           {isMobile || isTouch ? (
-            <div className="min-h-0 flex-1">
+            <div className="relative min-h-0 flex-1">
               <ZoomableImage
                 src={blobUrl}
                 alt={filename}
                 className="max-h-full max-w-full object-contain"
               />
+              <button
+                type="button"
+                onClick={openLightbox}
+                className="absolute right-2 top-2 rounded-full bg-background/70 p-2 text-foreground shadow-elevation-1 backdrop-blur-sm"
+                aria-label="Full screen"
+                title="Full screen"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
             </div>
           ) : (
             <img
               src={blobUrl}
               alt={filename}
               draggable={false}
-              onDoubleClick={toggleMaximized ? (event) => {
+              onDoubleClick={(event) => {
                 event.preventDefault()
                 event.stopPropagation()
-                toggleMaximized()
-              } : undefined}
-              title={toggleMaximized ? 'Double-click to maximize or restore' : undefined}
-              className={`min-h-0 w-full flex-1 object-contain ${toggleMaximized ? 'cursor-zoom-in' : ''}`}
+                openLightbox()
+              }}
+              title="Double-click for full screen"
+              className="min-h-0 w-full flex-1 cursor-zoom-in object-contain"
             />
           )}
           <button
@@ -111,6 +127,15 @@ export function ImageRenderer({ workspaceId, document: doc, className = '' }: Re
             {downloading ? 'Preparing…' : 'Download original'}
           </button>
         </div>
+      )}
+      {lightbox && (
+        <ImageLightbox
+          workspaceId={workspaceId}
+          docs={lightbox.docs}
+          index={lightbox.index}
+          onClose={() => setLightbox(null)}
+          onNavigate={index => setLightbox(current => current && { ...current, index })}
+        />
       )}
     </MediaShell>
   )

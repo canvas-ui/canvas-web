@@ -97,3 +97,12 @@ export function formatWeekRange(weekStart: Date): string {
 export function formatHour(hour: number): string {
   return timeShort.format(new Date(2000, 0, 1, hour, 0)).replace(/:00(?=\s|$)/, '')
 }
+
+/** The next half hour on the given day (or now), the default start for a new event. */
+export function nextSlot(day?: Date): Date {
+  const now = new Date()
+  const today = day === undefined || sameDay(day, now)
+  const d = today ? new Date(now) : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9, 0)
+  if (today) d.setMinutes(now.getMinutes() < 30 ? 30 : 60, 0, 0)
+  return d
+}

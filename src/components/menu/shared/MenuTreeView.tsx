@@ -30,6 +30,7 @@ import { isFileDrag } from '@/components/toolbox/add/dropped-files'
 import { uploadDroppedFiles } from '@/components/toolbox/add/upload-manager'
 import { useTreeAccordion } from '@/lib/tree-style'
 import { onAccentTextClass } from '@/utils/color'
+import { INSERT_KINDS, type InsertKind } from '@/components/common/insert-kinds'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,8 @@ export interface MenuTreeViewProps {
   // Canvases are created through the content-area form (it carries the view
   // capture and needs the room); the tree only points at the parent path.
   onNewCanvas?: (parentPath: string) => void
+  // "New ›" in the context menu: open the add panel for this kind at the path.
+  onAddDocument?: (path: string, kind: InsertKind) => void
   onRemovePath?: (path: string, recursive?: boolean, purge?: boolean, destroy?: boolean) => Promise<boolean>
   onRenamePath?: (fromPath: string, newName: string) => Promise<boolean>
   onMovePath?: (from: string, to: string, recursive?: boolean, sourceTreeName?: string, targetTreeName?: string, options?: { mergeDown?: boolean }) => Promise<boolean>
@@ -187,6 +190,7 @@ interface CtxMenuProps {
   onStartInlineCreate: (parentPath: string) => void
   onChangeIcon?: () => void
   onNewCanvas?: (parentPath: string) => void
+  onAddDocument?: MenuTreeViewProps['onAddDocument']
   onShareCanvas?: MenuTreeViewProps['onShareCanvas']
   onImportDocuments?: MenuTreeViewProps['onImportDocuments']
   onExportDocuments?: MenuTreeViewProps['onExportDocuments']
@@ -222,7 +226,7 @@ interface CtxMenuProps {
 function CtxMenu({
   x, y, node, path, isBackendsTree, isDirectoryTree, backends, onClose, onShowContent, onOpenToSide,
   sourceLayer, targetLayers, clipboard,
-  onStartInlineCreate, onChangeIcon, onNewCanvas, onShareCanvas, onRemove, onRename,
+  onStartInlineCreate, onChangeIcon, onNewCanvas, onAddDocument, onShareCanvas, onRemove, onRename,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
   onLock, onUnlock, onDestroy, onMerge, onSubtract, onMergeDown, onSubtractDown, onResyncBackend, canResyncBackend,
   onAddRule, onAddStoreRule, onStoragePolicy,
@@ -231,6 +235,16 @@ function CtxMenu({
   pastedDocumentIds, onPasteDocuments,
   isPinned, onTogglePin,
 }: CtxMenuProps) {
+
+  // "New ›" entries: database documents in context/directory trees, files on
+  // writable file backends. Message (not filed by path) and Folder (its own
+  // top-level item) stay out.
+  const [newOpen, setNewOpen] = useState(false)
+  const newKinds: InsertKind[] = !onAddDocument ? []
+    : isBackendsTree ? (fileBackendTarget(path, true) ? ['plaintext', 'file'] : [])
+      : ['note', 'link', 'todo', 'event', 'identity', 'sketch', 'file', 'existing']
+  const newEntries = INSERT_KINDS.filter(k => newKinds.includes(k.kind))
+  const canNewCanvas = !!onNewCanvas && !isBackendsTree
 
   const canMergeSubtract = sourceLayer && targetLayers.size > 0 && sourceLayer.path === path
   // Root has no bitmap, canvases are views, top-level paths have no ancestors.
@@ -349,6 +363,49 @@ function CtxMenu({
           </button>
         )}
 
+        {/* New › — documents open the add panel at this path; a canvas opens
+            the create form in the content area (it captures the current
+            view). Expands in place so it works the same on touch. */}
+        {(newEntries.length > 0 || canNewCanvas) && (
+          <>
+            <button
+              type="button"
+              aria-expanded={newOpen}
+              className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
+              onClick={() => setNewOpen(o => !o)}
+            >
+              <Plus className="w-3 h-3" />
+              <span className="flex-1">New</span>
+              {newOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+            </button>
+            {newOpen && (
+              <div className="ml-3 border-l pl-1">
+                {newEntries.map(({ kind, label, icon: KindIcon }) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
+                    onClick={() => { onAddDocument?.(path, kind); onClose() }}
+                  >
+                    <KindIcon className="w-3 h-3" />
+                    {kind === 'existing' ? 'Existing document…' : `${label}…`}
+                  </button>
+                ))}
+                {canNewCanvas && (
+                  <button
+                    type="button"
+                    className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
+                    onClick={() => { onNewCanvas?.(path); onClose() }}
+                  >
+                    <LayoutDashboard className="w-3 h-3 text-primary" />
+                    Canvas…
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
         {/* Rename / delete a file-backend folder (real fs dir). Only on
             subfolders — never the backend root node itself. */}
         {onRenameBackendFolder && fileBackendTarget(path, isBackendsTree)?.key && item(
@@ -368,19 +425,6 @@ function CtxMenu({
           <Trash2 className="w-3 h-3" />, 'Remove stale backend entry', async () => {
             if (confirm(`Remove "${node.label || node.name}" from the Backends tree? Documents and stored files are kept.`)) await onRemove(path, true)
           }, true,
-        )}
-
-        {/* New canvas — opens the create form in the content area. Workspace
-            trees only; never inside the backends tree (server rejects it anyway) */}
-        {onNewCanvas && !isBackendsTree && (
-          <button
-            type="button"
-            className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
-            onClick={() => { onNewCanvas(path); onClose() }}
-          >
-            <LayoutDashboard className="w-3 h-3 text-primary" />
-            New canvas here…
-          </button>
         )}
 
         {/* Pin / Unpin — the folder joins the workspace's Pins tab (M2) as a
@@ -1036,7 +1080,7 @@ export function MenuTreeView({
   root, expansionState, workspaceId, treeName = 'context', isBackendsTree = false, onRestoreTrash, onDiscardTrash, selectedPath, pendingPath, onSelect, isLoading = false, readOnly = false,
   onAddRule, onAddStoreRule, onStoragePolicy, policyBadgeFor,
   rootLabel, contentPath, onShowContent, onOpenToSide, onAltSelect,
-  onInsertPath, onNewCanvas, onShareCanvas, onRemovePath, onRenamePath, onMovePath, onCopyPath,
+  onInsertPath, onNewCanvas, onAddDocument, onShareCanvas, onRemovePath, onRenamePath, onMovePath, onCopyPath,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
   pastedDocumentIds, onPasteDocuments,
   onLockLayer, onUnlockLayer, onDestroyLayer, onMergeLayer, onSubtractLayer,
@@ -1652,6 +1696,7 @@ export function MenuTreeView({
           onStartInlineCreate={(path) => setInlineCreateParent(path)}
           onChangeIcon={onUpdateNode ? () => openPicker({ clientX: ctxMenu.x, clientY: ctxMenu.y, stopPropagation: () => {} } as React.MouseEvent, ctxMenu.path, ctxMenu.node) : undefined}
           onNewCanvas={onNewCanvas}
+          onAddDocument={!readOnly ? onAddDocument : undefined}
           onShareCanvas={onShareCanvas}
           onImportDocuments={!readOnly ? onImportDocuments : undefined}
           onExportDocuments={onExportDocuments}

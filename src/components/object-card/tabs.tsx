@@ -23,7 +23,8 @@ import { DocumentRelationsSection } from './RelationsSection'
 import { isEditableDocument } from './editable-schema'
 import { LazySketchEditor } from '@/components/editors/sketch-lazy'
 import { LazyTextDocumentEditor } from '@/components/editors/text-lazy'
-import { DRAWING_SCHEMA, NOTE_SCHEMA } from '@/components/renderers/types'
+import { DRAWING_SCHEMA, EVENT_SCHEMA, NOTE_SCHEMA } from '@/components/renderers/types'
+import { EventDocumentEditor } from '@/components/toolbox/applets/calendar/EventDocumentEditor'
 import { isTextBackedFile } from '@/lib/text-document'
 import type { Document } from '@/types/workspace'
 
@@ -102,6 +103,16 @@ export function ViewTab({ document, workspaceId, initialEdit = false, onChanged 
     setEditing(true)
   }
 
+  // Events edit in the calendar's own editor rather than the generic form.
+  if (editing && canEdit && document.schema === EVENT_SCHEMA) {
+    return (
+      <EventDocumentEditor
+        document={document}
+        workspaceId={workspaceId}
+        onClose={(saved) => { setEditing(false); if (saved) onChanged?.() }}
+      />
+    )
+  }
   if (editing && canEdit) {
     return (
       <DocumentEditForm

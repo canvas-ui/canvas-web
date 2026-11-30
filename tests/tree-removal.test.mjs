@@ -47,6 +47,7 @@ function setup() {
     '@/components/common/context-menu-shell': { ContextMenuShell: 'menu' },
     '@/components/common/action-menu': {},
     '@/services/workspace': targets.exports, '@/lib/tree-style': { useTreeAccordion: () => false }, '@/utils/color': {},
+    '@/components/common/insert-kinds': { INSERT_KINDS: [] },
   }
   const source = readFileSync(new URL('../src/components/menu/shared/MenuTreeView.tsx', import.meta.url), 'utf8')
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText
@@ -232,4 +233,22 @@ test('stale storage roots offer membership-only removal even with an obsolete sy
   menu.props.path = '/s3/Universe-@OVH'
   menu.props.backends = undefined
   assert.ok(!buttons(menu).some(button => label(button) === 'Remove stale backend entry'), 'loading or failed inventory is not evidence that a backend was removed')
+})
+
+test('a folder menu groups document kinds and Canvas under New, beside New folder', () => {
+  const ui = setup()
+  Object.assign(ui.props, { treeName: 'context', isBackendsTree: false, onAddDocument: () => {}, onNewCanvas: () => {} })
+  const menu = ui.open()
+  const entries = buttons(menu)
+  assert.ok(entries.some(b => b.props['aria-expanded'] === false), 'collapsed New group')
+  assert.ok(entries.map(label).includes('New folder here'))
+  assert.ok(!entries.map(label).includes('New canvas here…'), 'Canvas moved into New')
+})
+
+test('the backends tree offers New only on writable file folders', () => {
+  const ui = setup()
+  Object.assign(ui.props, { onAddDocument: () => {}, onNewCanvas: () => {} })
+  const menu = ui.open()
+  menu.props.path = '/imap/account/INBOX'
+  assert.ok(!buttons(menu).some(b => b.props['aria-expanded'] !== undefined))
 })

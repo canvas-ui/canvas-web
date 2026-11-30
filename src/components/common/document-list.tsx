@@ -20,13 +20,14 @@ import { DocumentSelectionArea } from './document-selection-area'
 import { CopyToWorkspacePanel } from '@/components/menu/shared/CopyToWorkspacePanel'
 import { BulkEditDialog } from './BulkEditDialog'
 import { Document, TreeNode } from '@/types/workspace'
-import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle } from 'lucide-react'
+import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2 } from 'lucide-react'
 import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
 import { DocumentActionDialog } from './document-action-dialog'
 import { isSameDocumentFolder, type DocumentDragPayload } from '@/lib/document-drag'
 import { BackendActionCard, type BackendTransferConfirmOptions } from '@/components/menu/shared/BackendActionCard'
 import { PickDocumentsCard } from '@/components/menu/shared/PickDocumentsCard'
 import { transferDocumentsToBackends, createDocumentRelations, backendFolderTarget, treeTypeForName, type BackendTransferMode } from '@/services/workspace'
+import { publishDocumentSequence } from '@/lib/document-sequence'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
 import { useToast } from '@/components/ui/use-toast'
 import { useSideView } from '@/components/shell/use-side-view'
@@ -1117,6 +1118,8 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
   // null = the folder itself (empty-area menu).
   const [menu, setMenu] = useState<{ anchor: ActionAnchor; ids: number[] | null } | null>(null)
   const [linkPanelIds, setLinkPanelIds] = useState<number[] | null>(null)
+  // "Relate to existing…" opens the same picker on its relations tab only.
+  const [linkPanelRelations, setLinkPanelRelations] = useState(false)
   // "Send to": the accounts are asked for when a document menu opens.
   const [sendAccounts, setSendAccounts] = useState<{ workspaceId: string; accounts: MessageAccount[] } | null>(null)
   const [sendTo, setSendTo] = useState<{ account: MessageAccount; files: Array<{ documentId: number; name: string }> } | null>(null)
@@ -1663,7 +1666,8 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     add(single && { id: 'copy-id', group: 'clipboard', label: 'Copy ID', icon: Link, run: () => copyText(String(single.id)) })
 
     add(single && bulkEditAllowed && { id: 'create-rule', group: 'organize', label: 'Create rule…', icon: Sparkles, run: () => setRuleDocument(single) })
-    add(canLink && { id: 'link-to', group: 'organize', label: `Link to…${count}`, icon: Link2, run: () => setLinkPanelIds(ids) })
+    add(canLink && { id: 'link-to', group: 'organize', label: `Link to…${count}`, icon: Link2, run: () => { setLinkPanelRelations(false); setLinkPanelIds(ids) } })
+    add(canAddRelated && { id: 'relate-existing', group: 'organize', label: `Relate to existing…${count}`, icon: Share2, run: () => { setLinkPanelRelations(true); setLinkPanelIds(ids) } })
     add(canAddRelated && { id: 'add-related', group: 'organize', label: `Add related document…${count}`, icon: Plus, run: invocation => addRelated(ids, invocation?.shiftKey) })
     add(bulkEditAllowed && { id: 'bulk-edit', group: 'organize', label: `Bulk edit…${count}`, icon: Pencil, run: () => setBulkEditIds(ids) })
     add(bulkEditAllowed && { id: 'copy-workspace', group: 'organize', label: 'Copy to workspace…', icon: Copy, run: invocation => { setCopyWorkspaceModal(!!invocation?.shiftKey); setCopyWorkspaceIds(ids) } })
@@ -1854,6 +1858,10 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     })
   }
 
+  // The order the user sees, for the image lightbox's previous / next.
+  const orderedDocuments = view === 'table' ? sortedDocuments : filteredDocuments
+  useEffect(() => { publishDocumentSequence(workspaceId, orderedDocuments) }, [workspaceId, orderedDocuments])
+
   if (isLoading) {
     return (
       <DocumentReadingLayout enabled={readingPane} workspaceId={workspaceId} scope={JSON.stringify([workspaceId, treeName, contextPath])} documents={[]} loading>
@@ -1869,8 +1877,10 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
 
   return (
     <DocumentReadingLayout enabled={readingPane} workspaceId={workspaceId} scope={JSON.stringify([workspaceId, treeName, contextPath])}
-      documents={view === 'table' ? sortedDocuments : filteredDocuments} loading={false}>
+      documents={orderedDocuments} loading={false}>
     <div
+      // Touching this list makes it the one viewers step through.
+      onPointerDownCapture={() => publishDocumentSequence(workspaceId, orderedDocuments)}
       // tabIndex -1: clicking empty space focuses the list, so its shortcuts
       // (paste, select all, Shift+F10) work without first focusing a row.
       tabIndex={-1}
@@ -2326,8 +2336,8 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
 
       {copyWorkspaceIds && workspaceId && <CopyToWorkspacePanel modal={copyWorkspaceModal} workspaceId={workspaceId} ids={copyWorkspaceIds} onClose={() => setCopyWorkspaceIds(null)} />}
 
-      {linkPanelIds && linkTree && (
-        <DocumentActionDialog label="Link to" onClose={() => setLinkPanelIds(null)}>
+      {linkPanelIds && (linkTree || linkPanelRelations) && (
+        <DocumentActionDialog label={linkPanelRelations ? 'Relate to' : 'Link to'} onClose={() => setLinkPanelIds(null)}>
           <LinkToCard
             sizeClassName="h-full w-full rounded-none border-0 bg-popover text-popover-foreground shadow-none"
             documentCount={linkPanelIds.length}
@@ -2335,7 +2345,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
             // Relations sit beside the two trees: "where does this belong" and
             // "what does this point at" are the same gesture for the user, and
             // the selection is already in hand here.
-            tabs={['context', 'directory', 'relations']}
+            tabs={linkPanelRelations ? ['relations'] : ['context', 'directory', 'relations']}
             saving={relationSaving}
             relationExcludeIds={new Set(linkPanelIds)}
             onConfirm={(paths, ctx) => handleLinkConfirm(paths, linkPanelIds, ctx)}

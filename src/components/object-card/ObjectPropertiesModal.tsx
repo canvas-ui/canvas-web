@@ -1,5 +1,4 @@
 import { useContext, useLayoutEffect, useState } from 'react'
-import { ImageViewContext } from '@/components/common/image-view-context'
 import { SideViewContext } from '@/components/shell/use-side-view'
 import { useDocumentOpenMode } from '@/lib/document-open-mode'
 import { createPortal } from 'react-dom'
@@ -116,7 +115,6 @@ function DocumentModal({ document: opened, isOpen, onClose, workspaceId, initial
           </div>
         </div>
         <div className="min-h-0 flex-1">
-          <ImageViewContext.Provider value={() => setFullscreen((value) => !value)}>
             <ObjectPropertiesCard
               document={document}
               workspaceId={workspaceId ?? ''}
@@ -125,7 +123,6 @@ function DocumentModal({ document: opened, isOpen, onClose, workspaceId, initial
               onChanged={refresh}
               onNavigate={onClose}
             />
-          </ImageViewContext.Provider>
         </div>
       </div>
     </div>,

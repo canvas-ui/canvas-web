@@ -26,6 +26,7 @@ import { RelationFields } from '../../add/RelationFields'
 import { LinkToCard, type LinkToTarget } from '@/components/menu/shared/LinkToCard'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from '@/components/menu/shared/LinkToSidePanel'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
+import type { RelateSeed } from '../../toolbox-context'
 import { announceRelationsChanged } from '@/lib/relation-events'
 
 const EVENT_SCHEMA_VERSION = '3.0'
@@ -165,7 +166,12 @@ interface EventPanelProps {
   defaultCalendar: string
   onClose: () => void
   onSaved: (calendar: string) => void
-  onDelete: (doc: Document) => Promise<void>
+  /** Omitted where the host deletes documents its own way (the document card). */
+  onDelete?: (doc: Document) => Promise<void>
+  /** false when the host already shows a title bar (the add panel). */
+  header?: boolean
+  /** Documents a new event starts related to ("Add related document…"). */
+  relateTo?: RelateSeed | null
 }
 
 export function EventPanel(props: EventPanelProps) {
@@ -176,7 +182,7 @@ export function EventPanel(props: EventPanelProps) {
   return <EventEditor key={JSON.stringify([props.workspaceName, props.target, key])} {...props} />
 }
 
-function EventEditor({ subject, target, workspaceName, calendars, defaultCalendar, onClose, onSaved, onDelete }: EventPanelProps) {
+function EventEditor({ subject, target, workspaceName, calendars, defaultCalendar, onClose, onSaved, onDelete, header = true, relateTo }: EventPanelProps) {
   const doc = subject.kind === 'occurrence' ? (subject.occurrence.doc as Document) : null
   const isTask = subject.kind === 'occurrence' && subject.occurrence.kind === 'task'
   const [fields, setFields] = useState<Fields>(() => doc ? fieldsFromDoc(doc, defaultCalendar) : fieldsFromDraft((subject as { draft: EventDraft }).draft, defaultCalendar))
@@ -188,7 +194,7 @@ function EventEditor({ subject, target, workspaceName, calendars, defaultCalenda
   const storedFeatures = doc?.features ?? []
   const [tags, setTags] = useState(() => featuresToTags(storedFeatures))
   const [geo, setGeo] = useState<DocumentGeo | null>(() => (doc?.metadata?.geo as DocumentGeo | undefined) ?? null)
-  const relations = useRelationFields(target, workspaceName ? { workspaceName, documents: [] } : null)
+  const relations = useRelationFields(target, relateTo ?? (workspaceName ? { workspaceName, documents: [] } : null))
   const resolvedWorkspace = workspaceName ?? relations.workspaceName
   const suggestions = useTagSuggestions(resolvedWorkspace)
   const [paths, setPaths] = useState<Array<LinkToTarget & { path: string }>>([])
@@ -256,7 +262,7 @@ function EventEditor({ subject, target, workspaceName, calendars, defaultCalenda
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+      {header && <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
         <span className="h-3 w-3 rounded-full" style={{ background: isTask ? calendarColor('tasks') : calendarColor(fields.calendar) }} />
         <span className="text-sm font-semibold">{title}</span>
         {doc && <span className="text-[10px] text-muted-foreground">#{doc.id}</span>}
@@ -267,9 +273,9 @@ function EventEditor({ subject, target, workspaceName, calendars, defaultCalenda
           </Link>
         )}
         {(doc || resolvedWorkspace) && <button type="button" disabled={saving} onClick={() => setLinking(true)} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" title="Link to…" aria-label="Link to…"><Link2 className="h-3.5 w-3.5" /></button>}
-        {doc && !isTask && <button type="button" disabled={saving} onClick={() => { void onDelete(doc) }} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive" title="Delete (moves to trash)" aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></button>}
+        {doc && !isTask && onDelete && <button type="button" disabled={saving} onClick={() => { void onDelete(doc) }} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive" title="Delete (moves to trash)" aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></button>}
         <button type="button" onClick={onClose} disabled={saving} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close"><X className="h-4 w-4" /></button>
-      </div>
+      </div>}
 
       {isTask && doc ? (
         <TaskSummary doc={doc} occurrence={subject.occurrence} workspaceName={workspaceName} onSaved={() => onSaved('')} />
@@ -452,7 +458,8 @@ function RecurrenceEnds({ fields, patch }: { fields: Fields; patch: (p: Partial<
 function CalendarPicker({ value, calendars, remote, onChange }: { value: string; calendars: string[]; remote?: CreateDestination; onChange: (name: string) => void }) {
   const known = calendars.some(c => c.toLowerCase() === value.toLowerCase())
   const [creating, setCreating] = useState(!known && !!value === false && calendars.length === 0)
-  const options = known || !value ? calendars : [value, ...calendars]
+  // Facet keys are lower-cased; show the value's own spelling for its entry.
+  const options = known ? calendars.map(c => c.toLowerCase() === value.toLowerCase() ? value : c) : !value ? calendars : [value, ...calendars]
   return (
     <label className="block text-xs">
       <span className="text-muted-foreground">Calendar</span>

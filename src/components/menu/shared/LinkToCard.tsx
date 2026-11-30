@@ -122,7 +122,12 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
   const isRelations = activeTab === 'relations'
   const [tree, setTree] = useState<TreeNode | null>(null)
   const [loadingTree, setLoadingTree] = useState(false)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  // Picked paths across trees: with `multiple`, a selection made in the
+  // context tree survives switching to the directory tree, and confirming
+  // links into both. `selected` is the active tree's share of it.
+  const [picks, setPicks] = useState<Array<{ tree: string; path: string }>>([])
+  const selected = new Set(picks.filter(pick => pick.tree === destinationTab).map(pick => pick.path))
+  const pickedTrees = new Set(picks.map(pick => pick.tree))
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
 
@@ -156,7 +161,7 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
       }))
       const res = await getCachedWorkspaceTreeByName(workspaceName, activeTab as TreeTab)
       setTree(res)
-      setSelected(prev => (multiple ? new Set([...prev, path]) : new Set([path])))
+      setPicks(prev => multiple ? [...prev.filter(pick => !(pick.tree === destinationTab && pick.path === path)), { tree: destinationTab, path }] : [{ tree: destinationTab, path }])
       setQuery('')
       setCreateParent(null)
     } catch (err) {
@@ -219,7 +224,7 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
     }
     setActiveTab(startTab)
     setWorkspaceName(name)
-    setSelected(new Set())
+    setPicks([])
     setSelectedDocIds(new Set())
     setStep('tree')
   }
@@ -233,20 +238,24 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
     })
   }
 
-  const toggle = (path: string) => {
+  const toggle = (path: string, tree: string = destinationTab) => {
     if (!multiple) {
-      setSelected(new Set([path]))
+      setPicks([{ tree, path }])
       return
     }
-    setSelected(prev => {
-      const next = new Set(prev)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      return next
-    })
+    setPicks(prev => prev.some(pick => pick.tree === tree && pick.path === path)
+      ? prev.filter(pick => !(pick.tree === tree && pick.path === path))
+      : [...prev, { tree, path }])
+  }
+  // Single-path pickers start over in another tree; multi-path ones keep
+  // what was picked elsewhere.
+  const switchTab = (tab: PickerTab | 'pins') => {
+    setActiveTab(tab)
+    if (!multiple) setPicks([])
+    setCreateParent(null)
   }
 
-  const canConfirm = isRelations ? !!predicate && selectedDocIds.size > 0 && !!onConfirmRelation : selected.size > 0
+  const canConfirm = isRelations ? !!predicate && selectedDocIds.size > 0 && !!onConfirmRelation : picks.length > 0
 
   const confirm = async () => {
     if (!workspaceName || saving || !canConfirm) return
@@ -257,11 +266,14 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
       )
       return
     }
-    await onConfirm(Array.from(selected), {
-      workspaceName,
-      treeName: destinationTab === 'context' ? DEFAULT_WORKSPACE_TREE_NAME : destinationTab,
-      treeType: destinationTab === 'context' ? 'context' : 'directory',
-    })
+    // One call per tree, in the order the trees were first picked.
+    for (const tree of pickedTrees) {
+      await onConfirm(picks.filter(pick => pick.tree === tree).map(pick => pick.path), {
+        workspaceName,
+        treeName: tree === 'context' ? DEFAULT_WORKSPACE_TREE_NAME : tree,
+        treeType: tree === 'context' ? 'context' : 'directory',
+      })
+    }
   }
 
   const count = documentCount ?? 1
@@ -310,13 +322,13 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
                   <ChevronRight className="h-4 w-4 rotate-180" />
                 </button>
               )}
-              {(tabs.includes('context') || tabs.includes('directory')) && <button type="button" disabled={creatingFolder} onClick={() => { setActiveTab('pins'); setSelected(new Set()); setCreateParent(null) }} className={cn('flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs', activeTab === 'pins' ? 'border-primary' : 'border-transparent text-muted-foreground')}><Pin className="h-3.5 w-3.5" />Pins</button>}
+              {(tabs.includes('context') || tabs.includes('directory')) && <button type="button" disabled={creatingFolder} onClick={() => switchTab('pins')} className={cn('flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs', activeTab === 'pins' ? 'border-primary' : 'border-transparent text-muted-foreground')}><Pin className="h-3.5 w-3.5" />Pins</button>}
               {tabs.map(tab => (
                 <button
                   key={tab}
                   type="button"
                   disabled={creatingFolder}
-                  onClick={() => { setActiveTab(tab); setSelected(new Set()); setCreateParent(null) }}
+                  onClick={() => switchTab(tab)}
                   className={cn(
                     'flex shrink-0 items-center gap-1.5 rounded-t-md border-b-2 px-3 py-2 text-xs font-medium transition-colors',
                     activeTab === tab ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -387,11 +399,11 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
                 not move the tree away from the second click of a double-click. */}
             {!isRelations && multiple && (
               <div className="flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-primary/[0.04] px-3">
-                {!selected.size && <span className="text-xs text-muted-foreground">Selected folders appear here</span>}
-                {Array.from(selected).map(path => (
-                  <span key={path} className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-                    <span className="truncate" title={path}>{path}</span>
-                    <button type="button" onClick={() => toggle(path)} className="shrink-0 rounded-full hover:bg-primary-foreground/20" aria-label={`Remove ${path}`}>
+                {!picks.length && <span className="text-xs text-muted-foreground">Selected folders appear here</span>}
+                {picks.map(({ tree, path }) => (
+                  <span key={`${tree}:${path}`} className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+                    <span className="truncate" title={`${TAB_LABELS[tree as PickerTab] ?? tree}: ${path}`}>{tree === 'context' ? path : `${tree}:${path}`}</span>
+                    <button type="button" onClick={() => toggle(path, tree)} className="shrink-0 rounded-full hover:bg-primary-foreground/20" aria-label={`Remove ${path}`}>
                       <X className="h-3 w-3" />
                     </button>
                   </span>
@@ -415,9 +427,9 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
               {!pinsError && pins?.length === 0 && <p className="text-xs text-muted-foreground">No pinned paths yet. Choose a path from a tree.</p>}
               {pins?.filter(pin => pin.resolvable !== false && tabs.includes(pin.tree === DEFAULT_WORKSPACE_TREE_NAME ? 'context' : pin.tree as PickerTab) && `${pin.label ?? pin.name ?? ''} ${pin.path}`.toLowerCase().includes(q)).map(pin => {
                 const tab = pin.tree === DEFAULT_WORKSPACE_TREE_NAME ? 'context' : pin.tree
-                return <button key={pin.id} type="button" aria-pressed={pinTree === tab && selected.has(pin.path)} className={cn('w-full rounded-md border p-3 text-left text-sm hover:bg-muted', pinTree === tab && selected.has(pin.path) && 'border-primary bg-primary/10')} onClick={() => {
-                  if (pinTree !== tab) { setPinTree(tab); setSelected(new Set([pin.path])) }
-                  else toggle(pin.path)
+                return <button key={pin.id} type="button" aria-pressed={picks.some(pick => pick.tree === tab && pick.path === pin.path)} className={cn('w-full rounded-md border p-3 text-left text-sm hover:bg-muted', picks.some(pick => pick.tree === tab && pick.path === pin.path) && 'border-primary bg-primary/10')} onClick={() => {
+                  setPinTree(tab)
+                  toggle(pin.path, tab)
                 }}><span className="flex items-center gap-2"><Pin className="h-3.5 w-3.5" />{pin.label || pin.name || pin.path}</span><span className="block truncate text-xs text-muted-foreground">{tab} · {pin.path}</span></button>
               })}
             </div>}
@@ -482,7 +494,7 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
           <span className="text-xs text-muted-foreground">
             {isRelations
               ? `${selectedDocIds.size} document${selectedDocIds.size !== 1 ? 's' : ''} selected`
-              : `${selected.size} path${selected.size !== 1 ? 's' : ''} selected`}
+              : `${picks.length} path${picks.length !== 1 ? 's' : ''} selected${pickedTrees.size > 1 ? ` in ${pickedTrees.size} trees` : ''}`}
           </span>
           <Button size="sm" onClick={confirm} disabled={!canConfirm || saving || creatingFolder}>
             {saving

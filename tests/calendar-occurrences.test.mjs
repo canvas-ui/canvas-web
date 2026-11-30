@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { occurrencesIn, groupByDay, layoutDay, isAllDayLane } from '../src/lib/calendar/occurrences.ts'
+import { occurrencesIn, groupByDay, layoutDay, isAllDayLane, firstOccurrence } from '../src/lib/calendar/occurrences.ts'
 import { dateKey, startOfWeek, monthGrid, daysSpanned, formatWeekRange } from '../src/lib/calendar/dates.ts'
 
 const event = (id, data) => ({ id, schema: 'data/schema/event/calendar', data })
@@ -61,4 +61,17 @@ test('week starts on Monday and month grids hold six weeks', () => {
   assert.equal(grid.length, 42)
   assert.equal(dateKey(grid[0]), '2026-10-26')
   assert.match(formatWeekRange(new Date(2026, 10, 30)), /^30 \w+ – 6 \w+ 2026$/)
+})
+
+test('firstOccurrence is the span a document starts with, whatever its length or recurrence', () => {
+  const closure = firstOccurrence(event(1, { title: 'Company closure', calendar: 'Personal', allDay: true, start: '2026-12-19T00:00:00.000Z', end: '2027-01-05T00:00:00.000Z' }))
+  assert.equal(dateKey(closure.start), '2026-12-19')
+  assert.equal(dateKey(closure.end), '2027-01-05')
+  assert.equal(closure.allDay, true)
+  assert.equal(closure.calendar, 'Personal')
+  const series = firstOccurrence(event(2, { title: 'Standup', start: '2026-10-06T08:00:00Z', end: '2026-10-06T08:15:00Z', recurrence: 'FREQ=DAILY' }))
+  assert.equal(series.start.toISOString(), '2026-10-06T08:00:00.000Z')
+  assert.equal(series.recurring, true)
+  assert.equal(firstOccurrence(task(3, { title: 'Pay', dueDate: '2026-11-05T10:00:00Z' })).kind, 'task')
+  assert.equal(firstOccurrence(event(4, { title: 'No date' })), null)
 })

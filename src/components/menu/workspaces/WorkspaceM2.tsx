@@ -30,6 +30,8 @@ import { WorkspacePinsTab } from './WorkspacePinsTab'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 import { splitBackendsPath, defaultStoreFolder, rulePrefillParams, type RulePrefill } from '@/services/hooks'
 import { useToast } from '@/components/ui/use-toast'
+import { useToolboxOptional } from '@/components/toolbox/use-toolbox'
+import { sketchEditor } from '@/components/editors/registry'
 import type { TreeNode } from '@/types/workspace'
 import socketService from '@/lib/socket'
 import { watchWorkspaceTreeChanges, type TreeRefreshDetail } from '@/services/workspace-tree-events'
@@ -96,6 +98,7 @@ function WorkspaceM2Content() {
   const wsName = state.selectedEntityId
   const navigate = useNavigate()
   const location = useLocation()
+  const toolbox = useToolboxOptional()
 
   // Derive tab and path from URL pathname; UI-only state from query params
   const { treeName: urlTree, path: urlPath } = parseWorkspacePathFromUrl(location.pathname)
@@ -720,6 +723,17 @@ function WorkspaceM2Content() {
               // create form there — canvases capture the current view, so the
               // form has to live where that view is.
               navigate(`${buildWorkspaceUrl(wsName, parentPath, activeTab)}?createCanvas=1`)
+            } : undefined}
+            onAddDocument={wsName && toolbox ? (path, kind) => {
+              const treeName = treeNameForTab(activeTab)
+              // Sketching opens its own full-viewport editor bound to the path.
+              if (kind === 'sketch') {
+                navigate(sketchEditor.createUrl({ mode: 'workspace', workspaceName: wsName, path, treeName, treeType: activeTab === 'directory' ? 'directory' : 'context' }))
+                return
+              }
+              // The add panel files at the selected path, so select it first.
+              handlePathSelect(path)
+              toolbox.openAdd(kind)
             } : undefined}
             isLoading={isLoadingTree}
             rootLabel={wsName ?? undefined}

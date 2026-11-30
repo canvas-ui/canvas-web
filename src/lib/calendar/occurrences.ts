@@ -93,6 +93,13 @@ export function occurrencesOf(doc: CalendarDoc, rangeStart: Date, rangeEnd: Date
   }))
 }
 
+/** The occurrence a document starts with (a series' first instance), or null without a start. */
+export function firstOccurrence(doc: CalendarDoc): Occurrence | null {
+  const start = parseDate(isTaskDoc(doc) ? doc.data?.dueDate : doc.data?.start)
+  if (!start) return null
+  return occurrencesOf(doc, addDays(startOfDay(start), -1), addDays(startOfDay(start), 2))[0] ?? null
+}
+
 export function occurrencesIn(docs: CalendarDoc[], rangeStart: Date, rangeEnd: Date): Occurrence[] {
   return docs.flatMap(doc => occurrencesOf(doc, rangeStart, rangeEnd))
     .sort((a, b) => a.start.getTime() - b.start.getTime() || b.end.getTime() - a.end.getTime() || a.title.localeCompare(b.title))

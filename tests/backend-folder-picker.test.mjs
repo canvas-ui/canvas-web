@@ -23,7 +23,7 @@ const targetCode = ts.transpileModule(serviceSource.statements.filter(node => ts
 function harness(overrides = {}) {
   const writes = [], invalidated = [], events = [], errors = [], states = {}
   const context = {
-    exports: {}, Error, saving: false, mode: 'copy', creatingFolder: false, workspaceId: 'universe', workspaceName: 'universe', activeTab: 'backends', multiple: false,
+    exports: {}, Error, saving: false, mode: 'copy', creatingFolder: false, workspaceId: 'universe', workspaceName: 'universe', activeTab: 'backends', destinationTab: 'backends', multiple: false,
     backends: [
       { driver: 'file', address: 'workspace:home', treePath: '/workspace/home' },
       { driver: 'file', address: 'disk', treePath: '/device/server/disk', config: { readOnly: true } },
@@ -35,7 +35,7 @@ function harness(overrides = {}) {
     invalidateWorkspaceTreeCache: (...args) => invalidated.push(args),
     getCachedWorkspaceTreeByName: async () => ({ id: 'fresh-tree' }),
     setCreatingFolder: value => { states.creating = value }, setTree: value => { states.tree = value },
-    setSelected: update => { states.selected = update(new Set()) }, setCreateParent: value => { states.parent = value }, setQuery: value => { states.query = value },
+    setPicks: update => { states.selected = update([]).map(pick => pick.path) }, setCreateParent: value => { states.parent = value }, setQuery: value => { states.query = value },
     showErrorToast: error => errors.push(error),
     window: { dispatchEvent: event => events.push(event.detail) }, CustomEvent,
     ...overrides,

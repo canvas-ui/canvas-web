@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { workspacePathUrl } from '@/lib/workspace-path-url'
-import { ImageViewContext } from '@/components/common/image-view-context'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
 import { createPortal } from 'react-dom'
 import { Link2, RotateCw, Maximize2, Minimize2, X, type LucideIcon } from 'lucide-react'
@@ -239,9 +238,7 @@ export function B5Card({
         {headerActions}
       </div>}
 
-      <ImageViewContext.Provider value={() => setMaximized(!maximized)}>
         <div className={cn('min-h-0 flex-1 overflow-y-auto', maximized && !fullWidthContent && typeof children !== 'function' && 'mx-auto w-full max-w-3xl')}>{frame && picker ? picker : typeof children === 'function' ? children(headerActions) : children}</div>
-      </ImageViewContext.Provider>
     </div>
   )
 
