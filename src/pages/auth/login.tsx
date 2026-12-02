@@ -28,7 +28,7 @@ interface AuthConfig {
         requireAppPassword: boolean
       }>
     }
-    google?: { enabled: boolean }
+    google?: { enabled: boolean; signUp?: boolean }
   }
 }
 
@@ -229,7 +229,7 @@ export default function LoginPage() {
                   Sign in with Google
                 </Button>
               )}
-              {localEnabled(authConfig) && registrationsAllowed(authConfig) && (
+              {((localEnabled(authConfig) && registrationsAllowed(authConfig)) || authConfig?.strategies?.google?.signUp) && (
                 <Button
                   variant="outline"
                   type="button"

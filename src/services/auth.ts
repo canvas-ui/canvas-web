@@ -268,16 +268,28 @@ export interface AuthConfig {
       domains: AuthImapDomain[];
     };
     ldap?: { enabled: boolean };
-    google?: { enabled: boolean };
+    /** signUp: a first sign-in with an unknown Google account creates it. */
+    google?: { enabled: boolean; signUp?: boolean };
   };
 }
 
-// "Sign in with Google": full-page redirect to the server, which bounces back
-// to /auth/google/callback?code=… once Google has vouched for the account.
+// "Sign in with Google" (and sign-up, when the server creates accounts on first
+// sign-in): full-page redirect to the server, which bounces back to
+// /auth/google/callback?code=… once Google has vouched for the account.
 export function startGoogleLogin(): void {
   const url = new URL(`${API_URL}/oauth/google/login`);
   url.searchParams.set('origin', window.location.origin);
   window.location.assign(url.toString());
+}
+
+/** The same-origin path to open after a Google sign-in, or null when it is not one. */
+export function safeNextPath(value: string | null): string | null {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
+  try {
+    return new URL(value, window.location.origin).origin === window.location.origin ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 // Second leg: swap the one-time code for a JWT session, same shape as loginUser.

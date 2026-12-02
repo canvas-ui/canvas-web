@@ -2,10 +2,11 @@ import * as React from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { AuthLayout } from "@/components/auth/auth-layout"
-import { completeGoogleLogin } from "@/services/auth"
+import { completeGoogleLogin, safeNextPath } from "@/services/auth"
 
 // Landing page of "Sign in with Google": the server redirects here with a
-// one-time ?code (swapped for a JWT over XHR) or an ?error to show.
+// one-time ?code (swapped for a JWT over XHR) or an ?error to show, and
+// optionally ?next, the same-origin page to return to.
 export default function GoogleCallbackPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -16,8 +17,11 @@ export default function GoogleCallbackPage() {
     const code = params.get('code')
     if (!code || started.current) return
     started.current = true
+    // `next` is set when a server page started the sign-in (the MCP consent
+    // page); it is not an app route, so it is a full navigation.
+    const next = safeNextPath(params.get('next'))
     completeGoogleLogin(code)
-      .then(() => navigate('/home', { replace: true }))
+      .then(() => next ? window.location.replace(next) : navigate('/home', { replace: true }))
       .catch((err) => setError(err instanceof Error ? err.message : 'Google sign-in failed'))
   }, [params, navigate])
 
