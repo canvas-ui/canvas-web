@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
 import { DocumentActionDialog } from '@/components/common/document-action-dialog'
 import { LinkToCard } from '@/components/menu/shared/LinkToCard'
+import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from '@/components/menu/shared/LinkToSidePanel'
 import { LinkPlacementPanel } from '@/components/menu/shared/LinkPlacementPanel'
 import { StoragePolicyPanel } from '@/components/menu/shared/StoragePolicyPanel'
@@ -314,7 +315,7 @@ export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartCons
         <LinkToSidePanel onClose={() => setEditor(null)}>
           <LinkToCard
             sizeClassName={LINK_TO_SIDE_SIZE} fixedWorkspaceName={workspaceId} multiple={false}
-            tabs={sourceSpace(editor.kind) === 'backend' ? ['backends'] : ['context', 'directory']}
+            tabs={sourceSpace(editor.kind) === 'backend' ? ['backends'] : VIRTUAL_TREE_TABS}
             title={sourceSpace(editor.kind) === 'backend' ? 'From which backend folder?' : 'From which folder?'} confirmLabel="Use folder"
             onClose={() => setEditor(null)}
             onConfirm={(paths, target) => {

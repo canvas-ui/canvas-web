@@ -31,6 +31,7 @@ import { uploadDroppedFiles } from '@/components/toolbox/add/upload-manager'
 import { useTreeAccordion } from '@/lib/tree-style'
 import { onAccentTextClass } from '@/utils/color'
 import { INSERT_KINDS, type InsertKind } from '@/components/common/insert-kinds'
+import { buildPath, nodeMatchesSearch } from './tree-picker-utils'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -609,16 +610,6 @@ function InlineCreateInput({ onConfirm, onCancel, placeholder = 'folder name…'
 }
 
 // ─── Tree node card ───────────────────────────────────────────────────────────
-
-function buildPath(parent: string, name: string) {
-  return parent === '/' ? `/${name}` : `${parent}/${name}`
-}
-
-function nodeMatchesSearch(node: TreeNode, parentPath: string, query: string): boolean {
-  const path = buildPath(parentPath, node.name)
-  if (path.toLowerCase().includes(query) || (node.label || '').toLowerCase().includes(query)) return true
-  return node.children?.some(c => nodeMatchesSearch(c, path, query)) ?? false
-}
 
 interface CardNodeProps {
   expansionState?: Map<string, boolean>
@@ -1328,7 +1319,7 @@ export function MenuTreeView({
     }
   }, [isValidPathDrop, onCopyPath, onMovePath, onPasteDocuments, workspaceId, treeName, isBackendsTree, onMergeDown])
 
-  const q = searchQuery.toLowerCase().trim()
+  const q = searchQuery.trim()
 
   const openCtxMenu = useCallback((e: React.MouseEvent, path: string, node: TreeNode) => {
     e.stopPropagation()

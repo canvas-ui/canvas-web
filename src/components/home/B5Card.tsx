@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
 import { LinkToCard, type LinkToDestination, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
+import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { pasteDocumentsToWorkspacePath, createDocumentRelations } from '@/services/workspace'
 import { saveDestinations } from '@/lib/backend-upload'
 import { announceRelationsChanged } from '@/lib/relation-events'
@@ -162,7 +163,7 @@ export function B5Card({
       fixedWorkspaceName={lockedWorkspaceName}
       saving={saving || relationSaving}
       savingContent={saveProgress}
-      tabs={['context', 'directory', ...(uploadsFiles ? ['backends' as const] : []), ...(canRelate ? ['relations' as const] : [])]}
+      tabs={[...VIRTUAL_TREE_TABS, ...(uploadsFiles ? ['backends' as const] : []), ...(canRelate ? ['relations' as const] : [])]}
       backendUploads={uploadsFiles}
       title={uploadsFiles ? 'Save to…' : undefined}
       confirmLabel={uploadsFiles ? 'Save' : undefined}

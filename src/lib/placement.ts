@@ -53,10 +53,10 @@ export interface Placement {
 
 const slashed = (path: string) => `/${String(path || '').split('/').filter(Boolean).join('/')}`
 
-/** `ctx:/a`, `dir:/a`, `/a` (context) or `backends:/workspace/home/a` as an end. */
+/** `dir:/a`, `/a` (a directory folder too), `ctx:/a` or `backends:/workspace/home/a` as an end. */
 export function endOfSelector(selector: string): PlaceEnd {
   const match = /^([a-z][\w-]*):(\/.*)?$/i.exec(selector)
-  const tree = match ? match[1] : 'ctx'
+  const tree = match ? match[1] : 'dir'
   const path = match ? match[2] || '/' : selector
   if (tree === 'backends') {
     const parts = splitBackendsPath(path)

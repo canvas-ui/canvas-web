@@ -22,6 +22,7 @@ import { BulkEditDialog } from './BulkEditDialog'
 import { Document, TreeNode } from '@/types/workspace'
 import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2 } from 'lucide-react'
 import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
+import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { DocumentActionDialog } from './document-action-dialog'
 import { isSameDocumentFolder, type DocumentDragPayload } from '@/lib/document-drag'
 import { BackendActionCard, type BackendTransferConfirmOptions } from '@/components/menu/shared/BackendActionCard'
@@ -2345,7 +2346,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
             // Relations sit beside the two trees: "where does this belong" and
             // "what does this point at" are the same gesture for the user, and
             // the selection is already in hand here.
-            tabs={linkPanelRelations ? ['relations'] : ['context', 'directory', 'relations']}
+            tabs={linkPanelRelations ? ['relations'] : [...VIRTUAL_TREE_TABS, 'relations']}
             saving={relationSaving}
             relationExcludeIds={new Set(linkPanelIds)}
             onConfirm={(paths, ctx) => handleLinkConfirm(paths, linkPanelIds, ctx)}

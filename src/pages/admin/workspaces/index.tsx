@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { Plus, Trash, Eye, X, Users } from "lucide-react"
 import { adminService, AdminWorkspace, CreateWorkspaceData, AdminUser } from "@/services/admin"
 import { getCurrentUserFromToken } from "@/services/auth"
+import { matchesSearch } from '@/lib/search-text'
 
 // Define form data interface
 interface WorkspaceFormData {
@@ -202,17 +203,13 @@ export default function AdminWorkspacesPage() {
 
   // Filter workspaces based on search and filters
   const filteredWorkspaces = workspaces.filter(workspace => {
-    const matchesSearch = filters.search === '' ||
-      workspace.name.toLowerCase().includes(filters.search.toLowerCase()) ||
-      workspace.label.toLowerCase().includes(filters.search.toLowerCase()) ||
-      (workspace.ownerName && workspace.ownerName.toLowerCase().includes(filters.search.toLowerCase())) ||
-      (workspace.ownerEmail && workspace.ownerEmail.toLowerCase().includes(filters.search.toLowerCase()))
+    const searchHit = matchesSearch(filters.search, workspace.name, workspace.label, workspace.ownerName, workspace.ownerEmail)
 
     const matchesOwner = filters.owner === '' || workspace.owner === filters.owner
     const matchesType = filters.type === '' || workspace.type === filters.type
     const matchesStatus = filters.status === '' || workspace.status === filters.status
 
-    return matchesSearch && matchesOwner && matchesType && matchesStatus
+    return searchHit && matchesOwner && matchesType && matchesStatus
   })
 
   // Get unique owners for filter dropdown

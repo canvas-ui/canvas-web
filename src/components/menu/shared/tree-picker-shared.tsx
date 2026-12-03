@@ -10,7 +10,7 @@ import { getDocumentDisplayInfo } from '@/lib/document-display'
 import { DocumentIcon } from '@/components/common/DocumentIcon'
 import { TreeBreadcrumbs } from '@/components/common/tree-breadcrumbs'
 import { treeBreadcrumbs } from '@/lib/tree-breadcrumbs'
-import { buildPath, matchesSearch, useRowMenu, TAB_ICONS, TAB_LABELS, type TreeTab, type RowMenuEvent, type TreeReveal } from './tree-picker-utils'
+import { buildPath, nodeMatchesSearch, useRowMenu, TAB_ICONS, TAB_LABELS, VIRTUAL_TREE_TABS, type TreeTab, type RowMenuEvent, type TreeReveal } from './tree-picker-utils'
 // Workspace is a global type declared in src/types/api.d.ts
 
 // One page of documents in the picker. Deep enough that browsing a normal
@@ -97,7 +97,7 @@ export function LinkNode({
   }, [revealed])
   const { handlers: menuHandlers, guardClick } = useRowMenu(path, onRowMenu)
 
-  if (query && !matchesSearch(node, parentPath, query)) return null
+  if (query && !nodeMatchesSearch(node, parentPath, query)) return null
 
   const isCreateHere = createParent === path
   const shouldExpand = expanded || query.length > 0 || isCreateHere
@@ -263,7 +263,7 @@ export function DocumentPathBrowser({
 }) {
   const [step, setStep] = useState<'folder' | 'documents'>('folder')
   const [folderQuery, setFolderQuery] = useState('')
-  const query = folderQuery.trim().toLowerCase()
+  const query = folderQuery.trim()
   const [browsePath, setBrowsePath] = useState('/')
   const [tree, setTree] = useState<TreeNode | null>(null)
   const [loadingTree, setLoadingTree] = useState(false)
@@ -367,7 +367,7 @@ export function DocumentPathBrowser({
               already speaks. Hidden when the host owns the switch. */}
           {!onTreeTabChange && (
             <div className="flex items-center gap-1 rounded-md border border-input p-0.5">
-              {(['context', 'directory'] as TreeTab[]).map((tab) => (
+              {VIRTUAL_TREE_TABS.map((tab) => (
                 <button
                   key={tab}
                   type="button"

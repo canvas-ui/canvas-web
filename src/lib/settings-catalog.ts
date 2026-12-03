@@ -29,7 +29,3 @@ export const SETTINGS_GROUPS = [
 
 export const PERSONAL_SETTINGS_PATHS = ['/settings', ...SETTINGS_GROUPS.filter(group => group.id !== 'server').flatMap(group => group.items.map(item => item.path))]
 
-export function matchesSettingsQuery(query: string, ...fields: string[]): boolean {
-  const haystack = fields.join(' ').toLocaleLowerCase()
-  return query.toLocaleLowerCase().trim().split(/\s+/).every(word => haystack.includes(word))
-}

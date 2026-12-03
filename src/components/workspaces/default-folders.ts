@@ -48,7 +48,7 @@ export async function createDefaultFolders(
 /** Shared selection-state helper for hosts of the picker. */
 export function useFolderSelection() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [tree, setTree] = useState<FolderTree>('context')
+  const [tree, setTree] = useState<FolderTree>('directory')
   const toggle = (name: string) => {
     setSelected((prev) => {
       const next = new Set(prev)

@@ -18,7 +18,8 @@ import { backendUploadLabel, backendUploadRoots, isBackendUploadPath, takesUploa
 import { LinkNode, WorkspaceListStep, InlineCreateRow, DocumentPathBrowser } from './tree-picker-shared'
 import { useRelationPredicates } from '@/hooks/useRelationPredicates'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
-import { type TreeTab, type PickerTab, type RowMenuEvent, type TreeReveal, TAB_ICONS, TAB_LABELS, useRowMenu } from './tree-picker-utils'
+import { type TreeTab, type PickerTab, type RowMenuEvent, type TreeReveal, TAB_ICONS, TAB_LABELS, VIRTUAL_TREE_TABS, useRowMenu } from './tree-picker-utils'
+import { matchesSearch } from '@/lib/search-text'
 // Workspace is a global type declared in src/types/api.d.ts
 
 export interface LinkToTarget {
@@ -110,7 +111,7 @@ interface LinkToCardProps {
 // WorkspaceList-styled row list, slide into the tree-with-tabs view. Renders
 // as a plain card — callers own positioning (inline sibling for B5Card,
 // fixed overlay for document-list's existing usage).
-export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fixedWorkspaceName, excludeWorkspace, multiple = true, saving = false, savingContent, sizeClassName, tabs = ['context', 'directory'], initialTab, title, confirmLabel, backendFolderCreation, backendUploads = false, onConfirmRelation, relationWorkspaceName, relationPredicates, relationExcludeIds }: LinkToCardProps) {
+export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fixedWorkspaceName, excludeWorkspace, multiple = true, saving = false, savingContent, sizeClassName, tabs = VIRTUAL_TREE_TABS, initialTab, title, confirmLabel, backendFolderCreation, backendUploads = false, onConfirmRelation, relationWorkspaceName, relationPredicates, relationExcludeIds }: LinkToCardProps) {
   const [step, setStep] = useState<'workspace' | 'tree'>(fixedWorkspaceName ? 'tree' : 'workspace')
   // Esc closes the card (all callers render it as an overlay); disabled while
   // a link is saving so it can't vanish mid-write.
@@ -130,7 +131,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
   const [direction, setDirection] = useState<RelationDirection>('out')
   const [selectedDocIds, setSelectedDocIds] = useState<Set<number>>(new Set())
   const [pins, setPins] = useState<WorkspacePin[] | null>(null)
-  const [pinTree, setPinTree] = useState('context')
+  const [pinTree, setPinTree] = useState<string>(VIRTUAL_TREE_TABS[0])
   const [pinsError, setPinsError] = useState(false)
   const destinationTab = activeTab === 'pins' ? pinTree : activeTab
   useEffect(() => {
@@ -192,7 +193,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
   const selected = new Set(picks.filter(pick => pick.tree === destinationTab).map(pick => pick.path))
   const pickedTrees = new Set(picks.map(pick => pick.tree))
   const [query, setQuery] = useState('')
-  const q = query.trim().toLowerCase()
+  const q = query.trim()
 
   // Inline "new folder" — long-press (touch) or right-click a tree row for a
   // context menu; picking New folder opens an inline name input under that
@@ -504,7 +505,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
             {isRelations && (relationWorkspaceName ?? workspaceName) && (
               <DocumentPathBrowser
                 workspaceName={(relationWorkspaceName ?? workspaceName) as string}
-                treeTab="context"
+                treeTab={VIRTUAL_TREE_TABS[0]}
                 selectedDocIds={selectedDocIds}
                 onToggleDoc={toggleDoc}
                 excludeDocumentIds={relationExcludeIds}
@@ -518,7 +519,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
               {pins?.map(pin => {
                 const tab = pin.resolvable === false ? null : pinTab(pin)
                 const name = pin.label || pin.name || pin.path
-                if (!tab || !`${pin.label ?? pin.name ?? ''} ${pin.path}`.toLowerCase().includes(q)) return null
+                if (!tab || !matchesSearch(q, pin.label ?? pin.name, pin.path)) return null
                 const picked = picks.some(pick => pick.tree === tab && pick.path === pin.path)
                 // Two actions per pin: the row picks the pinned folder itself,
                 // the button opens it in its tree for a folder below it.

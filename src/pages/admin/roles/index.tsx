@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { roleService, Role, RoleTemplate, CreateRoleData } from "@/services/role"
 import { getCurrentUserFromToken } from "@/services/auth"
+import { matchesSearch } from '@/lib/search-text'
 
 // Status badge component
 function StatusBadge({ status }: { status: Role['status'] }) {
@@ -280,13 +281,7 @@ export default function AdminRolesPage() {
     resetForm()
   }
 
-  const filteredRoles = roles.filter(role => {
-    const matchesSearch = !filters.search ||
-      role.name.toLowerCase().includes(filters.search.toLowerCase()) ||
-      role.template.toLowerCase().includes(filters.search.toLowerCase())
-
-    return matchesSearch
-  })
+  const filteredRoles = roles.filter(role => matchesSearch(filters.search, role.name, role.template))
 
   if (!isCurrentUserAdmin) {
     return (

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import * as searchText from '../src/lib/search-text.ts'
 
 const elements = value => Array.isArray(value) ? value.flatMap(elements)
   : value && typeof value === 'object' ? [value, ...elements(value.props?.children)] : []
@@ -35,6 +36,7 @@ function picker({ multiple = true, leaf = false, query = '', reveal } = {}) {
     '@/lib/layer-style': { getLayerStyle: () => ({}) },
     '@/utils/color': { visibleAccentColor: () => undefined },
     '@/lib/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
+    '@/lib/search-text': searchText,
   }
   function load(file) {
     const exports = {}

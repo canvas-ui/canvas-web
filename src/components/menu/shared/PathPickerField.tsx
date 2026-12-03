@@ -7,7 +7,7 @@ import { TreeBreadcrumbs } from '@/components/common/tree-breadcrumbs'
 import { treeBreadcrumbs } from '@/lib/tree-breadcrumbs'
 import { LinkToCard, type LinkToTarget } from './LinkToCard'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from './LinkToSidePanel'
-import type { PickerTab } from './tree-picker-utils'
+import { VIRTUAL_TREE_TABS, type PickerTab } from './tree-picker-utils'
 
 // THE input for "a workspace tree path" anywhere in the app: a plain text
 // field (power users type) plus a browse button that opens the same
@@ -45,7 +45,7 @@ export function PathPickerField({
   onPickTarget,
   fixedWorkspaceName,
   format = 'url',
-  tabs = ['context', 'directory'],
+  tabs = VIRTUAL_TREE_TABS,
   pickerTitle = 'Pick a path…',
   placeholder,
   id,

@@ -5,7 +5,7 @@ import { Loader } from '@/components/ui/loader'
 import { cn } from '@/lib/utils'
 import { listWorkspaces, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
 import { DocumentPathBrowser, WorkspaceListStep } from './tree-picker-shared'
-import { type TreeTab, TAB_ICONS, TAB_LABELS } from './tree-picker-utils'
+import { type TreeTab, TAB_ICONS, TAB_LABELS, VIRTUAL_TREE_TABS } from './tree-picker-utils'
 // Workspace is a global type declared in src/types/api.d.ts
 
 export interface PickDocumentsContext {
@@ -36,7 +36,7 @@ export function PickDocumentsCard({ onClose, onConfirm, fixedWorkspaceName, savi
   // workspace) — the fetch effect below only ever clears it.
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(!fixedWorkspaceName)
   const [workspaceName, setWorkspaceName] = useState<string | null>(fixedWorkspaceName ?? null)
-  const [activeTab, setActiveTab] = useState<TreeTab>('context')
+  const [activeTab, setActiveTab] = useState<TreeTab>(VIRTUAL_TREE_TABS[0])
   const [selectedDocIds, setSelectedDocIds] = useState<Set<number>>(new Set())
 
   // Show the list spinner again if the card ever switches from a fixed
@@ -107,7 +107,7 @@ export function PickDocumentsCard({ onClose, onConfirm, fixedWorkspaceName, savi
                   <ChevronRight className="h-4 w-4 rotate-180" />
                 </button>
               )}
-              {(['context', 'directory'] as TreeTab[]).map(tab => (
+              {VIRTUAL_TREE_TABS.map(tab => (
                 <button
                   key={tab}
                   type="button"

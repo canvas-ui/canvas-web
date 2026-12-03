@@ -13,6 +13,7 @@ import { CanvasGrid } from '@/components/canvas/CanvasGrid'
 import { PublicShareContext, publicDocumentContentUrl as buildPublicContentUrl } from '@/components/renderers/public-share'
 import { SourceLink } from '@/components/common/source-link'
 import type { Document, TreeNode } from '@/types/workspace'
+import { matchesSearch } from '@/lib/search-text'
 
 interface PublicCanvasPayload {
   share: {
@@ -136,19 +137,9 @@ export default function PublicCanvasPage() {
     return Array.isArray(payload.documents) ? payload.documents : payload.documents.data || []
   }, [payload])
   const filteredDocuments = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    if (!q) return documents
     return documents.filter((document) => {
       const display = getPublicDocumentDisplay(document)
-      const haystack = [
-        document.schema,
-        display.title,
-        display.preview,
-        display.subtitle,
-        getFileName(document),
-        document.metadata?.contentType,
-      ].join(' ').toLowerCase()
-      return haystack.includes(q)
+      return matchesSearch(searchQuery, document.schema, display.title, display.preview, display.subtitle, getFileName(document), document.metadata?.contentType)
     })
   }, [documents, searchQuery])
 

@@ -131,6 +131,15 @@ sections (`components/workspace/automation-panel.tsx`). Open:
   every filing rule it adds placements only: a document moved or removed in
   the source keeps the placement the rule made, and a folder renamed in the
   source is not renamed in the destination.
+- The directory tree comes first in the menu and in every folder picker
+  (`tree-picker-utils.tsx` `VIRTUAL_TREE_TABS`, `WorkspaceM2`
+  `DEFAULT_TAB_ORDER`; a user's own tab order still wins). Two defaults
+  still point at the context tree and were left alone: a workspace URL
+  without a tree opens the context root, which lists every document, and
+  adding without a folder selected files there
+  (`DEFAULT_WORKSPACE_TREE_NAME`). Hiding the context tree by default
+  (owner's direction, 2026-12-03) waits for the server to fill it by a
+  one-way projection of the data.
 - The web shows three trees (context, directory, backends). A tree with a
   name of its own gets its type looked up in `LinkPlacementPanel`, but
   nothing in the menus opens the panel for one yet.

@@ -4,7 +4,8 @@ import { ArrowRight, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/common/page-header'
 import { Input } from '@/components/ui/input'
 import { useMenu } from '@/components/shell/use-menu'
-import { SETTINGS_GROUPS, matchesSettingsQuery } from '@/lib/settings-catalog'
+import { SETTINGS_GROUPS } from '@/lib/settings-catalog'
+import { matchesSearch } from '@/lib/search-text'
 import { WORKSPACE_SETTINGS_SECTIONS, CONTEXT_SETTINGS_SECTIONS, AGENT_SETTINGS_SECTIONS } from '@/lib/settings-sections'
 import { listWorkspaces } from '@/services/workspace'
 import { listContexts } from '@/services/context'
@@ -37,7 +38,7 @@ function EntitySettings({ group, query }: { group: typeof ENTITY_GROUPS[number];
     }).catch(() => { if (!cancelled) setStatus('error') })
     return () => { cancelled = true }
   }, [group, attempt])
-  const sections = group.sections.filter(item => matchesSettingsQuery(query, group.label, item.label, item.description))
+  const sections = group.sections.filter(item => matchesSearch(query, group.label, item.label, item.description))
   if (!sections.length) return null
   return <section id={group.id} className="scroll-mt-6 space-y-3">
     <h2 className="text-lg font-semibold">{group.label}</h2>
@@ -65,9 +66,9 @@ export default function SettingsPage() {
   const { state } = useMenu()
   const [query, setQuery] = useState('')
   const groups = SETTINGS_GROUPS.filter(group => group.id !== 'server' || state.user?.userType === 'admin')
-    .map(group => ({ ...group, items: group.items.filter(item => matchesSettingsQuery(query, group.label, item.label, item.description)) }))
+    .map(group => ({ ...group, items: group.items.filter(item => matchesSearch(query, group.label, item.label, item.description)) }))
     .filter(group => group.items.length)
-  const hasEntityMatches = ENTITY_GROUPS.some(group => group.sections.some(item => matchesSettingsQuery(query, group.label, item.label, item.description)))
+  const hasEntityMatches = ENTITY_GROUPS.some(group => group.sections.some(item => matchesSearch(query, group.label, item.label, item.description)))
   return <div className="mx-auto max-w-6xl space-y-8 pb-8 max-md:pb-rail-stack">
     <PageHeader title="Settings" description="Start with what you want to change. Each section explains where your changes apply." />
     <Input type="search" className="max-w-xl" aria-label="Search all settings" placeholder="Find a setting: offline, folders, models, sharing…" value={query} onChange={event => setQuery(event.target.value)} />

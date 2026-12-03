@@ -72,7 +72,7 @@ export function LinkPlacementPanel({ workspaceId, source, onClose, onSaved, onAd
   }
 
   return <DocumentActionDialog label={picker ? 'Choose folders' : 'File into a tree'} onClose={picker ? () => setPicker(false) : close}>
-    {picker ? <LinkToCard fixedWorkspaceName={workspaceId} tabs={['context', 'directory']} title="File into…" confirmLabel="Add folders" sizeClassName="h-full w-full rounded-none border-0 shadow-none" onClose={() => setPicker(false)} onConfirm={(paths, target) => {
+    {picker ? <LinkToCard fixedWorkspaceName={workspaceId} title="File into…" confirmLabel="Add folders" sizeClassName="h-full w-full rounded-none border-0 shadow-none" onClose={() => setPicker(false)} onConfirm={(paths, target) => {
       setDestinations(prev => {
         const next = [...prev]
         for (const path of paths) {

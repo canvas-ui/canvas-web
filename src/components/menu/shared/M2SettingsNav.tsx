@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { matchesSettingsQuery } from '@/lib/settings-catalog'
+import { matchesSearch } from '@/lib/search-text'
 import { cn } from '@/lib/utils'
 
 export interface M2NavItem {
@@ -24,7 +24,7 @@ export function M2SettingsNav({
   onSelect: (id: string) => void
 }) {
   const [query, setQuery] = useState('')
-  const visibleItems = items.filter(item => matchesSettingsQuery(query, item.label, item.description || ''))
+  const visibleItems = items.filter(item => matchesSearch(query, item.label, item.description))
   return (
     <div className="flex-1 overflow-y-auto py-2">
       <div className="space-y-1 px-2">

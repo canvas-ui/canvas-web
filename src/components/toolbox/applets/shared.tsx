@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, Trash2 } from 'lucide-react'
 import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
+import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from '@/components/menu/shared/LinkToSidePanel'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
 import { announceRelationsChanged } from '@/lib/relation-events'
@@ -115,7 +116,7 @@ export function LinkDocOverlay({ documentId, workspaceName, onClose }: { documen
         documentCount={1}
         saving={saving}
         sizeClassName={LINK_TO_SIDE_SIZE}
-        tabs={workspaceName ? ['context', 'directory', 'relations'] : ['context', 'directory']}
+        tabs={workspaceName ? [...VIRTUAL_TREE_TABS, 'relations'] : VIRTUAL_TREE_TABS}
         relationWorkspaceName={workspaceName}
         relationExcludeIds={new Set([documentId])}
         onConfirmRelation={relate}

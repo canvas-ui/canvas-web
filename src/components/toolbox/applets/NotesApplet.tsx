@@ -11,6 +11,7 @@ import type { Document } from '@/types/workspace'
 import type { AppletProps } from './registry'
 import { GrowingTextarea, ItemActions, LinkDocOverlay } from './shared'
 import { formatCreated, useAppletDocs } from './use-applet-docs'
+import { findFolded, matchesSearch } from '@/lib/search-text'
 
 
 // The Notes applet: every note visible in the bound target, stacked in one
@@ -21,7 +22,8 @@ import { formatCreated, useAppletDocs } from './use-applet-docs'
 
 interface NoteMatch {
   docId: number
-  offset: number // offset into content (title-only matches use offset -1)
+  offset: number // match [offset, end) in content (title-only matches use -1)
+  end: number
 }
 
 // One note in the stack. Owns its edit drafts and autosave lifecycle so a slow
@@ -164,15 +166,15 @@ export function NotesApplet({ autoAdd = false }: AppletProps) {
   // Full-text matches across the loaded notes, in display order. Typing
   // scrolls to the current match; Enter selects it in the body (find-style).
   const matches = useMemo<NoteMatch[]>(() => {
-    const q = query.trim().toLowerCase()
+    const q = query.trim()
     if (!q) return []
     const out: NoteMatch[] = []
     for (const doc of sorted) {
       const content = String(doc.data?.content ?? '')
       const title = String(doc.data?.title ?? '')
-      const at = content.toLowerCase().indexOf(q)
-      if (at >= 0) out.push({ docId: doc.id, offset: at })
-      else if (title.toLowerCase().includes(q)) out.push({ docId: doc.id, offset: -1 })
+      const found = findFolded(content, q)
+      if (found) out.push({ docId: doc.id, offset: found[0], end: found[1] })
+      else if (matchesSearch(q, title)) out.push({ docId: doc.id, offset: -1, end: -1 })
     }
     return out
   }, [query, sorted])
@@ -195,10 +197,10 @@ export function NotesApplet({ autoAdd = false }: AppletProps) {
     const body = bodyEls.current.get(m.docId)
     if (body && m.offset >= 0) {
       body.focus()
-      body.setSelectionRange(m.offset, m.offset + query.trim().length)
+      body.setSelectionRange(m.offset, m.end)
     }
     noteEls.current.get(m.docId)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [matches, matchIdx, query])
+  }, [matches, matchIdx])
 
   if (!target) {
     return (

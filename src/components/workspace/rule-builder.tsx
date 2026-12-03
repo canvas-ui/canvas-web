@@ -25,6 +25,7 @@ import { messageAccounts, type MessageAccount } from '@/services/messages'
 import { listBackends, type Backend } from '@/services/workspace'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from '@/components/menu/shared/LinkToSidePanel'
 import { LinkToCard, type LinkToTarget } from '@/components/menu/shared/LinkToCard'
+import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { PathPickerField } from '@/components/menu/shared/PathPickerField'
 
 // Rule builder: recipes → a sentence-style form ("when … then …") that
@@ -302,7 +303,7 @@ function exactContextSource(conditions: ConditionRow[]): string | null {
 function canKeepStorageSubfolders(conditions: ConditionRow[]): boolean {
   if (exactContextSource(conditions) !== null) return true
   const paths = conditions.filter(c => ['path', 'pathExact', 'eventPathExact'].includes(c.field)).flatMap(c => splitAlternatives(c.value))
-  return paths.length > 0 && paths.every(path => /^(ctx|context|dir|directory|backends):\//.test(path))
+  return paths.length > 0 && paths.every(path => /^((ctx|context|dir|directory|backends):)?\//.test(path))
 }
 
 function storagePathPreview(row: ActionRow, conditions: ConditionRow[], backend?: Backend): { root: string; recreated: string; result: string } {
@@ -1023,8 +1024,10 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
   // the store folder picker browses the backends mirror only.
   const [picker, setPicker] = useState<{ target: 'condition' | 'action' | 'storeFolder'; index: number } | null>(null)
 
+  // A picked folder is written with its tree; a path typed without one is a
+  // directory-tree folder, as the server reads it.
   const prefixedPath = (path: string, ctx: LinkToTarget) =>
-    ctx.treeType === 'context' ? path : ctx.treeName === 'directory' ? `dir:${path}` : `${ctx.treeName}:${path}`
+    `${ctx.treeType === 'context' ? 'ctx' : ctx.treeName === 'directory' ? 'dir' : ctx.treeName}:${path}`
 
   const applyPicked = (paths: string[], ctx: LinkToTarget) => {
     if (!picker || !form || !paths.length) { setPicker(null); return }
@@ -1285,8 +1288,8 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
                 <div className="space-y-3 rounded-lg border border-dashed p-3">
                   <p className="text-sm font-medium">What to do with the {label}</p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Save as a note at" hint="Context path by default, dir:/path for the directory tree.">
-                      <PathPickerField inputClassName={inputClass} placeholder="/notes/summaries (optional)" value={row.notePath} onChange={(v) => set({ notePath: v })} fixedWorkspaceName={workspaceId} pickerTitle="Save note under…" onPickTarget={(path, ctx) => set({ notePath: ctx.treeType === 'directory' ? `dir:${path}` : path })} />
+                    <Field label="Save as a note at" hint="A directory-tree folder; ctx:/path for the context tree.">
+                      <PathPickerField inputClassName={inputClass} placeholder="/notes/summaries (optional)" value={row.notePath} onChange={(v) => set({ notePath: v })} fixedWorkspaceName={workspaceId} pickerTitle="Save note under…" onPickTarget={(path, ctx) => set({ notePath: prefixedPath(path, ctx) })} />
                     </Field>
                     {row.notePath.trim() && (
                       <Field label="Note title">
@@ -1303,8 +1306,8 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
                           <option value="data">the data blob store</option>
                         </select>
                       </Field>
-                      <Field label="Also file the saved file under" hint="Index it as a document at this tree path.">
-                        <PathPickerField inputClassName={inputClass} placeholder="/path (optional)" value={row.fileInsert} onChange={(v) => set({ fileInsert: v })} fixedWorkspaceName={workspaceId} tabs={['context']} pickerTitle="File under…" onPickTarget={(path) => set({ fileInsert: path })} />
+                      <Field label="Also file the saved file under" hint="Index it as a document in this folder. A directory-tree folder; ctx:/path for the context tree.">
+                        <PathPickerField inputClassName={inputClass} placeholder="/path (optional)" value={row.fileInsert} onChange={(v) => set({ fileInsert: v })} fixedWorkspaceName={workspaceId} pickerTitle="File under…" onPickTarget={(path, ctx) => set({ fileInsert: prefixedPath(path, ctx) })} />
                       </Field>
                     </>)}
                   </div>
@@ -1330,9 +1333,9 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
 
                   {(row.kind === 'link' || row.kind === 'unlink') && (
                     <div className="space-y-3">
-                      <Field label={row.kind === 'link' ? 'Folder(s)' : 'Remove from folder(s)'} hint="Context-tree path by default; dir:/path for the directory tree. Comma-separate several.">
+                      <Field label={row.kind === 'link' ? 'Folder(s)' : 'Remove from folder(s)'} hint="A directory-tree folder; ctx:/path for the context tree. Comma-separate several.">
                         <div className="flex gap-2">
-                          <Input className={cn(inputClass, 'font-mono')} placeholder={row.kind === 'link' ? '/work/urgent or dir:/projects/x' : '/inbox or dir:/staging'} value={row.a} onChange={(e) => set({ a: e.target.value })} />
+                          <Input className={cn(inputClass, 'font-mono')} placeholder={row.kind === 'link' ? '/Archive/2026 or ctx:/work/urgent' : '/Staging or ctx:/inbox'} value={row.a} onChange={(e) => set({ a: e.target.value })} />
                           {browseButton('action', i)}
                         </div>
                       </Field>
@@ -1513,7 +1516,7 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
                             {browseButton('storeFolder', i, 'Browse storage backends')}
                           </div>
                         </Field>}
-                        <Field label="File the download under" hint="Leave empty to file it in the same folder(s) as the link. Comma-separate several.">
+                        <Field label="File the download under" hint="Leave empty to file it in the same folder(s) as the link. A directory-tree folder; ctx:/path for the context tree. Comma-separate several.">
                           <div className="flex gap-2">
                             <Input className={cn(inputClass, 'font-mono')} placeholder="same folders as the link" value={row.b} onChange={(e) => set({ b: e.target.value })} />
                             {browseButton('action', i)}
@@ -1685,7 +1688,7 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
             sizeClassName={LINK_TO_SIDE_SIZE}
             fixedWorkspaceName={workspaceId}
             multiple={picker.target !== 'storeFolder' && !(picker.target === 'condition' && form?.actions.some(action => action.kind === 'store'))}
-            tabs={picker.target === 'condition' ? ['context', 'directory', 'backends'] : picker.target === 'storeFolder' ? ['backends'] : ['context', 'directory']}
+            tabs={picker.target === 'condition' ? [...VIRTUAL_TREE_TABS, 'backends'] : picker.target === 'storeFolder' ? ['backends'] : VIRTUAL_TREE_TABS}
             title={picker.target === 'condition' ? 'Choose source folder…' : picker.target === 'storeFolder' ? 'Store files under…' : 'File into…'}
             confirmLabel={picker.target === 'storeFolder' ? 'Use folder' : 'Use path'}
             onConfirm={applyPicked}

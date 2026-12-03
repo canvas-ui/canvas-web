@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { GitBranch, FolderTree, HardDrive, Share2 } from 'lucide-react'
 import type { TreeNode } from '@/types/workspace'
+import { matchesSearch } from '@/lib/search-text'
 
 // Shared between LinkToCard (pick destination paths) and PickDocumentsCard (browse
 // to a path, then pick documents within it) — both use the same workspace-list
@@ -9,6 +10,11 @@ import type { TreeNode } from '@/types/workspace'
 // 'backends' is the read-only connector/storage mirror tree — only shown when a
 // caller opts in via LinkToCard's `tabs` prop (e.g. the rule builder's picker).
 export type TreeTab = 'context' | 'directory' | 'backends'
+
+// The two trees a user files into, in the order every picker lists them:
+// folders first, the context tree after them. The first one is where a
+// picker starts.
+export const VIRTUAL_TREE_TABS: TreeTab[] = ['directory', 'context']
 
 // 'relations' is not a tree at all — it is LinkToCard's fourth tab, where the
 // destination is another DOCUMENT (a typed synapsd edge) rather than a path.
@@ -90,8 +96,9 @@ export function useRowMenu(path: string, onMenu?: (e: RowMenuEvent) => void) {
   }
 }
 
-export function matchesSearch(node: TreeNode, parentPath: string, query: string): boolean {
+/** True when the node, or a node below it, matches the query by path or label. */
+export function nodeMatchesSearch(node: TreeNode, parentPath: string, query: string): boolean {
   const path = buildPath(parentPath, node.name)
-  if (path.toLowerCase().includes(query) || (node.label || '').toLowerCase().includes(query)) return true
-  return node.children?.some(c => matchesSearch(c, path, query)) ?? false
+  if (matchesSearch(query, path, node.label)) return true
+  return node.children?.some(c => nodeMatchesSearch(c, path, query)) ?? false
 }

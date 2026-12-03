@@ -5,6 +5,7 @@ import { getDocumentDisplayInfo } from '@/lib/document-display'
 import { DocumentIcon } from '@/components/common/DocumentIcon'
 import { ObjectPropertiesModal } from '@/components/object-card/ObjectPropertiesModal'
 import { type BoardColumnConfig } from '@/components/common/content-views'
+import { matchesSearch } from '@/lib/search-text'
 
 /**
  * Column-based overview of a task container (tree path/layer): one column per
@@ -109,13 +110,13 @@ export function SchemaColumnsBoard({ documents, workspaceId, columns, onColumnsC
         the DefaultCanvas content pane has a definite height (flex-1 min-h-0). */}
     <div ref={scrollRef} onScroll={updateMoreRight} className="flex h-full snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain p-2" data-testid="schema-columns-board">
         {columns.map((column) => {
-          const filterText = (filterDrafts[column.id] ?? column.filter ?? '').toLowerCase()
+          const filterText = filterDrafts[column.id] ?? column.filter ?? ''
           const columnDocuments = documents
             .filter((d) => matchesSchemas(d, column.schemas))
             .filter((d) => {
-              if (!filterText) return true
+              if (!filterText.trim()) return true
               const display = getDocumentDisplayInfo(d)
-              return `${display.title}\n${display.preview}\n${display.subtitle}`.toLowerCase().includes(filterText)
+              return matchesSearch(filterText, display.title, display.preview, display.subtitle)
             })
 
           const draggedWidth = widthDrafts[column.id] ?? column.width

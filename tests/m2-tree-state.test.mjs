@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { loadTreePickerUtils } from './load-tree-picker-utils.mjs'
 
 const read = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
 const compile = source => ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
@@ -51,6 +52,7 @@ test('expanded and explicitly collapsed branches survive a tree remount by node 
     '@/lib/layer-style': { getLayerStyle: () => ({}) },
     '@/lib/utils': { cn: () => '' },
     '@/utils/color': { onAccentTextClass: () => '', onAccentSolidTextClass: () => '' },
+    './tree-picker-utils': loadTreePickerUtils(),
   }
   const exports = {}
   vm.runInNewContext(compile(source), { exports, require: name => deps[name] || {} })
@@ -113,4 +115,16 @@ test('show in tree opens a pin under a closed branch and leaves the page alone o
 
   context.handleShowPinInTree({ ...pin, resolvable: false })
   assert.equal(navigated.length, 1)
+})
+
+test('the directory tree comes before the context tree in the menu and in the folder pickers', () => {
+  assert.deepEqual([...loadTreePickerUtils().VIRTUAL_TREE_TABS], ['directory', 'context'])
+  const source = ts.createSourceFile('menu.tsx', read('components/menu/workspaces/WorkspaceM2.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  let order
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'DEFAULT_TAB_ORDER') order = vm.runInNewContext(node.initializer.getText(source))
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  assert.deepEqual([...order], ['pins', 'directory', 'context', 'layers', 'backends'])
 })

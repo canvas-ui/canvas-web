@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { Plus, Trash, Edit2, X } from "lucide-react"
 import { adminService, AdminUser, CreateUserData, UpdateUserData } from "@/services/admin"
 import { getCurrentUserFromToken, getAuthConfig, requestEmailVerification } from "@/services/auth"
+import { matchesSearch } from '@/lib/search-text'
 
 // Define form data interface
 interface UserFormData {
@@ -343,12 +344,7 @@ export default function AdminUsersPage() {
   useEscapeClose(closeModal, isModalOpen)
 
   // Filter users based on search
-  const filteredUsers = users.filter(user => {
-    const matchesSearch = filters.search === '' ||
-      user.name.toLowerCase().includes(filters.search.toLowerCase()) ||
-      user.email.toLowerCase().includes(filters.search.toLowerCase())
-    return matchesSearch
-  })
+  const filteredUsers = users.filter(user => matchesSearch(filters.search, user.name, user.email))
 
   if (!isCurrentUserAdmin) {
     return (

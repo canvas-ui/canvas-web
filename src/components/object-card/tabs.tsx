@@ -419,8 +419,8 @@ export function SynapsesTab({ document, workspaceId, onNavigate }: TabProps & { 
   if (!memberships) return <p className="text-sm text-muted-foreground">Loading memberships...</p>
 
   const groups: { title: string; type: string }[] = [
-    { title: 'Context tree', type: 'context' },
     { title: 'Directory tree', type: 'directory' },
+    { title: 'Context tree', type: 'context' },
   ]
 
   return (

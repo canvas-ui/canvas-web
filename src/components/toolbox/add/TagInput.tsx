@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
+import { matchesSearch } from '@/lib/search-text'
 
 interface TagInputProps {
   tags: string[]
@@ -14,12 +15,12 @@ interface TagInputProps {
 export function TagInput({ tags, onChange, placeholder = 'Add tag, press Enter', suggestions = [] }: TagInputProps) {
   const [draft, setDraft] = useState('')
   const [focused, setFocused] = useState(false)
-  const q = draft.trim().toLowerCase()
+  const q = draft.trim()
   // With text: filter by substring. Focused with an empty box: show every
   // existing tag not already added, so the whole `tag/*` vocabulary is browsable
   // without having to guess a prefix. Capped so a large vocabulary stays usable.
   const matches = (q
-    ? suggestions.filter(s => s.toLowerCase().includes(q) && !tags.includes(s))
+    ? suggestions.filter(s => matchesSearch(q, s) && !tags.includes(s))
     : focused
       ? suggestions.filter(s => !tags.includes(s))
       : []

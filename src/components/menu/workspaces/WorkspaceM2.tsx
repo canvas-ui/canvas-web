@@ -35,6 +35,7 @@ import { sketchEditor } from '@/components/editors/registry'
 import type { TreeNode } from '@/types/workspace'
 import socketService from '@/lib/socket'
 import { watchWorkspaceTreeChanges, type TreeRefreshDetail } from '@/services/workspace-tree-events'
+import { matchesSearch } from '@/lib/search-text'
 
 type TreeTab = 'pins' | 'context' | 'layers' | 'directory' | 'backends'
 type TreeDataTab = 'context' | 'directory' | 'backends'
@@ -62,11 +63,11 @@ function expandSavedBranch(expansion: Map<string, boolean>, root: TreeNode | nul
   }
 }
 
-// Default display order: Pins, Context tree, Context layers, Directory tree,
+// Default display order: Pins, Directory tree, Context tree, Context layers,
 // Backends tree. The user can drag the tabs into their own order; it is kept
 // in the per-user webui config (m2.tabOrder) and the FIRST tab is the one the
 // panel opens on when the URL says nothing about a tree.
-const DEFAULT_TAB_ORDER: TreeTab[] = ['pins', 'context', 'layers', 'directory', 'backends']
+const DEFAULT_TAB_ORDER: TreeTab[] = ['pins', 'directory', 'context', 'layers', 'backends']
 const isTreeTab = (v: unknown): v is TreeTab => typeof v === 'string' && (DEFAULT_TAB_ORDER as string[]).includes(v)
 // Stored orders may predate a tab (or carry a removed one): keep the known
 // ones in the stored order, append the rest in default order.
@@ -581,12 +582,7 @@ function WorkspaceM2Content() {
     alert(`Canvas share link copied:\n${url}`)
   }, [wsName, activeTab])
 
-  const q = searchQuery.toLowerCase().trim()
-  const filteredLayers = q ? layers.filter(l =>
-    l.name.toLowerCase().includes(q) ||
-    (l.label || '').toLowerCase().includes(q) ||
-    (l.description || '').toLowerCase().includes(q)
-  ) : layers
+  const filteredLayers = layers.filter(l => matchesSearch(searchQuery, l.name, l.label, l.description))
 
   return (
     <div className="flex flex-col h-full">

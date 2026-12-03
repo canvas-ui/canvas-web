@@ -11,6 +11,7 @@ import { SCHEMA_META, ABSTRACTION_PREFIX, schemaMeta } from '@/lib/schema-meta'
 import { MapTab } from './MapTab'
 import { LensTab } from './LensTab'
 import { TimelineTab } from './TimelineTab'
+import { matchesSearch } from '@/lib/search-text'
 
 // ─── Features tab ─────────────────────────────────────────────────────────────
 
@@ -202,8 +203,7 @@ function FeaturesTab() {
     )
   }
 
-  const q = search.trim().toLowerCase()
-  const filtered = q ? listKeys.filter(k => k.toLowerCase().includes(q)) : listKeys
+  const filtered = listKeys.filter(k => matchesSearch(search, k))
   // Pull the document-type schemas out into the prominent picker; group the rest.
   const schemaKeys = filtered.filter(k => k.startsWith(ABSTRACTION_PREFIX)).sort((a, b) => {
     const order = Object.keys(SCHEMA_META)
@@ -215,7 +215,7 @@ function FeaturesTab() {
   // listed as a bitmap — synthesize its row whenever named datasets exist, so
   // the tri-state reads: default is on; 'not' hides it; 'all' shows only it.
   const datasetKeys = groups.get('data/dataset')
-  if (datasetKeys && !datasetKeys.includes(DEFAULT_DATASET_KEY) && (!q || DEFAULT_DATASET_KEY.includes(q))) {
+  if (datasetKeys && !datasetKeys.includes(DEFAULT_DATASET_KEY) && matchesSearch(search, DEFAULT_DATASET_KEY)) {
     datasetKeys.unshift(DEFAULT_DATASET_KEY)
   }
 

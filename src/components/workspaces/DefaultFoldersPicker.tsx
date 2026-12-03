@@ -21,7 +21,7 @@ export function DefaultFoldersPicker({ selected, onToggle, tree, onTreeChange, d
     <div>
       <div className="flex items-center gap-3 text-xs">
         <span className="text-muted-foreground">Create in:</span>
-        {(['context', 'directory'] as const).map((t) => (
+        {(['directory', 'context'] as const).map((t) => (
           <label key={t} className="flex items-center gap-1">
             <input type="radio" name={`${idPrefix}-tree`} checked={tree === t} onChange={() => onTreeChange(t)} disabled={disabled} />
             {t} tree

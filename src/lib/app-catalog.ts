@@ -1,3 +1,5 @@
+import { matchesSearch } from './search-text.ts'
+
 export const APP_CATEGORIES = [
   { id: 'productivity', label: 'Productivity' },
   { id: 'creative', label: 'Creative' },
@@ -17,9 +19,8 @@ export interface AppCatalogEntry {
 }
 
 export function groupApps(apps: AppCatalogEntry[], query: string) {
-  const search = query.trim().toLocaleLowerCase()
   return APP_CATEGORIES.map(category => ({ ...category, apps: apps
-    .filter(app => app.category === category.id && `${app.name} ${app.description} ${app.kind} ${category.label}`.toLocaleLowerCase().includes(search))
+    .filter(app => app.category === category.id && matchesSearch(query, app.name, app.description, app.kind, category.label))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
   })).filter(category => category.apps.length)
 }

@@ -15,6 +15,7 @@ import type { Document } from '@/types/workspace'
 import type { AppletProps } from './registry'
 import { GrowingTextarea, ItemActions, LinkDocOverlay } from './shared'
 import { APPLET_AUTOSAVE_MS, formatCreated, useAppletDocs } from './use-applet-docs'
+import { findFolded, matchesSearch } from '@/lib/search-text'
 
 const TODO_SCHEMA_VERSION = '2.1'
 
@@ -310,15 +311,15 @@ export function TodosApplet({ autoAdd = false }: AppletProps) {
   )
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return [] as { docId: number; offset: number }[]
-    const out: { docId: number; offset: number }[] = []
+    const q = query.trim()
+    if (!q) return [] as { docId: number; offset: number; end: number }[]
+    const out: { docId: number; offset: number; end: number }[] = []
     for (const doc of sorted) {
       const description = String(doc.data?.description ?? '')
       const title = String(doc.data?.title ?? '')
-      const at = description.toLowerCase().indexOf(q)
-      if (at >= 0) out.push({ docId: doc.id, offset: at })
-      else if (title.toLowerCase().includes(q)) out.push({ docId: doc.id, offset: -1 })
+      const found = findFolded(description, q)
+      if (found) out.push({ docId: doc.id, offset: found[0], end: found[1] })
+      else if (matchesSearch(q, title)) out.push({ docId: doc.id, offset: -1, end: -1 })
     }
     return out
   }, [query, sorted])
@@ -339,10 +340,10 @@ export function TodosApplet({ autoAdd = false }: AppletProps) {
     const body = bodyEls.current.get(m.docId)
     if (body && m.offset >= 0) {
       body.focus()
-      body.setSelectionRange(m.offset, m.offset + query.trim().length)
+      body.setSelectionRange(m.offset, m.end)
     }
     itemEls.current.get(m.docId)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [matches, matchIdx, query])
+  }, [matches, matchIdx])
 
   if (!target) {
     return (

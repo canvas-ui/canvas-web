@@ -6,6 +6,7 @@ import ts from 'typescript'
 import { selectTreeRange, topLevelTreeSelection } from '../src/lib/tree-selection.ts'
 import { backendTrashLocation } from '../src/lib/backend-trash.ts'
 import { isSameDocumentFolder } from '../src/lib/document-drag.ts'
+import { loadTreePickerUtils } from './load-tree-picker-utils.mjs'
 
 const serviceSource = ts.createSourceFile('workspace.ts', readFileSync(new URL('../src/services/workspace.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
 const targetCode = ts.transpileModule(serviceSource.statements.filter(node => ts.isFunctionDeclaration(node) && ['matchBackendByTreePath', 'backendFolderTarget', 'backendRemovalTarget', 'isStaleBackendRoot'].includes(node.name?.text)).map(node => node.getText(serviceSource)).join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
@@ -48,6 +49,7 @@ function setup() {
     '@/components/common/action-menu': {},
     '@/services/workspace': targets.exports, '@/lib/tree-style': { useTreeAccordion: () => false }, '@/utils/color': {},
     '@/components/common/insert-kinds': { INSERT_KINDS: [] },
+    './tree-picker-utils': loadTreePickerUtils(),
   }
   const source = readFileSync(new URL('../src/components/menu/shared/MenuTreeView.tsx', import.meta.url), 'utf8')
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText

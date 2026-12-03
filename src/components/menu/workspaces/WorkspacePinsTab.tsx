@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { DEFAULT_FOLDER_ICON, DEFAULT_CANVAS_ICON } from '@/lib/layer-style'
 import { visibleAccentColor } from '@/utils/color'
 import { workspacePinKey as pinKey, type WorkspacePin } from '@/services/workspace'
+import { matchesSearch } from '@/lib/search-text'
 
 interface WorkspacePinsTabProps {
   pins: WorkspacePin[]
@@ -30,13 +31,8 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string | null; before: boolean } | null>(null)
 
-  const q = searchQuery.toLowerCase().trim()
-  const visible = q
-    ? pins.filter(p =>
-      (p.label || p.name || '').toLowerCase().includes(q)
-      || p.path.toLowerCase().includes(q)
-      || (p.description || '').toLowerCase().includes(q))
-    : pins
+  const searching = searchQuery.trim() !== ''
+  const visible = pins.filter(p => matchesSearch(searchQuery, p.label || p.name, p.path, p.description))
 
   const endDrag = () => { setDragId(null); setDropTarget(null) }
 
@@ -86,7 +82,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
             role="button"
             tabIndex={0}
             data-active={isActive || undefined}
-            draggable={!q}
+            draggable={!searching}
             onDragStart={e => {
               e.dataTransfer.setData(PIN_DRAG_TYPE, pin.id)
               e.dataTransfer.setData('text/plain', pin.path)
@@ -168,7 +164,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
                   <PinOff className="w-3.5 h-3.5" />
                 </button>
               </div>
-              {!q && <GripVertical className="w-3.5 h-3.5 text-muted-foreground/50 cursor-grab active:cursor-grabbing" aria-hidden />}
+              {!searching && <GripVertical className="w-3.5 h-3.5 text-muted-foreground/50 cursor-grab active:cursor-grabbing" aria-hidden />}
             </div>
           </div>
         )

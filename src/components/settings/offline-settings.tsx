@@ -322,7 +322,6 @@ export function OfflineSettings() {
           <LinkToCard
             sizeClassName={LINK_TO_SIDE_SIZE}
             multiple={false}
-            tabs={['context', 'directory']}
             title="Pin for offline…"
             confirmLabel="Pin path"
             onConfirm={handlePicked}

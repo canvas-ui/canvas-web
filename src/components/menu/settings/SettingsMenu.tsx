@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { useMenu } from '@/components/shell/use-menu'
-import { SETTINGS_GROUPS, matchesSettingsQuery } from '@/lib/settings-catalog'
+import { SETTINGS_GROUPS } from '@/lib/settings-catalog'
+import { matchesSearch } from '@/lib/search-text'
 import { MenuBackButton } from '@/components/menu/shared/MenuBackButton'
 
 export function SettingsMenu() {
@@ -23,7 +24,7 @@ export function SettingsMenu() {
   }, [location.pathname, state.user?.userType])
 
   const groups = SETTINGS_GROUPS.filter(group => group.id !== 'server' || state.user?.userType === 'admin')
-    .map(group => ({ ...group, items: group.items.filter(item => matchesSettingsQuery(query, group.label, item.label, item.description)) }))
+    .map(group => ({ ...group, items: group.items.filter(item => matchesSearch(query, group.label, item.label, item.description)) }))
     .filter(group => group.items.length)
   return (
     <nav aria-label="Settings" className="flex h-full flex-col">
