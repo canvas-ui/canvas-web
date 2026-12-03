@@ -9,11 +9,12 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
-import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
+import { LinkToCard, type LinkToDestination, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
 import { pasteDocumentsToWorkspacePath, createDocumentRelations } from '@/services/workspace'
+import { saveDestinations } from '@/lib/backend-upload'
 import { announceRelationsChanged } from '@/lib/relation-events'
 
-export type B5SaveTarget = LinkToTarget & { path: string }
+export type B5SaveTarget = LinkToDestination
 
 interface B5CardProps {
   title: string
@@ -21,10 +22,15 @@ interface B5CardProps {
   onClose?: () => void
   // Omit entirely to render a view-only card with no Save/"Link To" button
   // (e.g. DocumentSideCard's read-only peek at an existing document).
-  // Must return the created/linked document id(s) — when the picker's tree
-  // is multi-selected, B5Card links those same ids into every additional
-  // path itself (see handleSelect) rather than re-creating per path.
+  // Called once, with the pick the content is saved to. Must return the
+  // created/linked document id(s): B5Card files those same ids under every
+  // other picked path itself (see handleSelect) rather than saving again.
   onSave?: (target: B5SaveTarget) => Promise<number[]>
+  // The card saves files, which a storage backend can take directly: the
+  // picker also offers the folders of the backends that accept uploads. A
+  // picked one is the `onSave` target; the documents it returns are then
+  // filed under the picked tree paths.
+  uploadsFiles?: boolean
   navigateAfterSave?: boolean
   canSave?: boolean
   saving?: boolean
@@ -54,7 +60,7 @@ interface B5CardProps {
 // side) rather than a modal — it only portals to a fullscreen overlay while
 // explicitly maximized.
 export function B5Card({
-  title, icon: Icon, onClose, onSave, navigateAfterSave = false, canSave = false, saving: externalSaving = false, saveProgress, successMessage = 'Saved', lockedWorkspaceName, fillParent = false, fullWidthContent = false, relationSubjectId, frame, children, maximized: controlledMaximized, onMaximizedChange,
+  title, icon: Icon, onClose, onSave, uploadsFiles = false, navigateAfterSave = false, canSave = false, saving: externalSaving = false, saveProgress, successMessage = 'Saved', lockedWorkspaceName, fillParent = false, fullWidthContent = false, relationSubjectId, frame, children, maximized: controlledMaximized, onMaximizedChange,
 }: B5CardProps) {
   const navigate = useNavigate()
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait')
@@ -92,18 +98,20 @@ export function B5Card({
     if (pickerOpen) pickerRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'end', block: 'nearest' })
   }, [pickerOpen])
 
-  const handleSelect = async (paths: string[], ctx: LinkToTarget) => {
-    if (!onSave || saving) return
+  const handleSelect = async (destinations: LinkToDestination[]) => {
+    if (!onSave || saving || !destinations.length) return
     setSavePending(true)
     try {
-      const ids = await onSave({ ...ctx, path: paths[0] })
-      const extraPaths = paths.slice(1)
-      if (ids.length && extraPaths.length) {
-        await Promise.all(extraPaths.map((p) => pasteDocumentsToWorkspacePath(ctx.workspaceName, p, ids, ctx.treeName, ctx.treeType)))
+      const { saveTo, fileUnder } = saveDestinations(destinations)
+      const ids = await onSave(saveTo)
+      if (fileUnder.length) {
+        if (!ids.length) throw new Error(`Saved to ${saveTo.path}, but not indexed there yet, so it could not be filed under ${fileUnder.map((d) => d.path).join(', ')}`)
+        await Promise.all(fileUnder.map((d) => pasteDocumentsToWorkspacePath(d.workspaceName, d.path, ids, d.treeName, d.treeType)))
       }
       showSuccessToast(successMessage)
       onClose?.()
-      if (navigateAfterSave) navigate(workspacePathUrl({ ...ctx, path: paths[0] }), { replace: true })
+      // Land where the documents were filed; a backend folder only when it is the one place they are.
+      if (navigateAfterSave) navigate(workspacePathUrl(fileUnder[0] ?? saveTo), { replace: true })
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Failed to save')
     } finally {
@@ -150,11 +158,14 @@ export function B5Card({
   const picker = onSave && pickerOpen && (
     <LinkToCard
       onClose={() => setPickerOpen(false)}
-      onConfirm={handleSelect}
+      onConfirmAll={handleSelect}
       fixedWorkspaceName={lockedWorkspaceName}
       saving={saving || relationSaving}
       savingContent={saveProgress}
-      tabs={canRelate ? ['context', 'directory', 'relations'] : ['context', 'directory']}
+      tabs={['context', 'directory', ...(uploadsFiles ? ['backends' as const] : []), ...(canRelate ? ['relations' as const] : [])]}
+      backendUploads={uploadsFiles}
+      title={uploadsFiles ? 'Save to…' : undefined}
+      confirmLabel={uploadsFiles ? 'Save' : undefined}
       onConfirmRelation={canRelate ? handleRelation : undefined}
       relationWorkspaceName={lockedWorkspaceName}
       relationExcludeIds={canRelate ? new Set([relationSubjectId!]) : undefined}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, ChevronDown, CornerDownRight, Search, X } from 'lucide-react'
 import { Icon } from '@iconify/react'
 import type { TreeNode, Document } from '@/types/workspace'
@@ -10,7 +10,7 @@ import { getDocumentDisplayInfo } from '@/lib/document-display'
 import { DocumentIcon } from '@/components/common/DocumentIcon'
 import { TreeBreadcrumbs } from '@/components/common/tree-breadcrumbs'
 import { treeBreadcrumbs } from '@/lib/tree-breadcrumbs'
-import { buildPath, matchesSearch, useRowMenu, TAB_ICONS, TAB_LABELS, type TreeTab, type RowMenuEvent } from './tree-picker-utils'
+import { buildPath, matchesSearch, useRowMenu, TAB_ICONS, TAB_LABELS, type TreeTab, type RowMenuEvent, type TreeReveal } from './tree-picker-utils'
 // Workspace is a global type declared in src/types/api.d.ts
 
 // One page of documents in the picker. Deep enough that browsing a normal
@@ -50,7 +50,7 @@ export function InlineCreateRow({ onConfirm, onCancel, busy }: {
 // Single tree row — mirrors the MenuTreeView card style, multi-select via the
 // same selected highlight (no checkbox), so it matches the normal tree visually.
 export function LinkNode({
-  node, parentPath, query, selected, onToggle, onActivate, onRowMenu, createParent, onCreateConfirm, onCreateCancel, creating,
+  node, parentPath, query, selected, onToggle, onActivate, onRowMenu, createParent, onCreateConfirm, onCreateCancel, creating, reveal, onRevealed,
 }: {
   node: TreeNode
   parentPath: string
@@ -67,10 +67,34 @@ export function LinkNode({
   onCreateConfirm?: (parent: string, name: string) => void
   onCreateCancel?: () => void
   creating?: boolean
+  // A folder to bring into view: the rows on the way to it open, and its own
+  // row opens, scrolls to the top of the list and reports back. A new object
+  // asks again for the same path.
+  reveal?: TreeReveal | null
+  onRevealed?: () => void
 }) {
   const path = buildPath(parentPath, node.name)
   const hasChildren = !!node.children?.length
-  const [expanded, setExpanded] = useState(false)
+  const onRevealPath = !!reveal && (reveal.path === path || reveal.path.startsWith(`${path}/`))
+  const [expanded, setExpanded] = useState(onRevealPath)
+  const [seenReveal, setSeenReveal] = useState(reveal)
+  if (reveal !== seenReveal) {
+    setSeenReveal(reveal)
+    if (onRevealPath) setExpanded(true)
+  }
+  const rowRef = useRef<HTMLDivElement>(null)
+  const revealed = reveal?.path === path ? reveal : null
+  useEffect(() => {
+    if (!revealed) return
+    // Scroll the list alone: scrollIntoView would also move every scrollable
+    // ancestor of the picker.
+    const row = rowRef.current
+    const list = row?.closest<HTMLElement>('[data-tree-scroll]')
+    if (row && list) list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - 8
+    onRevealed?.()
+    // Runs once per reveal request; the callback's identity does not start another.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealed])
   const { handlers: menuHandlers, guardClick } = useRowMenu(path, onRowMenu)
 
   if (query && !matchesSearch(node, parentPath, query)) return null
@@ -84,6 +108,7 @@ export function LinkNode({
   return (
     <div>
       <div
+        ref={rowRef}
         className={cn(
           'group relative flex min-h-11 items-center gap-2 rounded-md px-3 py-2.5 cursor-pointer transition-all select-none text-sm shadow-elevation-1 hover:shadow',
           'before:absolute before:left-0 before:top-0 before:bottom-0 before:w-1.5 before:transition-colors',
@@ -155,6 +180,8 @@ export function LinkNode({
               onCreateConfirm={onCreateConfirm}
               onCreateCancel={onCreateCancel}
               creating={creating}
+              reveal={reveal}
+              onRevealed={onRevealed}
             />
           ))}
         </div>

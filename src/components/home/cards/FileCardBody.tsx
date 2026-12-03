@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { useUploadQueue } from '@/components/toolbox/add/useUploadQueue'
 import { UploadProgressList, UploadProgressPanel } from '@/components/toolbox/add/UploadProgressList'
 import { type AddTarget } from '@/components/toolbox/add/useAddTarget'
-import { useFileFields, buildFileDocument } from '@/components/toolbox/add/useFileFields'
+import { useFileFields, buildFileDocument, annotateFileDocument } from '@/components/toolbox/add/useFileFields'
 import { FileMetaFields } from '@/components/toolbox/add/FileMetaFields'
 import { useToolbox } from '@/components/toolbox/use-toolbox'
 import { B5Card, type B5SaveTarget } from '../B5Card'
@@ -44,8 +44,13 @@ export function FileCardBody({ onClose, initialData }: { onClose: () => void; in
       const addTarget: AddTarget = { mode: 'workspace', ...target }
       // One fix for the whole batch, taken before the uploads start.
       const geo = await meta.geotag.capture()
-      const summary = await queue.start(addTarget, (blob, file) =>
-        buildFileDocument(blob, file, { tags: meta.tags, comment: meta.comment, geo }))
+      const fields = { tags: meta.tags, comment: meta.comment, geo }
+      // A backend folder indexes the file itself: the fields go onto that
+      // document, and a name already taken there gets a number.
+      const summary = await queue.start(addTarget, (blob, file) => buildFileDocument(blob, file, fields), {
+        annotate: (workspaceName, docId) => annotateFileDocument(workspaceName, docId, fields),
+        numberTaken: true,
+      })
       if (summary.failed) throw new Error(`${summary.failed} file(s) failed or cancelled. Retry keeps completed uploads.`)
       return summary.docIds
     } finally {
@@ -59,6 +64,7 @@ export function FileCardBody({ onClose, initialData }: { onClose: () => void; in
       icon={Upload}
       onClose={onClose}
       onSave={save}
+      uploadsFiles
       navigateAfterSave
       canSave={canSave}
       saving={saving}

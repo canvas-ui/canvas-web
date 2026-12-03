@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { buildAutoLinkRules } from '../src/lib/auto-link.ts'
+import { buildLinkPlacementRule, describeEnd, endOfSelector, holdsSubfolders } from '../src/lib/placement.ts'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
@@ -105,39 +105,89 @@ test('a run that cannot start says so instead of throwing', async () => {
   assert.match(notices.at(-1)[1].description, /Rule not found/)
 })
 
-test('enabling Autolink hands existing documents to the server job and closes', async () => {
-  const slots = [], order = []
+// The panel rendered as plain objects, with its state kept between renders.
+function placementPanel(source, { trees = [] } = {}) {
+  const slots = [], order = [], saved = [], effects = []
   let cursor = 0, closed = 0
   const jsx = (type, props) => ({ type, props })
-  const { AutoLinkFolderPanel } = load('../src/components/menu/shared/AutoLinkFolderPanel.tsx', {
-    react: { useEffect() {}, useState(initial) {
-      const index = cursor++
-      if (!slots[index]) slots[index] = { value: typeof initial === 'function' ? initial() : initial }
-      return [slots[index].value, value => { slots[index].value = typeof value === 'function' ? value(slots[index].value) : value }]
-    } },
+  const { LinkPlacementPanel } = load('../src/components/menu/shared/LinkPlacementPanel.tsx', {
+    react: {
+      useEffect(effect) { effects.push(effect) },
+      useState(initial) {
+        const index = cursor++
+        if (!slots[index]) slots[index] = { value: typeof initial === 'function' ? initial() : initial }
+        return [slots[index].value, value => { slots[index].value = typeof value === 'function' ? value(slots[index].value) : value }]
+      },
+    },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'lucide-react': {},
     '@/components/ui/button': { Button: 'Button' },
     '@/components/ui/use-toast': { useToast: () => ({ showToast() {}, showProgress() {} }) },
     './LinkToCard': { LinkToCard: 'LinkToCard' },
     '@/components/common/document-action-dialog': { DocumentActionDialog: 'Dialog' },
-    '@/lib/auto-link': { buildAutoLinkRules },
-    '@/services/hooks': { addAutoLinkRule: async () => { order.push('saved') } },
+    '@/lib/placement': { buildLinkPlacementRule, describeEnd, endOfSelector, holdsSubfolders },
+    '@/services/hooks': { appendHookRules: async (_workspace, rule) => { saved.push(rule); order.push('saved') } },
     '@/services/rule-backfill': { startRuleBackfill: (_progress, workspace, ids) => {
-      order.push(`backfill:${workspace}:${ids.length}`)
+      order.push(`backfill:${workspace}:${ids.join()}`)
       return new Promise(() => {}) // still running when the panel closes
     } },
-    '@/services/workspace': {},
-    '@/lib/backend-upload': {},
-  }, { crypto: { randomUUID: () => 'test' } })
+    '@/services/workspace': { listWorkspaceTrees: async () => trees },
+  }, { crypto: { randomUUID: () => 'abcdef12-0000' } })
 
-  const render = () => { cursor = 0; return AutoLinkFolderPanel({ workspaceId: 'work', sourcePath: '/workspace/home/photos', onClose() { closed++ }, onManageRules() {} }) }
+  const render = () => { cursor = 0; effects.length = 0; return LinkPlacementPanel({ workspaceId: 'work', source, onClose() { closed++ }, onSaved() { order.push('listed') } }) }
   const nodes = node => Array.isArray(node) ? node.flatMap(nodes) : node && typeof node === 'object' ? [node, ...nodes(node.props?.children)] : []
   const text = node => Array.isArray(node) ? node.map(text).join('') : node && typeof node === 'object' ? text(node.props?.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : ''
-  const button = label => nodes(render()).find(node => node.type === 'Button' && text(node) === label)
-  button('Add virtual path…').props.onClick()
-  nodes(render()).find(node => node.type === 'LinkToCard').props.onConfirm(['/photos'], { treeType: 'context' })
-  await button('Enable Autolink').props.onClick()
-  assert.deepEqual(order, ['saved', 'backfill:work:1'])
-  assert.equal(closed, 1)
+  return {
+    order, saved, closed: () => closed,
+    all: () => nodes(render()),
+    button: label => nodes(render()).find(node => node.type === 'Button' && text(node) === label),
+    subfolders: () => nodes(render()).find(node => node.type === 'label' && /Include sub-folders/.test(text(node)))?.props.children.find?.(child => child?.type === 'input'),
+    notes: () => nodes(render()).filter(node => node.type === 'p').map(text),
+    pick: (path, treeType) => nodes(render()).find(node => node.type === 'LinkToCard').props.onConfirm([path], { treeType, treeName: treeType }),
+    // Runs the effects of the last render, as mounting would.
+    async mount() { render(); for (const effect of [...effects]) effect(); await tick() },
+  }
+}
+
+test('saving a placement stores its rule, hands existing documents to the server job and closes', async () => {
+  const panel = placementPanel('backends:/workspace/home/photos')
+  assert.equal(panel.button('Save').props.disabled, true, 'nothing to save without a destination')
+  panel.button('Add folder…').props.onClick()
+  panel.pick('/photos', 'context')
+  panel.button('Save').props.onClick()
+  await tick()
+  assert.deepEqual(panel.order, ['saved', 'backfill:work:place-abcdef12', 'listed'])
+  assert.equal(panel.closed(), 1)
+  assert.equal(panel.saved[0].when.pathExact, 'backends:/workspace/home/photos')
+  assert.deepEqual(panel.saved[0].then, [{ action: 'link', paths: ['ctx:/photos'] }])
+})
+
+test('sub-folders are offered for a directory folder, not for a context folder', async () => {
+  const context = placementPanel('ctx:/Travel')
+  assert.equal(context.subfolders(), undefined)
+
+  const directory = placementPanel('dir:/Trips')
+  directory.subfolders().props.onChange({ target: { checked: true } })
+  directory.button('Add folder…').props.onClick()
+  directory.pick('/Archive/Trips', 'directory')
+  directory.button('Save').props.onClick()
+  await tick()
+  assert.deepEqual(directory.saved[0].when, { event: ['document.inserted', 'document.linked'], path: 'dir:/Trips' })
+  assert.deepEqual(directory.saved[0].then, [{ action: 'link', paths: ['dir:/Archive/Trips'], recursive: true }])
+
+  // Sub-folders recreated in a context tree become contexts, which the panel says. In a directory tree they are plain folders.
+  const mixed = placementPanel('dir:/Trips')
+  const contexts = () => mixed.notes().filter(note => /becomes a context of the same name/.test(note)).length
+  mixed.button('Add folder…').props.onClick()
+  mixed.pick('/Travel', 'context')
+  assert.equal(contexts(), 0)
+  mixed.subfolders().props.onChange({ target: { checked: true } })
+  assert.equal(contexts(), 1)
+  assert.equal(directory.notes().some(note => /becomes a context/.test(note)), false)
+
+  // A tree with a name of its own offers them once it is known to be a directory tree.
+  const named = placementPanel('albums:/2026', { trees: [{ id: 't1', name: 'albums', type: 'directory' }] })
+  assert.equal(named.subfolders(), undefined)
+  await named.mount()
+  assert.ok(named.subfolders())
 })

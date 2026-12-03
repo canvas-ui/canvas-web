@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { listBackends, type Backend } from '@/services/workspace'
 import { supportsBackendFolders } from '@/lib/backend-folders'
+import { takesUploads } from '@/lib/backend-upload'
 import type { AddTarget } from './useAddTarget'
 
 /** A backend picked for an upload: the bytes are written straight to it. */
@@ -22,10 +23,6 @@ export interface StorageFields {
   /** Null while the files go to the workspace's own storage. */
   storage: UploadStorage | null
 }
-
-// The server reports `upload` only for an enabled, writable backend whose
-// driver takes keyed files; a content-addressed store reports `blobs` instead.
-const takesUploads = (backend: Backend) => backend.capabilities?.upload === true && backend.capabilities.blobs !== true
 
 const trimSlashes = (value: string) => value.split('/').map((part) => part.trim()).filter(Boolean).join('/')
 

@@ -72,3 +72,45 @@ test('expanded and explicitly collapsed branches survive a tree remount by node 
   slots = []
   assert.equal(arrow().props['aria-expanded'], false)
 })
+
+test('show in tree opens a pin under a closed branch and leaves the page alone on a phone', () => {
+  const source = ts.createSourceFile('menu.tsx', read('components/menu/workspaces/WorkspaceM2.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  let helper, handler
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && node.name?.getText(source) === 'expandSavedBranch') helper = node.getText(source)
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'handleShowPinInTree') handler = node.initializer.arguments[0].getText(source)
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  const expansion = new Map([['archive', false], ['/Archive/Receipts', false], ['/Other', false]])
+  const state = {}
+  const navigated = []
+  let mobile = true
+  const context = {
+    wsName: 'universe', canvasRow: null, revealPinRef: { current: false },
+    treeViews: { context: { expansion: new Map() }, directory: { expansion }, backends: { expansion: new Map() } },
+    contextTree: null, backendsTree: null,
+    directoryTree: { name: '/', children: [{ id: 'archive', name: 'Archive', children: [{ name: 'Receipts' }] }, { name: 'Other' }] },
+    tabForTree: tree => tree,
+    isMobileNavigation: () => mobile,
+    buildWorkspaceUrl: (workspace, path, tree) => `/${workspace}/${tree}${path}`,
+    navigateFromMenu: url => navigated.push(url),
+    setStayOnPins() {}, setTabTouched() {}, setContentPath() {}, setSearchQuery() {},
+    setActiveTab(value) { state.tab = value }, setSelectedPath(value) { state.path = value },
+  }
+  vm.runInNewContext(compile(`${helper}\nglobalThis.handleShowPinInTree = ${handler}`), context)
+  const pin = { tree: 'directory', path: '/Archive/Receipts' }
+
+  context.handleShowPinInTree(pin)
+  assert.deepEqual([state.tab, state.path], ['directory', '/Archive/Receipts'])
+  assert.deepEqual([...expansion], [['archive', true], ['/Archive/Receipts', true], ['/Other', false]])
+  assert.equal(context.revealPinRef.current, true)
+  assert.deepEqual(navigated, [])
+
+  mobile = false
+  context.handleShowPinInTree(pin)
+  assert.deepEqual(navigated, ['/universe/directory/Archive/Receipts'])
+
+  context.handleShowPinInTree({ ...pin, resolvable: false })
+  assert.equal(navigated.length, 1)
+})

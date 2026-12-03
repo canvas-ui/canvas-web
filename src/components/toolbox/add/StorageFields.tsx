@@ -1,13 +1,8 @@
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { supportsBackendFolders } from '@/lib/backend-folders'
-import type { Backend } from '@/services/workspace'
+import { backendTitle as title } from '@/lib/backend-upload'
 import type { StorageFields as Fields } from './useStorageFields'
-
-const title = (backend: Backend) => {
-  const label = backend.config?.label
-  return typeof label === 'string' && label ? label : `${backend.driver} · ${backend.address}`
-}
 
 /**
  * "Upload to": the workspace's own storage, or a backend that takes the files

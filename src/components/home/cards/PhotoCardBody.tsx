@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { useUploadQueue } from '@/components/toolbox/add/useUploadQueue'
 import { UploadProgressPanel } from '@/components/toolbox/add/UploadProgressList'
 import { type AddTarget } from '@/components/toolbox/add/useAddTarget'
-import { useFileFields, buildFileDocument } from '@/components/toolbox/add/useFileFields'
+import { useFileFields, buildFileDocument, annotateFileDocument } from '@/components/toolbox/add/useFileFields'
 import { FileMetaFields } from '@/components/toolbox/add/FileMetaFields'
 import { useToolbox } from '@/components/toolbox/use-toolbox'
 import { B5Card, type B5SaveTarget } from '../B5Card'
@@ -32,8 +32,14 @@ export function PhotoCardBody({ onClose, initialData }: { onClose: () => void; i
     try {
       const geo = await meta.geotag.capture()
       const addTarget: AddTarget = { mode: 'workspace', ...target }
-      const summary = await queue.start(addTarget, (blob, file) =>
-        buildFileDocument(blob, file, { tags: meta.tags, comment: meta.comment, geo }))
+      const fields = { tags: meta.tags, comment: meta.comment, geo }
+      // A backend folder indexes the shot itself: the fields go onto that
+      // document. Cameras reuse names (iOS calls every shot image.jpg), so a
+      // taken one gets a number.
+      const summary = await queue.start(addTarget, (blob, file) => buildFileDocument(blob, file, fields), {
+        annotate: (workspaceName, docId) => annotateFileDocument(workspaceName, docId, fields),
+        numberTaken: true,
+      })
       if (summary.failed) throw new Error('Upload failed or cancelled. You can retry.')
       return summary.docIds
     } finally {
@@ -47,6 +53,7 @@ export function PhotoCardBody({ onClose, initialData }: { onClose: () => void; i
       icon={Camera}
       onClose={onClose}
       onSave={save}
+      uploadsFiles
       navigateAfterSave
       canSave={hasFiles}
       saving={saving}

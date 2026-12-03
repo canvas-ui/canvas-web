@@ -21,8 +21,8 @@ import { WORKSPACE_SETTINGS_SECTIONS, resolveWorkspaceSettingsTab, type Workspac
 import { spaceLabel } from '@/lib/search-labels'
 import { CaptureSettingsPanel } from '@/components/workspace/capture-settings-panel'
 import { InferdSettingsPanel } from '@/components/workspace/inferd-settings-panel'
-import { HooksPanel } from '@/components/workspace/hooks-panel'
-import { StoragePoliciesPanel } from '@/components/workspace/storage-policies-panel'
+import { AutomationPanel } from '@/components/workspace/automation-panel'
+import { AUTOMATION_TABS } from '@/lib/automation-links'
 import type { RulePrefill } from '@/services/hooks'
 import { SyncPanel } from '@/components/workspace/sync-panel'
 import { ConnectorsSection } from '@/components/settings/ConnectorsSection'
@@ -583,31 +583,31 @@ export default function WorkspaceSettingsPage() {
 
 function WorkspaceSettingsContent() {
   const { workspaceName, tab } = useParams<{ workspaceName: string; tab?: string }>()
-  // ?addRulePath=backends:/workspace/home/foo&addRuleTarget=dir:/foo — deep
-  // link from the backends tree's "Add rule" context-menu item.
   const [searchParams, setSearchParams] = useSearchParams()
-  // ?section=runs|hooks|scripts|pending|history deep-links a Hooks panel section.
+  // Automation deep links. ?section=activity&handler=<rule id>&run=<run id>
+  // opens what a rule did; ?place=backends:/workspace/home/Scans starts a
+  // placement from that folder (&placeTo=backend|virtual settles the
+  // direction); ?downloadFrom=dir:/Reading opens the rule
+  // form for a download rule on it. The last two come from tree menus.
   const sectionParam = searchParams.get('section')
-  const hooksSection = (['pending', 'rules', 'hooks', 'scripts', 'runs', 'history'] as const).find((s) => s === sectionParam)
+  const automationTab = AUTOMATION_TABS.find((s) => s === sectionParam)
   const runsHandlerParam = searchParams.get('handler') || undefined
   const runIdParam = searchParams.get('run') || undefined
-  const addRuleKind = searchParams.get('addRuleKind')
-  const addRulePath = searchParams.get('addRulePath')
-  const addRuleTarget = searchParams.get('addRuleTarget')
-  const addRuleStoreTo = searchParams.get('addRuleStoreTo')
-  const addRuleStoreFolder = searchParams.get('addRuleStoreFolder')
-  const prefillRule = useMemo<RulePrefill | null>(() => {
-    if (addRuleKind === 'store' || addRuleKind === 'download') {
-      if (!addRulePath && !addRuleStoreTo && !addRuleStoreFolder) return null
-      return { kind: addRuleKind, path: addRulePath || '', storeTo: addRuleStoreTo || '', storeFolder: addRuleStoreFolder || '' }
-    }
-    return addRulePath ? { kind: 'mirror', path: addRulePath, target: addRuleTarget || 'dir:/' } : null
-  }, [addRuleKind, addRulePath, addRuleTarget, addRuleStoreTo, addRuleStoreFolder])
-  const clearRulePrefill = useCallback(() => {
-    setSearchParams((prev) => {
-      for (const key of ['addRuleKind', 'addRulePath', 'addRuleTarget', 'addRuleStoreTo', 'addRuleStoreFolder']) prev.delete(key)
-      return prev
-    }, { replace: true })
+  const activityFocus = useMemo(() => (runsHandlerParam || runIdParam ? { handler: runsHandlerParam, runId: runIdParam } : undefined), [runsHandlerParam, runIdParam])
+  const placeParam = searchParams.get('place')
+  const placeToParam = searchParams.get('placeTo')
+  const placeFrom = useMemo(() => {
+    if (!placeParam) return null
+    return placeToParam === 'backend' || placeToParam === 'virtual' ? { from: placeParam, to: placeToParam } as const : { from: placeParam }
+  }, [placeParam, placeToParam])
+  const downloadFrom = searchParams.get('downloadFrom')
+  const prefillRule = useMemo<RulePrefill | null>(() => (downloadFrom ? { kind: 'download', path: downloadFrom, storeFolder: 'Downloads' } : null), [downloadFrom])
+  const clearParam = useCallback((key: string) => {
+    setSearchParams((prev) => { prev.delete(key); return prev }, { replace: true })
+  }, [setSearchParams])
+  const clearRulePrefill = useCallback(() => clearParam('downloadFrom'), [clearParam])
+  const clearPlace = useCallback(() => {
+    setSearchParams((prev) => { prev.delete('place'); prev.delete('placeTo'); return prev }, { replace: true })
   }, [setSearchParams])
   const navigate = useNavigate()
   const { showToast } = useToast()
@@ -1135,14 +1135,12 @@ function WorkspaceSettingsContent() {
         </div>
       )}
 
-      {workspace.status === 'active' && activeTab === 'policies' && (
-        <StoragePoliciesPanel workspaceId={workspaceId} />
-      )}
-
-      {workspace.status === 'active' && activeTab === 'hooks' && (
-        <section className="rounded-lg border p-4">
-          <HooksPanel workspaceId={workspaceId} prefillRule={prefillRule} onPrefillConsumed={clearRulePrefill} initialSection={hooksSection} initialRunsHandler={runsHandlerParam} initialRunId={runIdParam} />
-        </section>
+      {workspace.status === 'active' && activeTab === 'automation' && (
+        <AutomationPanel
+          workspaceId={workspaceId} initialTab={automationTab} activityFocus={activityFocus}
+          prefillRule={prefillRule} onPrefillConsumed={clearRulePrefill}
+          placeFrom={placeFrom} onPlaceConsumed={clearPlace}
+        />
       )}
       </div>
     </div>

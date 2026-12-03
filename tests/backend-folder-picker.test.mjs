@@ -15,7 +15,7 @@ function callbacks(file, names) {
   assert.equal(found.length, names.length)
   return ts.transpileModule(found.join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
 }
-const card = callbacks('components/menu/shared/LinkToCard.tsx', ['canCreateAt', 'createFolder'])
+const card = callbacks('components/menu/shared/LinkToCard.tsx', ['canCreateAt', 'addPick', 'createFolder', 'toggle'])
 const backend = callbacks('components/menu/shared/BackendActionCard.tsx', ['canCreateDestinationFolder', 'createDestinationFolder'])
 const serviceSource = ts.createSourceFile('workspace.ts', readFileSync(new URL('../src/services/workspace.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
 const targetCode = ts.transpileModule(serviceSource.statements.filter(node => ts.isFunctionDeclaration(node) && ['matchBackendByTreePath', 'backendFolderTarget'].includes(node.name?.text)).map(node => node.getText(serviceSource)).join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
@@ -23,7 +23,7 @@ const targetCode = ts.transpileModule(serviceSource.statements.filter(node => ts
 function harness(overrides = {}) {
   const writes = [], invalidated = [], events = [], errors = [], states = {}
   const context = {
-    exports: {}, Error, saving: false, mode: 'copy', creatingFolder: false, workspaceId: 'universe', workspaceName: 'universe', activeTab: 'backends', destinationTab: 'backends', multiple: false,
+    exports: {}, Error, saving: false, mode: 'copy', creatingFolder: false, workspaceId: 'universe', workspaceName: 'universe', activeTab: 'backends', destinationTab: 'backends', multiple: false, uploadRoots: null,
     backends: [
       { driver: 'file', address: 'workspace:home', treePath: '/workspace/home' },
       { driver: 'file', address: 'disk', treePath: '/device/server/disk', config: { readOnly: true } },
@@ -43,7 +43,7 @@ function harness(overrides = {}) {
   vm.runInNewContext(targetCode, context)
   context.backendFolderTarget = context.exports.backendFolderTarget
   vm.runInNewContext(backend, context)
-  context.backendFolderCreation = { canCreate: context.canCreateDestinationFolder, create: context.createDestinationFolder }
+  context.folderCreation = { canCreate: context.canCreateDestinationFolder, create: context.createDestinationFolder }
   vm.runInNewContext(card, context)
   return { context, writes, invalidated, events, errors, states }
 }
@@ -75,6 +75,29 @@ test('failed backend mkdir leaves the selection unchanged and offers retry', asy
   assert.equal(states.selected, undefined)
   assert.equal(states.creating, false)
   assert.equal(invalidated.length, 0)
+})
+
+test('an upload picker keeps one backend folder beside any number of tree paths', () => {
+  let picks = []
+  const { context } = harness({ multiple: true, uploadRoots: [{ path: '/workspace/home' }], setPicks: update => { picks = update(picks) } })
+  // Array.from: the picks are built inside the vm realm.
+  const paths = () => Array.from(picks, pick => `${pick.tree}:${pick.path}`)
+  context.toggle('/Invoices/2026', 'context')
+  context.toggle('/workspace/home/Scans', 'backends')
+  context.toggle('/Archive', 'directory')
+  context.toggle('/workspace/home/Inbox', 'backends')
+  assert.deepEqual(paths(), ['context:/Invoices/2026', 'directory:/Archive', 'backends:/workspace/home/Inbox'], 'the second backend folder replaces the first')
+  context.toggle('/workspace/home/Inbox', 'backends')
+  context.toggle('/Invoices/2026', 'context')
+  assert.deepEqual(paths(), ['directory:/Archive'], 'a picked row toggles off')
+})
+
+test('outside an upload picker the backends tab is multi-select like the other trees', () => {
+  let picks = []
+  const { context } = harness({ multiple: true, setPicks: update => { picks = update(picks) } })
+  context.toggle('/workspace/home/Scans', 'backends')
+  context.toggle('/workspace/home/Inbox', 'backends')
+  assert.equal(picks.length, 2)
 })
 
 test('open picker refreshes scoped changes and ignores obsolete tree responses', async () => {

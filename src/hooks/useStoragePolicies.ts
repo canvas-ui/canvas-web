@@ -21,7 +21,7 @@ async function fetchPolicies(workspaceId: string): Promise<void> {
     set(workspaceId, { policies, revision, status, loading: false, error: '' })
   } catch (err) {
     // Older servers have no policies endpoint: an empty list, no badge.
-    set(workspaceId, { policies: [], revision: '', loading: false, error: err instanceof Error ? err.message : 'Could not load storage policies' })
+    set(workspaceId, { policies: [], revision: '', loading: false, error: err instanceof Error ? err.message : 'Could not load the placements' })
   }
 }
 

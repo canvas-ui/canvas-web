@@ -95,3 +95,53 @@ backed by a user-scoped asset store in runtime-core:
    motion/visibility gating; settings preview.
 4. package: `kind`/`poster` in the manifest; ffmpeg authoring only if a
    bundled video is wanted.
+
+---
+
+## Uploading to a backend from quick-add: open items (2026-12-02)
+
+The Home file and photo cards save straight into a backend folder picked in
+the Link To picker (`LinkToCard` `backendUploads`, `lib/backend-upload.ts`).
+Not covered yet:
+
+- "New folder" in the picker works on file backends only: the server creates
+  real folders through `addBackendContainers` for the file driver and nothing
+  else. On S3 and Google Drive an existing folder has to be picked.
+- Tried against file backends only. S3 path mode and Google Drive report
+  `capabilities.upload` and go through the same `PUT …/objects/<key>`, but no
+  run has been made against either.
+- The note, link and todo cards have no file to hand to a backend and keep the
+  virtual trees only.
+- `requestJson` in `lib/api.ts` writes `console.error` for calls made with
+  `quiet`, so a taken name that the upload queue answers by numbering the file
+  still shows as an API error in the console.
+
+## Automation: Placement, Rules, Activity (2026-12-02)
+
+Settings → Automation replaced the "Storage policies" and "Automation"
+sections (`components/workspace/automation-panel.tsx`). Open:
+
+- Placement cards and the overlap warnings read backend names as written.
+  `lib/placement.ts` strips a `<driver>:` prefix from a rule's `to`; an
+  address that itself contains a colon and is written bare (other than
+  `workspace:<name>`) would be shortened. Resolve against the backend list
+  once the server validates rules on save.
+- A tree-to-tree placement from a directory folder can bring its sub-folders;
+  from a context folder it is one folder (owner's call, 2026-12-02). Like
+  every filing rule it adds placements only: a document moved or removed in
+  the source keeps the placement the rule made, and a folder renamed in the
+  source is not renamed in the destination.
+- The web shows three trees (context, directory, backends). A tree with a
+  name of its own gets its type looked up in `LinkPlacementPanel`, but
+  nothing in the menus opens the panel for one yet.
+- "Apply to existing" on a rule placement asks through `window.confirm`,
+  like the Rules tab. Both want the app's own dialog.
+- `StoragePolicyPanel` warns about clashes with other policies only. It does
+  not load the rules, so a rule storing into the same backend folder shows
+  its warning on the Placement list after saving.
+- The tree badge for a folder covered by a storage policy has no equivalent
+  for a folder covered by a placing rule.
+- Hooks & scripts keeps the hook wizard and editor as they were. The file
+  list shows names below their folder heading; the editor is a plain
+  textarea on a phone.
+

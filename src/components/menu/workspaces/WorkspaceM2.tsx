@@ -6,7 +6,7 @@ import { restoreBackendTrashPath, discardBackendTrashPath } from '@/services/bac
 import { WorkspaceContentGate } from '@/components/workspace/workspace-content-gate'
 import { useTreeNavigation } from '@/hooks/useTreeNavigation'
 import { cycleTree } from '@/lib/key-bindings'
-import { AutoLinkFolderPanel } from '../shared/AutoLinkFolderPanel'
+import { LinkPlacementPanel } from '../shared/LinkPlacementPanel'
 import { StoragePolicyPanel } from '../shared/StoragePolicyPanel'
 import { useStoragePolicies } from '@/hooks/useStoragePolicies'
 import { resumeRuleBackfills } from '@/services/rule-backfill'
@@ -19,7 +19,7 @@ import { buildWorkspaceUrl, parseWorkspacePathFromUrl } from '@/utils/url-params
 import { M2Header } from '@/components/menu/shared/M2Header'
 import { DEFAULT_WORKSPACE_ICON } from '@/lib/layer-style'
 import { MenuTreeView } from '@/components/menu/shared/MenuTreeView'
-import { useMenu } from '@/components/shell/use-menu'
+import { isMobileNavigation, useMenu } from '@/components/shell/use-menu'
 import { useCanvasRow } from '@/components/shell/strip/use-canvas-row'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { workspaceResumeUrl } from '@/lib/last-path'
@@ -28,7 +28,7 @@ import type { Layer, WorkspacePin, Backend } from '@/services/workspace'
 import { getWebuiConfig, putWebuiConfig } from '@/services/user-config'
 import { WorkspacePinsTab } from './WorkspacePinsTab'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
-import { splitBackendsPath, defaultStoreFolder, rulePrefillParams, type RulePrefill } from '@/services/hooks'
+import { downloadRuleLink, placementLink } from '@/lib/automation-links'
 import { useToast } from '@/components/ui/use-toast'
 import { useToolboxOptional } from '@/components/toolbox/use-toolbox'
 import { sketchEditor } from '@/components/editors/registry'
@@ -48,6 +48,19 @@ type TreeViewState = {
 const newTreeViewState = (): TreeViewState => ({
   selectedPath: '/', contentPath: null, searchQuery: '', expansion: new Map(),
 })
+
+// A tree mounts with the expansion it was left with, and a closed branch wins
+// over the selection there. Opens `path` and everything above it.
+function expandSavedBranch(expansion: Map<string, boolean>, root: TreeNode | null, path: string) {
+  let node = root
+  let at = ''
+  for (const name of path.split('/').filter(Boolean)) {
+    node = node?.children?.find(child => child.name === name) ?? null
+    if (!node) return
+    at = `${at}/${name}`
+    expansion.set(node.id || at, true)
+  }
+}
 
 // Default display order: Pins, Context tree, Context layers, Directory tree,
 // Backends tree. The user can drag the tabs into their own order; it is kept
@@ -131,7 +144,9 @@ function WorkspaceM2Content() {
   const [contentPath, setContentPath] = useState<string | null>(urlIsLayer && urlPath !== '/' ? urlPath : null)
   const [searchQuery, setSearchQuery] = useState('')
   const docClipboard = useDocumentClipboard(wsName)
-  const [autoLinkPath, setAutoLinkPath] = useState<string | null>(null)
+  // Tree-qualified folder the "File into…" dialog is open for.
+  const [fileIntoSource, setFileIntoSource] = useState<string | null>(null)
+  const treePrefix = activeTab === 'backends' ? 'backends' : activeTab === 'directory' ? 'dir' : 'ctx'
   // Storage policy dialog: the qualified virtual path (ctx:/… or dir:/…) it
   // was opened for; null = closed.
   const [storagePolicyPath, setStoragePolicyPath] = useState<string | null>(null)
@@ -140,7 +155,7 @@ function WorkspaceM2Content() {
     if (activeTab !== 'context' && activeTab !== 'directory') return null
     if (!storagePolicies.length) return null
     const matches = policiesForPath(storagePolicies, activeTab, path)
-    return matches.length ? `Storage policy targets: ${describePolicyTargets(matches)} (see Settings for transfer status)` : null
+    return matches.length ? `Stored in ${describePolicyTargets(matches)}. Settings › Automation › Placement shows the copies in progress.` : null
   }, [activeTab, storagePolicies])
   const [pins, setPins] = useState<WorkspacePin[]>([])
   const [isLoadingPins, setIsLoadingPins] = useState(false)
@@ -467,16 +482,23 @@ function WorkspaceM2Content() {
 
   const handleShowPinInTree = useCallback((pin: WorkspacePin) => {
     if (!wsName || pin.resolvable === false) return
+    const tab = tabForTree(pin.tree)
+    const tree = tab === 'context' ? contextTree : tab === 'directory' ? directoryTree : tab === 'backends' ? backendsTree : null
+    expandSavedBranch(treeViews[tab].expansion, tree, pin.path)
     setStayOnPins(false)
     setTabTouched(true)
-    setActiveTab(tabForTree(pin.tree))
+    setActiveTab(tab)
     setSelectedPath(pin.path)
     setContentPath(null)
     setSearchQuery('')
     revealPinRef.current = true
+    // A phone shows the menu over the page and closes it on any navigation,
+    // so the tree opens at the pin and the page stays where it is: the folder
+    // to open is picked from there.
+    if (isMobileNavigation()) return
     canvasRow?.setFocus('main')
     navigateFromMenu(buildWorkspaceUrl(wsName, pin.path, pin.tree))
-  }, [wsName, navigateFromMenu, canvasRow])
+  }, [wsName, navigateFromMenu, canvasRow, treeViews, contextTree, directoryTree, backendsTree])
 
   const activeTree = activeTab === 'context' ? contextTree
     : activeTab === 'directory' ? directoryTree
@@ -491,9 +513,16 @@ function WorkspaceM2Content() {
     if (!revealPinRef.current || isLoadingTree || activeTab === 'pins') return
     // Tree rows expand the selected path's ancestors during render. Wait for
     // the target to exist, including when its tree is still being fetched.
-    const row = treeScrollRef.current?.querySelector<HTMLElement>('[data-active="true"]')
-    if (!row) return
-    row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const list = treeScrollRef.current
+    const row = list?.querySelector<HTMLElement>('[data-tree-path][data-active="true"]')
+    if (!list || !row) return
+    // The pin goes to the top of the list so the folders under it are in view,
+    // below the open parents the accordion style keeps stuck there.
+    const path = row.dataset.treePath ?? ''
+    const stuck = [...list.querySelectorAll<HTMLElement>('[data-tree-path]')]
+      .filter(other => path.startsWith(`${other.dataset.treePath}/`) && getComputedStyle(other).position === 'sticky')
+      .reduce((height, other) => height + other.offsetHeight, 0)
+    list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - stuck
     revealPinRef.current = false
   }, [activeTab, selectedPath, activeTree, isLoadingTree])
 
@@ -740,18 +769,14 @@ function WorkspaceM2Content() {
             searchQuery={searchQuery}
             backends={backends}
             resyncingPaths={activeTab === 'backends' ? resyncingPaths : undefined}
-            onAddRule={wsName && activeTab === 'backends' ? setAutoLinkPath : undefined}
-            onAddStoreRule={wsName ? (path, kind: 'store' | 'download' = 'store') => {
-              // Storage rule prefilled from either side: a backends folder is
-              // the DESTINATION (backend + folder below its root); a context /
-              // directory folder is the CONDITION, mirrored 1:1 below the
-              // default backend's root.
-              const prefill: RulePrefill = activeTab === 'backends'
-                ? (() => { const parts = splitBackendsPath(path); return { kind, storeTo: parts?.backend || '', storeFolder: parts?.rel || '' } })()
-                : { kind, path: `${activeTab === 'directory' ? 'dir' : 'ctx'}:${path}`, storeFolder: kind === 'download' ? 'Downloads' : defaultStoreFolder(path) }
-              navigate(`/workspaces/${wsName}/settings/hooks?${rulePrefillParams(prefill).toString()}`)
+            onFileInto={wsName ? (path) => setFileIntoSource(`${treePrefix}:${path}`) : undefined}
+            onStoreOnBackend={wsName ? (path) => {
+              // A tree folder is kept on a backend by a storage policy, set up
+              // right here. A backend folder is copied by a rule, in Automation.
+              if (activeTab === 'context' || activeTab === 'directory') setStoragePolicyPath(qualifyPolicyPath(activeTab, path))
+              else navigate(placementLink(wsName, `${treePrefix}:${path}`, 'backend'))
             } : undefined}
-            onStoragePolicy={wsName && (activeTab === 'context' || activeTab === 'directory') ? (path) => setStoragePolicyPath(qualifyPolicyPath(activeTab, path)) : undefined}
+            onDownloadRule={wsName && activeTab !== 'backends' ? (path) => navigate(downloadRuleLink(wsName, `${treePrefix}:${path}`)) : undefined}
             policyBadgeFor={policyBadgeFor}
             pastedDocumentIds={docClipboard?.documentIds}
             isPathPinned={isPathPinned}
@@ -778,10 +803,7 @@ function WorkspaceM2Content() {
         )}
         </WorkspaceAreaMenu>
       </div>
-      {autoLinkPath && wsName && <AutoLinkFolderPanel workspaceId={wsName} sourcePath={autoLinkPath} onClose={() => setAutoLinkPath(null)} onManageRules={() => {
-        setAutoLinkPath(null)
-        navigate(`/workspaces/${wsName}/settings/hooks?section=rules`)
-      }} />}
+      {fileIntoSource && wsName && <LinkPlacementPanel workspaceId={wsName} source={fileIntoSource} onClose={() => setFileIntoSource(null)} />}
       {storagePolicyPath && wsName && <StoragePolicyPanel workspaceId={wsName} path={storagePolicyPath} onClose={() => setStoragePolicyPath(null)} onSaved={() => { void refreshStoragePolicies() }} />}
     </div>
   )

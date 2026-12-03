@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { X, Search, Link2, ChevronRight, ChevronDown, FolderPlus, Pin } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { X, Search, Link2, ChevronRight, ChevronDown, FolderPlus, FolderTree, Pin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Loader } from '@/components/ui/loader'
 import { cn } from '@/lib/utils'
@@ -7,22 +7,32 @@ import { ActionMenu } from '@/components/common/action-menu'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
 import {
   listWorkspaces, listWorkspacePins, type WorkspacePin,
+  listBackends, addBackendContainers, backendFolderTarget, type Backend,
   getCachedWorkspaceTreeByName,
   invalidateWorkspaceTreeCache,
   insertWorkspacePath,
   DEFAULT_WORKSPACE_TREE_NAME,
 } from '@/services/workspace'
 import type { TreeNode } from '@/types/workspace'
+import { backendUploadLabel, backendUploadRoots, isBackendUploadPath, takesUploads } from '@/lib/backend-upload'
 import { LinkNode, WorkspaceListStep, InlineCreateRow, DocumentPathBrowser } from './tree-picker-shared'
 import { useRelationPredicates } from '@/hooks/useRelationPredicates'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
-import { type TreeTab, type PickerTab, type RowMenuEvent, TAB_ICONS, TAB_LABELS, useRowMenu } from './tree-picker-utils'
+import { type TreeTab, type PickerTab, type RowMenuEvent, type TreeReveal, TAB_ICONS, TAB_LABELS, useRowMenu } from './tree-picker-utils'
 // Workspace is a global type declared in src/types/api.d.ts
 
 export interface LinkToTarget {
   workspaceName: string
   treeName: string
   treeType: 'context' | 'directory'
+}
+
+/** One picked path, with the workspace and tree it is in. */
+export type LinkToDestination = LinkToTarget & { path: string }
+
+interface PathPick {
+  tree: string
+  path: string
 }
 
 // Direction is an AXIS, never a predicate name (synapsd indexes/edges/
@@ -38,7 +48,12 @@ export interface LinkToRelation {
 
 interface LinkToCardProps {
   onClose: () => void
-  onConfirm: (paths: string[], ctx: LinkToTarget) => void | Promise<void>
+  // Called once per tree that has picks, with that tree's paths.
+  onConfirm?: (paths: string[], ctx: LinkToTarget) => void | Promise<void>
+  // Called once with every pick, in the order they were made, in place of
+  // onConfirm: for callers that act on the selection as a whole (save once,
+  // then file the result under each path).
+  onConfirmAll?: (destinations: LinkToDestination[]) => void | Promise<void>
   documentCount?: number
   // Skips the workspace-picker step entirely — used by document-list.tsx's
   // existing "Link to…" action, which already knows its workspace.
@@ -83,6 +98,11 @@ interface LinkToCardProps {
     canCreate: (path: string) => boolean
     create: (parent: string, name: string) => Promise<void>
   }
+  // The picks receive FILES. The backends tab then lists the folders of the
+  // backends that take uploads and nothing else of that tree. One of them can
+  // be picked, because the bytes are written once, and folders can be created
+  // on the backends that have real ones.
+  backendUploads?: boolean
 }
 
 // Merges the old TreePicker (workspace choice) and LinkToPanel (nice
@@ -90,7 +110,7 @@ interface LinkToCardProps {
 // WorkspaceList-styled row list, slide into the tree-with-tabs view. Renders
 // as a plain card — callers own positioning (inline sibling for B5Card,
 // fixed overlay for document-list's existing usage).
-export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceName, excludeWorkspace, multiple = true, saving = false, savingContent, sizeClassName, tabs = ['context', 'directory'], initialTab, title, confirmLabel, backendFolderCreation, onConfirmRelation, relationWorkspaceName, relationPredicates, relationExcludeIds }: LinkToCardProps) {
+export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fixedWorkspaceName, excludeWorkspace, multiple = true, saving = false, savingContent, sizeClassName, tabs = ['context', 'directory'], initialTab, title, confirmLabel, backendFolderCreation, backendUploads = false, onConfirmRelation, relationWorkspaceName, relationPredicates, relationExcludeIds }: LinkToCardProps) {
   const [step, setStep] = useState<'workspace' | 'tree'>(fixedWorkspaceName ? 'tree' : 'workspace')
   // Esc closes the card (all callers render it as an overlay); disabled while
   // a link is saving so it can't vanish mid-write.
@@ -122,10 +142,53 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
   const isRelations = activeTab === 'relations'
   const [tree, setTree] = useState<TreeNode | null>(null)
   const [loadingTree, setLoadingTree] = useState(false)
+  // A folder the shown tree is asked to bring into view (a pin opened in its tree).
+  const [reveal, setReveal] = useState<TreeReveal | null>(null)
+
+  // Upload destinations: the backends of the picked workspace that take files.
+  const offersUploads = backendUploads && tabs.includes('backends')
+  const [loadedBackends, setLoadedBackends] = useState<{ workspaceName: string; list: Backend[] } | null>(null)
+  useEffect(() => {
+    if (!offersUploads || !workspaceName) return
+    let cancelled = false
+    listBackends(workspaceName)
+      .then(list => { if (!cancelled) setLoadedBackends({ workspaceName, list: list.filter(takesUploads) }) })
+      .catch(() => { if (!cancelled) setLoadedBackends({ workspaceName, list: [] }) })
+    return () => { cancelled = true }
+  }, [offersUploads, workspaceName])
+  const uploadBackends = useMemo(
+    () => (loadedBackends && loadedBackends.workspaceName === workspaceName ? loadedBackends.list : []),
+    [loadedBackends, workspaceName],
+  )
+  // What the backends tab lists for an upload; null where it shows the whole tree.
+  const uploadRoots = useMemo(
+    () => (offersUploads ? backendUploadRoots(activeTab === 'backends' ? tree : null, uploadBackends) : null),
+    [offersUploads, activeTab, tree, uploadBackends],
+  )
+  // Nothing to upload to: the backends tab would be an empty list.
+  const visibleTabs = tabs.filter(tab => tab !== 'backends' || !uploadRoots || uploadRoots.length > 0)
+  const hasPinsTab = tabs.includes('context') || tabs.includes('directory')
+  // The card is about a phone wide. More than three labelled tabs push the
+  // last ones out of sight there, so the tabs that are not open show their
+  // icon alone while the strip is too narrow for every label.
+  const crowded = visibleTabs.length + (hasPinsTab ? 1 : 0) > 3
+  const tabLabelClass = (tab: PickerTab | 'pins') => (crowded && activeTab !== tab ? '@max-lg:sr-only' : undefined)
+  const uploadFolderCreation = useMemo(() => (uploadRoots && workspaceName ? {
+    // Real directories exist on file backends; a bucket or a drive gets its
+    // folders from the files written to it.
+    canCreate: (path: string) => isBackendUploadPath(path, uploadRoots) && backendFolderTarget(path, uploadBackends) !== null,
+    create: async (parent: string, name: string) => {
+      const target = backendFolderTarget(parent, uploadBackends)
+      if (!target) throw new Error('Folders cannot be created on this backend')
+      await addBackendContainers(workspaceName, target.driver, target.address, [[target.key, name].filter(Boolean).join('/')])
+    },
+  } : undefined), [uploadRoots, uploadBackends, workspaceName])
+  const folderCreation = backendFolderCreation ?? uploadFolderCreation
+
   // Picked paths across trees: with `multiple`, a selection made in the
   // context tree survives switching to the directory tree, and confirming
   // links into both. `selected` is the active tree's share of it.
-  const [picks, setPicks] = useState<Array<{ tree: string; path: string }>>([])
+  const [picks, setPicks] = useState<PathPick[]>([])
   const selected = new Set(picks.filter(pick => pick.tree === destinationTab).map(pick => pick.path))
   const pickedTrees = new Set(picks.map(pick => pick.tree))
   const [query, setQuery] = useState('')
@@ -143,8 +206,19 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
   const rootRowMenu = useRowMenu('/', (e) => setRowMenu(e))
 
   const canCreateAt = (path: string) => !saving && (activeTab === 'backends'
-    ? backendFolderCreation?.canCreate(path) === true
+    ? folderCreation?.canCreate(path) === true
     : activeTab !== 'pins' && activeTab !== 'relations')
+
+  // The picks with one more: a single-path picker keeps only the new one, and
+  // an upload is written to one backend folder, so a second pick there
+  // replaces the first.
+  const addPick = (prev: PathPick[], tree: string, path: string): PathPick[] => {
+    if (!multiple) return [{ tree, path }]
+    const kept = uploadRoots && tree === 'backends'
+      ? prev.filter(pick => pick.tree !== tree)
+      : prev.filter(pick => !(pick.tree === tree && pick.path === path))
+    return [...kept, { tree, path }]
+  }
 
   const createFolder = async (parent: string, rawName: string) => {
     const name = rawName.trim().replace(/^\/+|\/+$/g, '')
@@ -153,7 +227,7 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
     try {
       const path = `${parent === '/' ? '' : parent}/${name}`
       const treeName = activeTab === 'context' ? DEFAULT_WORKSPACE_TREE_NAME : activeTab
-      if (activeTab === 'backends') await backendFolderCreation!.create(parent, name)
+      if (activeTab === 'backends') await folderCreation!.create(parent, name)
       else await insertWorkspacePath(workspaceName, path, true, treeName)
       invalidateWorkspaceTreeCache(workspaceName, treeName)
       window.dispatchEvent(new CustomEvent('workspace:tree:refresh', {
@@ -161,7 +235,7 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
       }))
       const res = await getCachedWorkspaceTreeByName(workspaceName, activeTab as TreeTab)
       setTree(res)
-      setPicks(prev => multiple ? [...prev.filter(pick => !(pick.tree === destinationTab && pick.path === path)), { tree: destinationTab, path }] : [{ tree: destinationTab, path }])
+      setPicks(prev => addPick(prev, destinationTab, path))
       setQuery('')
       setCreateParent(null)
     } catch (err) {
@@ -239,13 +313,9 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
   }
 
   const toggle = (path: string, tree: string = destinationTab) => {
-    if (!multiple) {
-      setPicks([{ tree, path }])
-      return
-    }
-    setPicks(prev => prev.some(pick => pick.tree === tree && pick.path === path)
+    setPicks(prev => multiple && prev.some(pick => pick.tree === tree && pick.path === path)
       ? prev.filter(pick => !(pick.tree === tree && pick.path === path))
-      : [...prev, { tree, path }])
+      : addPick(prev, tree, path))
   }
   // Single-path pickers start over in another tree; multi-path ones keep
   // what was picked elsewhere.
@@ -253,7 +323,26 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
     setActiveTab(tab)
     if (!multiple) setPicks([])
     setCreateParent(null)
+    setReveal(null)
   }
+
+  // The tab a pin's path is picked in; null when this picker cannot take it.
+  const pinTab = (pin: WorkspacePin): TreeTab | null => {
+    const tab = (pin.tree === DEFAULT_WORKSPACE_TREE_NAME ? 'context' : pin.tree) as TreeTab
+    if (!visibleTabs.includes(tab)) return null
+    return tab === 'backends' && uploadRoots && !isBackendUploadPath(pin.path, uploadRoots) ? null : tab
+  }
+  // Open a pin's folder in its tree, to pick a path below it instead.
+  const showPinInTree = (pin: WorkspacePin, tab: TreeTab) => {
+    switchTab(tab)
+    setQuery('')
+    setReveal({ path: pin.path })
+  }
+
+  const targetOf = (tree: string): Omit<LinkToTarget, 'workspaceName'> => ({
+    treeName: tree === 'context' ? DEFAULT_WORKSPACE_TREE_NAME : tree,
+    treeType: tree === 'context' ? 'context' : 'directory',
+  })
 
   const canConfirm = isRelations ? !!predicate && selectedDocIds.size > 0 && !!onConfirmRelation : picks.length > 0
 
@@ -266,13 +355,13 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
       )
       return
     }
+    if (onConfirmAll) {
+      await onConfirmAll(picks.map(pick => ({ workspaceName, path: pick.path, ...targetOf(pick.tree) })))
+      return
+    }
     // One call per tree, in the order the trees were first picked.
     for (const tree of pickedTrees) {
-      await onConfirm(picks.filter(pick => pick.tree === tree).map(pick => pick.path), {
-        workspaceName,
-        treeName: tree === 'context' ? DEFAULT_WORKSPACE_TREE_NAME : tree,
-        treeType: tree === 'context' ? 'context' : 'directory',
-      })
+      await onConfirm?.(picks.filter(pick => pick.tree === tree).map(pick => pick.path), { workspaceName, ...targetOf(tree) })
     }
   }
 
@@ -316,26 +405,27 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
 
           {/* Step 2: tree, tabbed by type */}
           <div className="flex min-w-0 flex-col overflow-hidden">
-            <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 pt-2">
+            <div className="@container flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 pt-2">
               {!fixedWorkspaceName && (
                 <button type="button" disabled={creatingFolder} onClick={() => setStep('workspace')} className="mr-1 rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground touch-target" aria-label="Back to workspaces">
                   <ChevronRight className="h-4 w-4 rotate-180" />
                 </button>
               )}
-              {(tabs.includes('context') || tabs.includes('directory')) && <button type="button" disabled={creatingFolder} onClick={() => switchTab('pins')} className={cn('flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs', activeTab === 'pins' ? 'border-primary' : 'border-transparent text-muted-foreground')}><Pin className="h-3.5 w-3.5" />Pins</button>}
-              {tabs.map(tab => (
+              {hasPinsTab && <button type="button" disabled={creatingFolder} onClick={() => switchTab('pins')} title="Pins" className={cn('flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs', activeTab === 'pins' ? 'border-primary' : 'border-transparent text-muted-foreground')}><Pin className="h-3.5 w-3.5" /><span className={tabLabelClass('pins')}>Pins</span></button>}
+              {visibleTabs.map(tab => (
                 <button
                   key={tab}
                   type="button"
                   disabled={creatingFolder}
                   onClick={() => switchTab(tab)}
+                  title={TAB_LABELS[tab]}
                   className={cn(
                     'flex shrink-0 items-center gap-1.5 rounded-t-md border-b-2 px-3 py-2 text-xs font-medium transition-colors',
                     activeTab === tab ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                   )}
                 >
                   {TAB_ICONS[tab]}
-                  {TAB_LABELS[tab]}
+                  <span className={tabLabelClass(tab)}>{TAB_LABELS[tab]}</span>
                 </button>
               ))}
             </div>
@@ -402,7 +492,7 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
                 {!picks.length && <span className="text-xs text-muted-foreground">Selected folders appear here</span>}
                 {picks.map(({ tree, path }) => (
                   <span key={`${tree}:${path}`} className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-                    <span className="truncate" title={`${TAB_LABELS[tree as PickerTab] ?? tree}: ${path}`}>{tree === 'context' ? path : `${tree}:${path}`}</span>
+                    <span className="truncate" title={`${TAB_LABELS[tree as PickerTab] ?? tree}: ${path}`}>{tree === 'context' ? path : tree === 'backends' && uploadRoots ? backendUploadLabel(path, uploadRoots) : `${tree}:${path}`}</span>
                     <button type="button" onClick={() => toggle(path, tree)} className="shrink-0 rounded-full hover:bg-primary-foreground/20" aria-label={`Remove ${path}`}>
                       <X className="h-3 w-3" />
                     </button>
@@ -425,18 +515,54 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
               {!pins && !pinsError && <p className="text-xs text-muted-foreground">Loading pins…</p>}
               {pinsError && <p className="text-xs text-destructive">Could not load pins. You can still browse the trees.</p>}
               {!pinsError && pins?.length === 0 && <p className="text-xs text-muted-foreground">No pinned paths yet. Choose a path from a tree.</p>}
-              {pins?.filter(pin => pin.resolvable !== false && tabs.includes(pin.tree === DEFAULT_WORKSPACE_TREE_NAME ? 'context' : pin.tree as PickerTab) && `${pin.label ?? pin.name ?? ''} ${pin.path}`.toLowerCase().includes(q)).map(pin => {
-                const tab = pin.tree === DEFAULT_WORKSPACE_TREE_NAME ? 'context' : pin.tree
-                return <button key={pin.id} type="button" aria-pressed={picks.some(pick => pick.tree === tab && pick.path === pin.path)} className={cn('w-full rounded-md border p-3 text-left text-sm hover:bg-muted', picks.some(pick => pick.tree === tab && pick.path === pin.path) && 'border-primary bg-primary/10')} onClick={() => {
-                  setPinTree(tab)
-                  toggle(pin.path, tab)
-                }}><span className="flex items-center gap-2"><Pin className="h-3.5 w-3.5" />{pin.label || pin.name || pin.path}</span><span className="block truncate text-xs text-muted-foreground">{tab} · {pin.path}</span></button>
+              {pins?.map(pin => {
+                const tab = pin.resolvable === false ? null : pinTab(pin)
+                const name = pin.label || pin.name || pin.path
+                if (!tab || !`${pin.label ?? pin.name ?? ''} ${pin.path}`.toLowerCase().includes(q)) return null
+                const picked = picks.some(pick => pick.tree === tab && pick.path === pin.path)
+                // Two actions per pin: the row picks the pinned folder itself,
+                // the button opens it in its tree for a folder below it.
+                return (
+                  <div key={pin.id} className={cn('flex items-stretch overflow-hidden rounded-md border text-sm', picked && 'border-primary bg-primary/10')}>
+                    <button type="button" aria-pressed={picked} className="min-w-0 flex-1 p-3 text-left hover:bg-muted" onClick={() => {
+                      setPinTree(tab)
+                      toggle(pin.path, tab)
+                    }}>
+                      <span className="flex items-center gap-2"><Pin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{name}</span></span>
+                      <span className="block truncate text-xs text-muted-foreground">{tab} · {pin.path}</span>
+                    </button>
+                    <button type="button" disabled={creatingFolder} onClick={() => showPinInTree(pin, tab)} title="Show in tree" aria-label={`Show ${name} in the ${TAB_LABELS[tab].toLowerCase()}`} className="flex w-12 shrink-0 items-center justify-center border-l text-muted-foreground hover:bg-muted hover:text-foreground">
+                      <FolderTree className="h-4 w-4" />
+                    </button>
+                  </div>
+                )
               })}
             </div>}
 
-            <div className={cn('min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3', (isRelations || activeTab === 'pins') && 'hidden')}>
+            <div data-tree-scroll className={cn('min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3', (isRelations || activeTab === 'pins') && 'hidden')}>
               {loadingTree ? (
                 <div className="px-2 py-3 text-xs text-muted-foreground">Loading…</div>
+              ) : uploadRoots && activeTab === 'backends' ? (
+                <>
+                  <p className="px-1 pb-1 text-xs text-muted-foreground">Files are written straight to the folder you pick. Workspace storage keeps no copy.</p>
+                  {uploadRoots.map(root => (
+                    <LinkNode
+                      key={root.path}
+                      node={root.node}
+                      parentPath={root.parentPath}
+                      query={q}
+                      selected={selected}
+                      onToggle={toggle}
+                      onRowMenu={e => { if (canCreateAt(e.path)) setRowMenu(e) }}
+                      createParent={createParent}
+                      onCreateConfirm={createFolder}
+                      onCreateCancel={() => setCreateParent(null)}
+                      creating={creatingFolder}
+                      reveal={reveal}
+                      onRevealed={() => setReveal(null)}
+                    />
+                  ))}
+                </>
               ) : (
                 <>
                   <div
@@ -476,6 +602,8 @@ export function LinkToCard({ onClose, onConfirm, documentCount, fixedWorkspaceNa
                           onCreateConfirm={createFolder}
                           onCreateCancel={() => setCreateParent(null)}
                           creating={creatingFolder}
+                          reveal={reveal}
+                          onRevealed={() => setReveal(null)}
                         />
                       ))
                     ) : createParent !== '/' ? (

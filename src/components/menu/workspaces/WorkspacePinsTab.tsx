@@ -151,7 +151,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
                   onClick={e => { e.stopPropagation(); onShowInTree(pin) }}
                   title="Show in tree"
                   aria-label="Show in tree"
-                  className="flex items-center justify-center w-6 h-6 rounded text-muted-foreground reveal-on-hover focus-visible:opacity-100 hover:bg-accent hover:text-foreground transition-colors disabled:opacity-40 disabled:cursor-default"
+                  className="flex items-center justify-center w-6 h-6 rounded text-muted-foreground reveal-on-hover focus-visible:opacity-100 hover:bg-accent hover:text-foreground transition-colors disabled:opacity-40 disabled:cursor-default touch-target"
                 >
                   <FolderTree className="w-3.5 h-3.5" />
                 </button>
@@ -163,7 +163,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
                   }}
                   title="Unpin"
                   aria-label="Unpin"
-                  className="flex items-center justify-center w-6 h-6 rounded text-muted-foreground reveal-on-hover hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  className="flex items-center justify-center w-6 h-6 rounded text-muted-foreground reveal-on-hover hover:bg-destructive/10 hover:text-destructive transition-colors touch-target"
                 >
                   <PinOff className="w-3.5 h-3.5" />
                 </button>

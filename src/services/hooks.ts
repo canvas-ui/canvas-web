@@ -135,75 +135,21 @@ export interface HookRule {
   then: HookRuleAction[]
 }
 
-/** Event names a rule listens to (normalizes the string | string[] shape). */
-export function ruleEvents(rule: HookRule): string[] {
-  const e = rule.when?.event
-  return Array.isArray(e) ? e.map(String) : e ? [String(e)] : []
-}
-
-/** `when.path` of a rule as a list ('' when the rule has no path condition). */
-export function rulePaths(rule: HookRule): string[] {
-  const p = rule.when?.eventPathExact ?? rule.when?.pathExact ?? rule.when?.path
-  return Array.isArray(p) ? p.map(String) : typeof p === 'string' ? [p] : []
-}
-
-// ── Folder rules (backends mirror → directory tree) ─────────────────────────
-// A backends-tree path is /<driver>/<address>/<rel> (workspace:home mounts at
-// /workspace/home, device mounts at /device/<device>/<mount>). Splitting it
-// gives the backend name the hook needs and the folder below the mount.
-
-export interface BackendsPathParts { backend: string; rel: string }
-
-export function splitBackendsPath(path: string): BackendsPathParts | null {
-  const parts = String(path || '').split('/').filter(Boolean)
-  if (parts[0] === 'workspace' && parts.length >= 2) return { backend: `workspace:${parts[1]}`, rel: parts.slice(2).join('/') }
-  if (parts[0] === 'device') return parts.length >= 3 ? { backend: parts[2], rel: parts.slice(3).join('/') } : null
-  return parts.length >= 2 ? { backend: parts[1], rel: parts.slice(2).join('/') } : null
-}
-
-/** Default directory-tree target mirroring a backends-tree folder 1:1 below the mount: /workspace/home/foo → dir:/foo. */
-export function defaultMirrorTarget(backendsPath: string): string {
-  const parts = splitBackendsPath(backendsPath)
-  return `dir:/${parts?.rel || ''}`
-}
-
 /**
- * Prefill for the rule builder, produced by tree context menus.
- *  - `mirror` (default): file everything under a backends-tree folder into
- *    the directory tree (recursive link) — `path` + `target`.
- *  - `store`: keep the bytes of files filed under `path` on a real storage
- *    backend (`storeTo`) in `storeFolder`, sub-folders kept.
- *  - `download`: fetch what links filed under `path` point at into
- *    `storeFolder` on `storeTo`.
+ * A starting point for the rule form.
+ *  - `store`: files that arrive under `path` are copied to a storage backend.
+ *  - `download`: what links filed under `path` point at is fetched into
+ *    `storeFolder`.
+ *  - `document`: a ready rule draft, e.g. built from a document.
  */
 export interface RulePrefill {
-  kind?: 'mirror' | 'store' | 'download' | 'document'
-  /** In-memory document draft; never put message content in a URL. */
+  kind: 'store' | 'download' | 'document'
+  /** In-memory rule draft; never put message content in a URL. */
   rule?: HookRule
-  /** Tree-qualified source prefix, e.g. `backends:/workspace/home/foo` or `ctx:/projects/canvas/UI`. */
+  /** Tree-qualified source folder, e.g. `backends:/workspace/home/foo` or `ctx:/projects/canvas/UI`. */
   path?: string
-  /** Link target, e.g. `dir:/foo` (mirror). */
-  target?: string
-  /** Storage backend address, e.g. `workspace:home` (store); empty = builder picks the default. */
-  storeTo?: string
-  /** Folder below the backend root, e.g. `Projects/Canvas/UI` (store). */
+  /** Folder below the backend root, e.g. `Downloads`. */
   storeFolder?: string
-}
-
-/** Query-string form of a prefill (settings/hooks?addRule…), the inverse of the settings page's parser. */
-export function rulePrefillParams(prefill: RulePrefill): URLSearchParams {
-  const params = new URLSearchParams()
-  if (prefill.kind && prefill.kind !== 'mirror') params.set('addRuleKind', prefill.kind)
-  if (prefill.path) params.set('addRulePath', prefill.path)
-  if (prefill.target) params.set('addRuleTarget', prefill.target)
-  if (prefill.storeTo) params.set('addRuleStoreTo', prefill.storeTo)
-  if (prefill.storeFolder) params.set('addRuleStoreFolder', prefill.storeFolder)
-  return params
-}
-
-/** Folder on a backend that mirrors a tree path 1:1: `/projects/canvas/UI` → `projects/canvas/UI`. */
-export function defaultStoreFolder(treePath: string): string {
-  return String(treePath || '').replace(/^[a-z]+:/i, '').split('/').filter(Boolean).join('/')
 }
 
 /** The shipped folder-skeleton sync hook (started/…backend-tree-sync.js), enabled copy first; null when the workspace has none. */
@@ -335,6 +281,8 @@ export interface HookRunActionResult {
   action: string
   status: 'ok' | 'error' | 'skipped'
   error?: string
+  /** Where the action put the document: ctx:/a, dir:/a or stored://backend/key. */
+  targets?: string[]
 }
 
 /** One line of a run's execution trace (see run-log.js createRunTrace). */
@@ -356,6 +304,8 @@ export interface HookRun {
   handlerType: 'hook' | 'rule' | 'dispatch'
   handler: string
   docIds: number[]
+  /** The documents of `docIds` as they are now; one that is gone has its id alone. */
+  documents?: { id: number; schema?: string; title?: string }[]
   durationMs: number
   status: 'ok' | 'error' | 'skipped'
   /** Full trace — only on GET /runs/:runId; the list carries traceLines instead. */
@@ -375,11 +325,12 @@ export async function getRun(workspaceId: string, runId: string): Promise<HookRu
 
 export async function listRuns(
   workspaceId: string,
-  opts: { limit?: number; handler?: string; event?: string; eventId?: string; failed?: boolean } = {},
+  opts: { limit?: number; handler?: string; event?: string; eventId?: string; documentId?: number; failed?: boolean } = {},
 ): Promise<HookRun[]> {
   const params = new URLSearchParams()
   if (opts.limit) params.set('limit', String(opts.limit))
   if (opts.handler) params.set('handler', opts.handler)
+  if (opts.documentId) params.set('documentId', String(opts.documentId))
   if (opts.event) params.set('event', opts.event)
   if (opts.eventId) params.set('eventId', opts.eventId)
   if (opts.failed) params.set('failed', 'true')
@@ -574,19 +525,35 @@ export async function generateHook(
   return res
 }
 
-/** Append without treating a failed read or malformed rules file as empty. */
-export async function appendHookRules(workspaceId: string, rule: HookRule | HookRule[]): Promise<void> {
-  const content = await getHook(workspaceId, RULES_PATH)
-  const parsed = JSON.parse(content)
-  const rules = Array.isArray(parsed) ? parsed : parsed?.rules
-  if (!Array.isArray(rules)) throw new Error('The workspace rules file is invalid. Fix it in Rules before adding a rule.')
-  const additions = (Array.isArray(rule) ? rule : [rule]).filter(item => !rules.some((existing: HookRule) => existing.id === item.id))
-  if (!additions.length) return
-  const next = Array.isArray(parsed) ? [...rules, ...additions] : { ...parsed, rules: [...rules, ...additions] }
-  await saveHook(workspaceId, RULES_PATH, JSON.stringify(next, null, 2) + '\n')
+/**
+ * Read the rules file, change the list and save it. A workspace without the
+ * file has no rules yet. A file that cannot be read or parsed is never
+ * replaced: the change fails instead.
+ */
+export async function updateHookRules(workspaceId: string, change: (rules: HookRule[]) => HookRule[]): Promise<HookRule[]> {
+  let parsed: unknown = { $schema: 'canvas.hook-rules/v1', rules: [] }
+  try {
+    const res = await api.get<{ content: string }>(`${hooksBase(workspaceId)}/${RULES_PATH}`, { quiet: true })
+    parsed = JSON.parse(res?.content ?? '')
+  } catch (error) {
+    if ((error as { statusCode?: number } | null)?.statusCode !== 404) {
+      throw new Error(error instanceof SyntaxError ? 'The workspace rules file is not valid JSON. Fix it under Hooks & scripts first.' : error instanceof Error ? error.message : 'Could not read the workspace rules')
+    }
+  }
+  const rules = Array.isArray(parsed) ? parsed : (parsed as { rules?: unknown } | null)?.rules
+  if (!Array.isArray(rules)) throw new Error('The workspace rules file has no list of rules. Fix it under Hooks & scripts first.')
+  const next = change(rules as HookRule[])
+  if (next !== rules) await saveHook(workspaceId, RULES_PATH, JSON.stringify(Array.isArray(parsed) ? next : { ...(parsed as object), rules: next }, null, 2) + '\n')
+  return next
 }
 
-export const addAutoLinkRule = appendHookRules
+/** Add rules to the workspace; one whose id is already there is left as it is. */
+export async function appendHookRules(workspaceId: string, rule: HookRule | HookRule[]): Promise<void> {
+  await updateHookRules(workspaceId, (rules) => {
+    const additions = [rule].flat().filter(item => !rules.some(existing => existing.id === item.id))
+    return additions.length ? [...rules, ...additions] : rules
+  })
+}
 
 /** One line of the workspace transaction log (canvas-server docs/transaction-log.md). */
 export interface Transaction {
@@ -602,12 +569,15 @@ export interface Transaction {
   by: string
   via?: string
   origin?: string
+  /** The rule id or hook file whose run made the write. */
+  handler?: string
   causedBy?: string
   from?: string
   url?: string
   mime?: string
   features?: string[]
-  moved?: { from: string; to: string }
+  /** A moved tree path (one string each) or a moved file (storage URLs; `from` is empty for a first copy). */
+  moved?: { from: string | string[]; to: string | string[] }
   recursive?: boolean
   silent?: boolean
 }
@@ -616,6 +586,7 @@ export interface TransactionFilter {
   op?: string
   schema?: string
   by?: string
+  handler?: string
   path?: string
   documentId?: number
   q?: string

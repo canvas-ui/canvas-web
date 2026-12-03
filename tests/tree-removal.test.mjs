@@ -136,12 +136,13 @@ const label = button => (button.props.children || []).filter(c => typeof c === '
 
 test('backend menu exposes one physical deletion and no virtual layer operations', () => {
   const ui = setup()
-  Object.assign(ui.props, { onDeleteBackendFolder: async () => true, onLockLayer: async () => true, onUnlockLayer: async () => true, onDestroyLayer: async () => true, onAddRule: () => {} })
+  Object.assign(ui.props, { onDeleteBackendFolder: async () => true, onLockLayer: async () => true, onUnlockLayer: async () => true, onDestroyLayer: async () => true, onFileInto: () => {}, onStoreOnBackend: () => {} })
   const menu = ui.open()
   menu.props.path = '/workspace/home/Photos'
   const labels = buttons(menu).map(label)
   assert.ok(labels.includes('Delete from backend'))
-  assert.ok(labels.includes('Auto-Link documents to…'))
+  assert.ok(labels.includes('File into a tree…'))
+  assert.ok(labels.includes('Copy to another backend…'))
   for (const name of ['Remove', 'Remove recursive', 'Remove and purge documents', 'Remove, purge and destroy on backend', 'Lock layer', 'Unlock layer', 'Destroy layer', 'Sync folders into Directory']) assert.ok(!labels.includes(name), name)
   menu.props.node = { ...menu.props.node, locked: true }
   assert.ok(!buttons(menu).map(label).includes('Unlock layer'))

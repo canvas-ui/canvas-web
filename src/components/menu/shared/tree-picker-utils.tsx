@@ -39,6 +39,11 @@ export interface RowMenuEvent {
   path: string
 }
 
+/** A request to bring one folder of the shown tree into view. */
+export interface TreeReveal {
+  path: string
+}
+
 // Right-click (desktop) + long-press (touch — iOS never fires contextmenu)
 // handlers for a tree row. `guardClick` wraps the row's click handler and
 // swallows the click that follows a long-press so it doesn't also toggle

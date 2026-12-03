@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import { DocLink } from '@/components/workspace/pending-actions-panel'
-import { listTransactions, type Transaction, type TransactionFilter } from '@/services/hooks'
+import { describeActor, describeTransaction } from '@/lib/activity'
+import { listTransactions, type HookRule, type Transaction, type TransactionFilter } from '@/services/hooks'
 
 const PAGE_SIZE = 100
 
@@ -25,8 +26,11 @@ const WRITERS: { value: string; label: string }[] = [
   { value: 'agent:', label: 'agents' },
   { value: 'rule', label: 'rules' },
   { value: 'hook', label: 'hooks' },
-  { value: 'system', label: 'sync and system' },
+  { value: 'system', label: 'sync' },
 ]
+
+// One log line: five columns on a wide panel, stacked on a narrow one.
+const ROW = 'grid grid-cols-1 gap-x-3 gap-y-0.5 px-3 py-2 @2xl:grid-cols-[9.5rem_8.5rem_minmax(0,1.2fr)_minmax(0,1.6fr)_minmax(7rem,0.9fr)]'
 
 const OP_STYLES: Record<string, string> = {
   insert: 'text-success dark:text-success',
@@ -66,18 +70,14 @@ function toQuery(filters: Filters): TransactionFilter {
   }
 }
 
-/** What a tree-change line is about: the path, or where it moved from and to. */
-function describeTarget(entry: Transaction): string {
-  if (entry.moved) return `${entry.moved.from} → ${entry.moved.to}`
-  return (entry.paths || []).join('  ')
-}
-
 /**
  * The workspace transaction log: what was added, changed, filed, unfiled and
  * deleted, by whom and where, newest first.
  */
-export function TransactionLogPanel({ workspaceId, onShowRuns }: {
+export function TransactionLogPanel({ workspaceId, rules, onShowRuns }: {
   workspaceId: string
+  /** The workspace's rules by id, to name the rule behind an automated change. */
+  rules: Map<string, HookRule>
   /** Open the runs an event started (the `causedBy` of an automated entry). */
   onShowRuns?: (eventId: string) => void
 }) {
@@ -144,7 +144,7 @@ export function TransactionLogPanel({ workspaceId, onShowRuns }: {
   const onEnter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') commitDraft() }
 
   return (
-    <div className="space-y-2">
+    <div className="@container space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <select className={SELECT_CLASS} value={filters.op} onChange={(e) => applyFilters({ op: e.target.value })} title="What happened">
           {OPS.map((op) => <option key={op.value} value={op.value}>{op.label}</option>)}
@@ -196,84 +196,69 @@ export function TransactionLogPanel({ workspaceId, onShowRuns }: {
           <p className="text-sm text-muted-foreground p-3">
             {isFiltered
               ? 'Nothing matches these filters.'
-              : 'Nothing recorded yet. Every document that is added, changed, filed or deleted in this workspace shows up here.'}
+              : 'Nothing recorded yet. Every document that is added, changed, filed or deleted in this workspace shows up here, whoever did it.'}
           </p>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-xs text-muted-foreground border-b sticky top-0 bg-background">
-              <tr>
-                <th className="text-left font-medium px-3 py-2">Time</th>
-                <th className="text-left font-medium px-3 py-2">What</th>
-                <th className="text-left font-medium px-3 py-2">Document</th>
-                <th className="text-left font-medium px-3 py-2">Where</th>
-                <th className="text-left font-medium px-3 py-2">By</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry, index) => {
-                const isTree = entry.op.startsWith('tree.')
-                return (
-                  <tr key={`${entry.ts}-${index}`} className="border-b last:border-0 align-top hover:bg-muted/40">
-                    <td className="px-3 py-1.5 whitespace-nowrap text-xs text-muted-foreground" title={entry.ts}>
-                      {new Date(entry.ts).toLocaleString()}
-                    </td>
-                    <td className={`px-3 py-1.5 whitespace-nowrap font-mono text-xs ${OP_STYLES[entry.op] || ''}`}>
-                      {entry.op}
-                      {entry.recursive && <span className="ml-1 text-muted-foreground">(recursive)</span>}
-                    </td>
-                    <td className="px-3 py-1.5 text-xs">
-                      {entry.id !== undefined && (
-                        <>
-                          {entry.op === 'delete'
-                            ? <span>{entry.title || `doc ${entry.id}`}</span>
-                            : <DocLink workspaceId={workspaceId} id={entry.id}>{entry.title || `doc ${entry.id}`}</DocLink>}
-                          <span className="block text-muted-foreground">
-                            {entry.schema}
-                            {entry.from && <> · {entry.from}</>}
-                            {filters.documentId === null && (
-                              <>
-                                {' · '}
-                                <button
-                                  type="button" className="font-mono hover:underline"
-                                  title="Show the history of this document"
-                                  onClick={() => applyFilters({ documentId: entry.id ?? null })}
-                                >
-                                  #{entry.id}
-                                </button>
-                              </>
-                            )}
-                          </span>
-                          {entry.url && <span className="block break-all text-muted-foreground">{entry.url}</span>}
-                        </>
-                      )}
-                    </td>
-                    <td className="px-3 py-1.5 font-mono text-xs break-all">
-                      {isTree || entry.moved ? describeTarget(entry) : (entry.paths || []).map((path) => <span key={path} className="block">{path}</span>)}
-                      {entry.features && entry.features.length > 0 && (
-                        <span className="block text-muted-foreground">{entry.features.join(' ')}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-1.5 text-xs">
-                      <span className="font-mono">{entry.by}</span>
-                      {entry.origin && entry.origin !== entry.by && (
-                        <span className="ml-1.5 text-[10px] uppercase tracking-wide rounded bg-muted-foreground/15 px-1 py-0.5 text-muted-foreground">{entry.origin}</span>
-                      )}
-                      {entry.via && <span className="block text-muted-foreground">{entry.via}</span>}
-                      {entry.causedBy && onShowRuns && (
-                        <button
-                          type="button" className="block text-primary underline-offset-2 hover:underline"
-                          title="Show the rule or hook run that wrote this"
-                          onClick={() => onShowRuns(entry.causedBy as string)}
-                        >
-                          show run
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <div role="table" className="text-xs">
+            <div role="row" className={`${ROW} sticky top-0 hidden border-b bg-background font-medium text-muted-foreground @2xl:grid`}>
+              {['Time', 'What', 'Document', 'Where', 'By'].map((heading) => <span key={heading} role="columnheader">{heading}</span>)}
+            </div>
+            {entries.map((entry, index) => {
+              const { what, where } = describeTransaction(entry)
+              return (
+                <div role="row" key={`${entry.ts}-${index}`} className={`${ROW} border-b last:border-0 hover:bg-muted/40`}>
+                  {/* On a narrow panel the row stacks, and the time goes last. */}
+                  <span role="cell" className="order-last text-muted-foreground @2xl:order-none" title={entry.ts}>
+                    {new Date(entry.ts).toLocaleString()}
+                  </span>
+                  <span role="cell" className={`text-sm font-medium @2xl:text-xs @2xl:font-normal ${OP_STYLES[entry.op] || ''}`} title={entry.op}>
+                    {what}
+                    {entry.recursive && <span className="ml-1 font-normal text-muted-foreground">(with sub-folders)</span>}
+                  </span>
+                  <div role="cell" className="min-w-0">
+                    {entry.id !== undefined && (
+                      <>
+                        {entry.op === 'delete'
+                          ? <span>{entry.title || `Document ${entry.id}`}</span>
+                          : <DocLink workspaceId={workspaceId} id={entry.id}>{entry.title || `Document ${entry.id}`}</DocLink>}
+                        <span className="block text-muted-foreground">
+                          {entry.schema}
+                          {entry.from && <> · {entry.from}</>}
+                          {filters.documentId === null && (
+                            <>
+                              {' · '}
+                              <button
+                                type="button" className="hover:underline"
+                                title="Show the history of this document"
+                                onClick={() => applyFilters({ documentId: entry.id ?? null })}
+                              >
+                                history
+                              </button>
+                            </>
+                          )}
+                        </span>
+                        {entry.url && <span className="block break-all text-muted-foreground">{entry.url}</span>}
+                      </>
+                    )}
+                  </div>
+                  <div role="cell" className="min-w-0 break-words">{where}</div>
+                  <div role="cell" className="min-w-0 break-words text-muted-foreground @2xl:text-foreground">
+                    {describeActor(entry, rules)}
+                    {entry.via && <span className="block text-muted-foreground">{entry.via}</span>}
+                    {entry.causedBy && onShowRuns && (
+                      <button
+                        type="button" className="block text-primary underline-offset-2 hover:underline"
+                        title="Show what the rule or hook did in that run"
+                        onClick={() => onShowRuns(entry.causedBy as string)}
+                      >
+                        show run
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
         )}
       </div>
 

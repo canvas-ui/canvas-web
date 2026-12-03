@@ -74,18 +74,14 @@ export interface MenuTreeViewProps {
   onLockLayer?: (layerId: string) => Promise<boolean>
   canResyncBackend?: (path: string) => boolean
   onResyncBackend?: (backendName: string) => Promise<boolean>
-  // Backends tree only: open Auto-Link to file everything
-  // under this folder into context and/or directory destinations, and run
-  // the folder-skeleton sync hook for this subtree.
-  onAddRule?: (path: string) => void
-  // Any tree: open the rule builder prefilled with a storage rule — files
-  // filed under this folder keep their bytes on a real backend (context /
-  // directory trees: this path is the condition; backends tree: this folder
-  // is the destination).
-  onAddStoreRule?: (path: string, kind?: 'store' | 'download') => void
-  // Virtual trees only: open the storage-policy dialog for this folder
-  // (documents filed here are mirrored to physical backends).
-  onStoragePolicy?: (path: string) => void
+  // Placement, started from a folder. `onFileInto` files what arrives in the
+  // folder into tree folders as well. `onStoreOnBackend` gives it storage: a
+  // tree folder is kept on a backend, a backend folder is copied to another
+  // backend. `onDownloadRule` (tree folders) fetches what links filed there
+  // point at.
+  onFileInto?: (path: string) => void
+  onStoreOnBackend?: (path: string) => void
+  onDownloadRule?: (path: string) => void
   // Virtual trees only: title for the sync badge on nodes covered by an
   // enabled storage policy (e.g. "Mirrored to workspace:home:Invoices");
   // null/undefined = no badge.
@@ -207,9 +203,9 @@ interface CtxMenuProps {
   onSubtractDown?: MenuTreeViewProps['onSubtractDown']
   canResyncBackend?: MenuTreeViewProps['canResyncBackend']
   onResyncBackend?: MenuTreeViewProps['onResyncBackend']
-  onAddRule?: MenuTreeViewProps['onAddRule']
-  onAddStoreRule?: MenuTreeViewProps['onAddStoreRule']
-  onStoragePolicy?: MenuTreeViewProps['onStoragePolicy']
+  onFileInto?: MenuTreeViewProps['onFileInto']
+  onStoreOnBackend?: MenuTreeViewProps['onStoreOnBackend']
+  onDownloadRule?: MenuTreeViewProps['onDownloadRule']
   onRenameBackendFolder?: MenuTreeViewProps['onRenameBackendFolder']
   onRestoreTrash?: MenuTreeViewProps['onRestoreTrash']
   onDiscardTrash?: MenuTreeViewProps['onDiscardTrash']
@@ -229,7 +225,7 @@ function CtxMenu({
   onStartInlineCreate, onChangeIcon, onNewCanvas, onAddDocument, onShareCanvas, onRemove, onRename,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
   onLock, onUnlock, onDestroy, onMerge, onSubtract, onMergeDown, onSubtractDown, onResyncBackend, canResyncBackend,
-  onAddRule, onAddStoreRule, onStoragePolicy,
+  onFileInto, onStoreOnBackend, onDownloadRule,
   onRenameBackendFolder, onDeleteBackendFolder, onRestoreTrash, onDiscardTrash,
   onCopy, onCut, onPaste,
   pastedDocumentIds, onPasteDocuments,
@@ -316,34 +312,28 @@ function CtxMenu({
           </>
         )}
 
-        {/* Folder rules — backends tree only. "Create … rule" opens the builder
-            prefilled with a recursive link of this folder into the directory
-            tree; "Sync folders" runs the skeleton hook for this subtree so
-            empty folders show up too. */}
-        {isBackendsTree && backendNameForPath(path, isBackendsTree) && (onAddRule || onAddStoreRule) && (
+        {/* Placement: where what arrives in this folder also goes. */}
+        {isBackendsTree && backendNameForPath(path, isBackendsTree) && (onFileInto || onStoreOnBackend) && (
           <>
-            {onAddRule && item(<FolderSymlink className="w-3 h-3" />, 'Auto-Link documents to…', async () => {
-              onAddRule(path)
+            {onFileInto && item(<FolderSymlink className="w-3 h-3" />, 'File into a tree…', async () => {
+              onFileInto(path)
             })}
-            {onAddStoreRule && fileBackendTarget(path, isBackendsTree) && item(<HardDrive className="w-3 h-3" />, 'Create storage rule…', async () => {
-              onAddStoreRule(path)
+            {onStoreOnBackend && item(<HardDrive className="w-3 h-3" />, 'Copy to another backend…', async () => {
+              onStoreOnBackend(path)
             })}
             <div className="my-1 h-px bg-border" />
           </>
         )}
-        {/* Storage rule from a context/directory folder ("Create rule…"): "files filed here
-            keep their bytes on a real backend" (default workspace:home,
-            mirroring this path). */}
-        {!isBackendsTree && (onAddStoreRule || onStoragePolicy) && path !== '/' && (
+        {!isBackendsTree && (onFileInto || onStoreOnBackend || onDownloadRule) && path !== '/' && (
           <>
-            {onAddStoreRule && item(<HardDrive className="w-3 h-3" />, 'Create rule…', async () => {
-              onAddStoreRule(path)
+            {onStoreOnBackend && node.type !== 'canvas' && item(<FolderSync className="w-3 h-3" />, 'Store on a backend…', async () => {
+              onStoreOnBackend(path)
             })}
-            {onAddStoreRule && item(<Download className="w-3 h-3" />, 'Create download rule…', async () => {
-              onAddStoreRule(path, 'download')
+            {onFileInto && node.type !== 'canvas' && item(<FolderSymlink className="w-3 h-3" />, 'File into another folder…', async () => {
+              onFileInto(path)
             })}
-            {onStoragePolicy && node.type !== 'canvas' && item(<FolderSync className="w-3 h-3" />, 'Storage policy…', async () => {
-              onStoragePolicy(path)
+            {onDownloadRule && item(<Download className="w-3 h-3" />, 'Create download rule…', async () => {
+              onDownloadRule(path)
             })}
             <div className="my-1 h-px bg-border" />
           </>
@@ -1078,7 +1068,7 @@ function CardNode({
 
 export function MenuTreeView({
   root, expansionState, workspaceId, treeName = 'context', isBackendsTree = false, onRestoreTrash, onDiscardTrash, selectedPath, pendingPath, onSelect, isLoading = false, readOnly = false,
-  onAddRule, onAddStoreRule, onStoragePolicy, policyBadgeFor,
+  onFileInto, onStoreOnBackend, onDownloadRule, policyBadgeFor,
   rootLabel, contentPath, onShowContent, onOpenToSide, onAltSelect,
   onInsertPath, onNewCanvas, onAddDocument, onShareCanvas, onRemovePath, onRenamePath, onMovePath, onCopyPath,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
@@ -1713,9 +1703,9 @@ export function MenuTreeView({
           onSubtractDown={!readOnly ? onSubtractDown : undefined}
           canResyncBackend={canResyncBackend}
           onResyncBackend={onResyncBackend}
-          onAddRule={onAddRule}
-          onAddStoreRule={onAddStoreRule}
-          onStoragePolicy={!readOnly && !isBackendsTree ? onStoragePolicy : undefined}
+          onFileInto={readOnly ? undefined : onFileInto}
+          onStoreOnBackend={readOnly ? undefined : onStoreOnBackend}
+          onDownloadRule={readOnly ? undefined : onDownloadRule}
           onRenameBackendFolder={onRenameBackendFolder}
           onDeleteBackendFolder={!readOnly && onDeleteBackendFolder && ![...removingPaths.keys()].some(p => p === ctxMenu.path || p.startsWith(ctxMenu.path + '/') || ctxMenu.path.startsWith(p + '/')) ? path => handleRemovePath(path, true) : undefined}
           onCopy={path => copyPath(path, 'copy')}

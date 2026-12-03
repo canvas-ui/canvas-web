@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FolderSync, Plus, X } from 'lucide-react'
+import { AlertTriangle, FolderSync, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from './LinkToSidePanel'
 import { listBackends, type Backend } from '@/services/workspace'
@@ -8,6 +8,7 @@ import {
   type StoragePoliciesResponse, type StoragePolicy, type StoragePolicyFilter, type StoragePolicyTarget,
 } from '@/services/storage-policies'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
+import { VERB_LABELS, describeEnd, endOfSelector, listPlacements, placementWarnings } from '@/lib/placement'
 
 type FilterKind = 'files' | 'images' | 'custom'
 
@@ -27,15 +28,18 @@ function blankTarget(backend: Backend | undefined, folder: string): StoragePolic
   }
 }
 
+/**
+ * Sets up a placement that stores: what is filed into a tree folder is kept
+ * in a folder on one or more storage backends, as a mirror or as copies.
+ */
 export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved }: {
   workspaceId: string
-  // Qualified virtual path, e.g. "ctx:/Architektúra" or "dir:/Invoices".
+  // Qualified tree folder, e.g. "ctx:/Architektúra" or "dir:/Invoices".
   path: string
   policy?: StoragePolicy
   onClose: () => void
   onSaved?: (policy: StoragePolicy) => void
 }) {
-  const editing = !!policy
   const [id] = useState(() => policy?.id ?? newStoragePolicyId())
   const [kind, setKind] = useState<'mirror' | 'filing'>(policy?.kind || 'mirror')
   const [description, setDescription] = useState(policy?.description ?? '')
@@ -65,7 +69,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
     Promise.all([listBackends(workspaceId), listStoragePolicies(workspaceId)])
       .then(([list, current]) => {
         if (cancelled) return
-        if (policy && JSON.stringify(current.policies.find(p => p.id === policy.id)) !== JSON.stringify(policy)) throw new Error('This policy changed. Close and reopen the editor.')
+        if (policy && JSON.stringify(current.policies.find(p => p.id === policy.id)) !== JSON.stringify(policy)) throw new Error('This placement was changed somewhere else. Close and reopen the editor.')
         setSnapshot(current)
         setBackends(list)
         // First target defaults to the first eligible backend when creating.
@@ -86,9 +90,9 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
   }
 
   const buildPolicy = (): StoragePolicy => {
-    if (!targets.length) throw new Error('Add at least one target.')
+    if (!targets.length) throw new Error('Add at least one backend.')
     const cleaned = targets.map(t => {
-      if (!t.backend) throw new Error('Choose a backend for every target.')
+      if (!t.backend) throw new Error('Choose a backend for every destination.')
       const target: StoragePolicyTarget = {
         backend: t.backend,
         folder: t.folder.trim().replace(/^\/+|\/+$/g, ''),
@@ -98,7 +102,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
       }
       if (kind === 'filing' && t.key?.trim()) target.key = t.key.trim()
       if (kind === 'filing') target.recreateDirectories = false
-      if (kind === 'mirror' && target.folder.includes('{{')) throw new Error('Folder templates require a filing policy.')
+      if (kind === 'mirror' && target.folder.includes('{{')) throw new Error('Dates in a folder name, such as {{YYYY}}, need Copy. A mirror keeps the folder as it is.')
       return target
     })
     let filter: StoragePolicyFilter | undefined
@@ -143,36 +147,51 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
       }
       setDone(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the storage policy')
+      setError(err instanceof Error ? err.message : 'Could not save the placement')
     } finally { setBusy(false) }
   }
 
   const canSave = !!snapshot && targets.length > 0 && targets.every(t => t.backend)
 
+  // What this placement would run into among the ones already there.
+  const clashes = (() => {
+    if (!snapshot || saved) return []
+    try {
+      const draft = { ...buildPolicy(), enabled: true }
+      return placementWarnings(listPlacements([...snapshot.policies.filter(other => other.id !== id), draft], [])).get(`policy:${id}`) ?? []
+    } catch { return [] }
+  })()
+
   return (
     <LinkToSidePanel onClose={close}>
       <section role="dialog" aria-modal="true" aria-labelledby="storage-policy-title" className={`${LINK_TO_SIDE_SIZE} flex flex-col overflow-hidden rounded-(--panel-radius) border bg-card shadow-elevation-4`}>
         <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-          <h2 id="storage-policy-title" className="flex items-center gap-2 text-sm font-medium"><FolderSync className="h-4 w-4" />{editing ? 'Edit storage policy' : 'Storage policy'}</h2>
+          <h2 id="storage-policy-title" className="flex items-center gap-2 text-sm font-medium"><FolderSync className="h-4 w-4" />Store on a backend</h2>
           <button type="button" onClick={close} disabled={busy} aria-label="Close" className="p-1 disabled:opacity-40"><X className="h-4 w-4" /></button>
         </div>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-          <div><p className="text-xs text-muted-foreground">Virtual path</p><p className="mt-1 break-words text-sm">{path}</p></div>
-          <p className="text-xs text-muted-foreground">Documents filed here are copied to every target in order. Uploads stay local until every destination has been verified. Mirrors move removed copies to Trash; filing policies keep their copies.</p>
+          <div><p className="text-xs text-muted-foreground">What is filed into this folder</p><p className="mt-1 break-words text-sm font-medium">{describeEnd(endOfSelector(path))}</p></div>
 
           <fieldset disabled={busy || saved} className="space-y-3 text-sm">
-            <label className="block">Behavior<select aria-label="Storage behavior" className="ml-2 rounded border bg-background p-2" value={kind} onChange={e => setKind(e.target.value as 'mirror' | 'filing')}><option value="mirror">Mirror (recoverable removal)</option><option value="filing">File copies (keep after unlink)</option></select></label>
+            <div role="radiogroup" aria-label="How it is stored" className="grid grid-cols-2 gap-2">
+              {([['mirror', VERB_LABELS.mirror], ['filing', VERB_LABELS.copy]] as const).map(([value, verb]) => (
+                <label key={value} className={`flex cursor-pointer flex-col gap-1 rounded-lg border p-2.5 ${kind === value ? 'border-primary bg-primary/5' : 'hover:bg-accent/40'}`}>
+                  <span className="flex items-center gap-2 font-medium"><input type="radio" name="policy-kind" checked={kind === value} onChange={() => setKind(value)} />{verb.label}</span>
+                  <span className="text-xs text-muted-foreground">{verb.hint}</span>
+                </label>
+              ))}
+            </div>
             <div>
-              <label className="block text-xs text-muted-foreground" htmlFor="policy-description">Description (optional)</label>
+              <label className="block text-xs text-muted-foreground" htmlFor="policy-description">Name (optional)</label>
               <input id="policy-description" className="mt-1 w-full rounded-md border bg-background p-2" value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g. Accounting archive" />
             </div>
-            <label className="flex items-start gap-2"><input type="checkbox" checked={recursive} onChange={e => setRecursive(e.target.checked)} className="mt-1" />Apply to subfolders</label>
+            <label className="flex items-start gap-2"><input type="checkbox" checked={recursive} onChange={e => setRecursive(e.target.checked)} className="mt-1" />Include sub-folders</label>
             <div>
-              <label className="block text-xs text-muted-foreground" htmlFor="policy-filter">Documents</label>
+              <label className="block text-xs text-muted-foreground" htmlFor="policy-filter">Which files</label>
               <select id="policy-filter" className="mt-1 w-full rounded-md border bg-background p-2" value={filterKind} onChange={e => setFilterKind(e.target.value as FilterKind)}>
-                <option value="files">Files</option>
-                <option value="images">Images</option>
-                <option value="custom">Custom…</option>
+                <option value="files">All files</option>
+                <option value="images">Images only</option>
+                <option value="custom">By type or name…</option>
               </select>
               {filterKind === 'custom' && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -184,7 +203,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
           </fieldset>
 
           <div className="space-y-2">
-            <h3 className="text-sm font-medium">Targets</h3>
+            <h3 className="text-sm font-medium">is stored in</h3>
             {backends === null && <p className="text-xs text-muted-foreground">Loading backends…</p>}
             {backends !== null && !candidates.length && <p className="text-xs text-destructive">No writable backend available. Add a folder or drive under Files &amp; storage first.</p>}
             {targets.map((target, index) => {
@@ -198,15 +217,15 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
                       {candidates.map(b => <option key={b.address} value={b.address}>{b.address} ({b.driver})</option>)}
                       {target.backend && !backend && <option value={target.backend}>{target.backend} (unavailable)</option>}
                     </select>
-                    <button type="button" aria-label="Remove target" onClick={() => setTargets(prev => prev.filter((_, i) => i !== index))} className="p-1 disabled:opacity-40"><X className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Remove this backend" onClick={() => setTargets(prev => prev.filter((_, i) => i !== index))} className="p-1 disabled:opacity-40"><X className="h-4 w-4" /></button>
                   </div>
                   <div>
                     <label className="block text-xs text-muted-foreground" htmlFor={`policy-folder-${index}`}>Folder on the backend</label>
                     <input id={`policy-folder-${index}`} className="mt-1 w-full rounded-md border bg-background p-2" value={target.folder} onChange={e => updateTarget(index, { folder: e.target.value })} placeholder="(backend root)" />
                   </div>
-                  <label className="flex items-start gap-2"><input type="checkbox" checked={target.recursive} onChange={e => updateTarget(index, { recursive: e.target.checked })} className="mt-1" />Recreate sub-folder path in destination</label>
-                  <label className={`flex items-start gap-2 ${dirs ? '' : 'opacity-60'}`} title={dirs ? undefined : 'Empty folders require a mirror on a supported file backend.'}>
-                    <input type="checkbox" checked={dirs && target.recreateDirectories} disabled={!dirs} onChange={e => updateTarget(index, { recreateDirectories: e.target.checked })} className="mt-1" />Create folders on the backend
+                  <label className="flex items-start gap-2"><input type="checkbox" checked={target.recursive} onChange={e => updateTarget(index, { recursive: e.target.checked })} className="mt-1" />Recreate sub-folders there</label>
+                  <label className={`flex items-start gap-2 ${dirs ? '' : 'opacity-60'}`} title={dirs ? undefined : 'Empty folders need a mirror on a folder backend.'}>
+                    <input type="checkbox" checked={dirs && target.recreateDirectories} disabled={!dirs} onChange={e => updateTarget(index, { recreateDirectories: e.target.checked })} className="mt-1" />Create empty folders too
                   </label>
                   <details>
                     <summary className="cursor-pointer text-xs text-muted-foreground">Advanced</summary>
@@ -228,19 +247,20 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
                 </fieldset>
               )
             })}
-            {!saved && <Button variant="outline" size="sm" disabled={busy || !candidates.length} onClick={() => setTargets(prev => [...prev, blankTarget(candidates.find(b => !prev.some(t => t.backend === b.address)) ?? candidates[0], folderDefault)])}><Plus className="mr-1 h-4 w-4" />Add target…</Button>}
+            {!saved && <Button variant="outline" size="sm" disabled={busy || !candidates.length} onClick={() => setTargets(prev => [...prev, blankTarget(candidates.find(b => !prev.some(t => t.backend === b.address)) ?? candidates[0], folderDefault)])}><Plus className="mr-1 h-4 w-4" />Add backend…</Button>}
           </div>
 
-          <p className="text-xs text-muted-foreground">Applies to existing and future documents. Transfer progress and errors appear in Storage policies settings.</p>
+          {clashes.map(clash => <p key={clash} className="flex items-start gap-1.5 text-xs text-warning"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{clash}</p>)}
+          <p className="text-xs text-muted-foreground">Covers what is in the folder already and what arrives later. Files are copied in the background and stay available here until every backend has them. Settings › Automation › Placement lists the copies still in progress.</p>
 
-          {busy && <p role="status" className="text-sm">{saved ? `Applying to existing documents… ${processed} planned, ${folders} folders` : 'Saving storage policy…'}</p>}
-          {done && <p role="status" className="text-sm">Storage policy saved. {processed} documents and {folders} folders planned. Replication continues in the background.</p>}
-          {failed > 0 && <p role="alert" className="text-sm text-destructive">{failed} document operations failed. Check operation status in Storage policies settings.</p>}
-          {error && <p role="alert" className="text-sm text-destructive">{saved ? 'The policy is saved. ' : ''}{error}</p>}
+          {busy && <p role="status" className="text-sm">{saved ? `Going through what is there… ${processed} documents, ${folders} folders` : 'Saving…'}</p>}
+          {done && <p role="status" className="text-sm">Saved. {processed} documents and {folders} folders are queued and copied in the background.</p>}
+          {failed > 0 && <p role="alert" className="text-sm text-destructive">{failed} could not be queued. See “Copies in progress” under Settings › Automation › Placement.</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{saved ? 'The placement is saved. ' : ''}{error}</p>}
         </div>
         <div className="flex shrink-0 justify-end gap-2 border-t p-3">
           <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
-          {done ? <Button onClick={onClose}>Done</Button> : <Button disabled={busy || !canSave} onClick={save}>{busy ? 'Applying…' : saved ? 'Retry existing documents' : editing ? 'Save policy' : 'Enable policy'}</Button>}
+          {done ? <Button onClick={onClose}>Done</Button> : <Button disabled={busy || !canSave} onClick={save}>{busy ? 'Working…' : saved ? 'Try again' : 'Save'}</Button>}
         </div>
       </section>
     </LinkToSidePanel>

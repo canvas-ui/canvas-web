@@ -15,9 +15,10 @@ import type { UploadStorage } from './useStorageFields'
 //   hash small files locally → batch-ask the server which checksums it already holds →
 //   skip the byte transfer for those (content-addressed store) → upload the
 //   rest with real progress → insert each File document as its blob lands.
-// With a backend picked in the form the bytes skip the content store: each
-// file is written straight to the backend, which indexes it, and the resulting
-// document is filed under the upload's target.
+// With a backend picked in the form, or a backend folder as the target, the
+// bytes skip the content store: each file is written straight to the backend,
+// which indexes it. A picked backend's document is then filed under the
+// upload's target; a backend folder is where the document already is.
 // Large files upload through resumable sessions (services/blobs.ts): a
 // dropped connection continues where the server's copy ends.
 // A failed batch is re-runnable: retry (or re-selecting the same files later)
@@ -76,6 +77,17 @@ export type BuildUploadDocument = (blob: BlobUploadResult, file: File) => Record
 /** Called with each document a direct backend upload produced, to add what the form collected. */
 export type AnnotateUpload = (workspaceName: string, docId: number, file: File) => Promise<void>
 
+interface UploadRunOptions {
+  /** Runs on each document a backend indexed itself, which `buildDoc` never sees. */
+  annotate?: AnnotateUpload
+  /**
+   * A name already taken in a backend folder: true stores the file under the
+   * next free numbered name, false fails that file. Defaults to true for a
+   * backend picked for a virtual-tree target and false for a backend folder.
+   */
+  numberTaken?: boolean
+}
+
 const NAME_ATTEMPTS = 50
 
 /** Create-only write that takes the next free numbered name when `rename` is set. */
@@ -100,7 +112,7 @@ async function uploadToBackend(
  * (`items` reads it fresh between awaits, `patch` writes it), so the same
  * pipeline serves a form's own queue and the background upload manager.
  */
-export async function runUploadPipeline({ target, destination, storage = null, items, patch, buildDoc, annotate, signal }: {
+export async function runUploadPipeline({ target, destination, storage = null, items, patch, buildDoc, annotate, numberTaken, signal }: {
   target: NonNullable<AddTarget>
   destination: { workspaceName: string; backend: BackendUploadTarget | null }
   /** Backend picked for the files of a virtual-tree target. Not used with `destination.backend`. */
@@ -108,15 +120,14 @@ export async function runUploadPipeline({ target, destination, storage = null, i
   items: () => UploadItem[]
   patch: (id: string, changes: Partial<UploadItem>) => void
   buildDoc: BuildUploadDocument
-  /** Runs on each document of a `storage` upload, which `buildDoc` never sees. */
-  annotate?: AnnotateUpload
   signal: AbortSignal
-}): Promise<void> {
+} & UploadRunOptions): Promise<void> {
   const { workspaceName } = destination
   // A picked backend receives the files like a backends-tree folder does; the
   // documents are then filed under the target, which is elsewhere.
   const placed = !destination.backend && storage ? storage : null
   const backend: BackendUploadTarget | null = destination.backend ?? (placed && { driver: placed.driver, address: placed.address, key: placed.folder })
+  const rename = numberTaken ?? !!placed
   const pending = items().filter((it) => it.status !== 'done')
   // Fresh run over previously failed items: clear stale error state.
   for (const it of pending) patch(it.id, { status: 'queued', progress: 0, error: undefined })
@@ -131,14 +142,14 @@ export async function runUploadPipeline({ target, destination, storage = null, i
           const it = pending[cursor++]
           try {
             patch(it.id, { status: 'uploading', progress: 0, resumed: false })
-            const result = await uploadToBackend(workspaceName, backend, it.file, !!placed, {
+            const result = await uploadToBackend(workspaceName, backend, it.file, rename, {
               signal: signal,
               onProgress: (sent, total) => patch(it.id, { progress: total ? sent / total : 0 }),
             })
-            if (placed) {
-              if (result.docId == null) throw new Error(`Stored as ${result.key}, but the backend has not indexed it yet. Find it in the backends tree.`)
+            if (placed && result.docId == null) throw new Error(`Stored as ${result.key}, but the backend has not indexed it yet. Find it in the backends tree.`)
+            if (result.docId != null && (placed || annotate)) {
               patch(it.id, { status: 'linking', progress: 1, docId: result.docId })
-              await linkDocuments(target, [result.docId])
+              if (placed) await linkDocuments(target, [result.docId])
               await annotate?.(workspaceName, result.docId, it.file)
             }
             patch(it.id, { status: 'done', progress: 1, docId: result.docId ?? undefined })
@@ -236,6 +247,7 @@ interface UseUploadQueue {
   start: (
     target: AddTarget,
     buildDoc: BuildUploadDocument,
+    options?: UploadRunOptions,
   ) => Promise<UploadSummary>
   cancel: () => void
 }
@@ -287,6 +299,7 @@ export function useUploadQueue(initialFiles: File[] = []): UseUploadQueue {
   const start = useCallback(async (
     target: AddTarget,
     buildDoc: BuildUploadDocument,
+    options: UploadRunOptions = {},
   ): Promise<UploadSummary> => {
     if (!target) throw new Error('No active workspace or context to add to')
     const { workspaceName, treeName, path } = await resolveUploadWorkspace(target)
@@ -302,7 +315,7 @@ export function useUploadQueue(initialFiles: File[] = []): UseUploadQueue {
     abortRef.current = abort
     setRunning(true)
     try {
-      await runUploadPipeline({ target, destination: { workspaceName, backend }, items: () => itemsRef.current, patch, buildDoc, signal: abort.signal })
+      await runUploadPipeline({ target, destination: { workspaceName, backend }, items: () => itemsRef.current, patch, buildDoc, ...options, signal: abort.signal })
     } finally {
       setRunning(false)
       if (abortRef.current === abort) abortRef.current = null

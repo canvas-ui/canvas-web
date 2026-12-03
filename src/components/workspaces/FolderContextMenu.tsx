@@ -2,11 +2,11 @@ import { backendTrashLocation } from '@/lib/backend-trash'
 import { restoreBackendTrashPath, discardBackendTrashPath } from '@/services/backend-trash'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clipboard, Copy, Download, Edit2, Eye, FolderOpen, HardDrive, Pin, PinOff, Plus, Trash2, RotateCcw } from 'lucide-react'
+import { Clipboard, Copy, Download, Edit2, Eye, FolderOpen, FolderSymlink, FolderSync, HardDrive, Pin, PinOff, Plus, Trash2, RotateCcw } from 'lucide-react'
 import { ContextMenuShell } from '@/components/common/context-menu-shell'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 import { backendFolderTarget, backendRemovalTarget, listBackends, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, type WorkspacePin, type Backend } from '@/services/workspace'
-import { defaultStoreFolder, rulePrefillParams, splitBackendsPath, type RulePrefill } from '@/services/hooks'
+import { downloadRuleLink, placementLink } from '@/lib/automation-links'
 import { cn } from '@/lib/utils'
 
 // Right-click menu for the folder tiles/chips/rows in the content area of a
@@ -71,12 +71,8 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
   )
   const sep = <div className="my-1 h-px bg-border" />
 
-  const openRuleBuilder = (kind: 'store' | 'download') => {
-    const prefill: RulePrefill = isBackends
-      ? (() => { const parts = splitBackendsPath(path); return { kind, storeTo: parts?.backend || '', storeFolder: parts?.rel || '' } })()
-      : { kind, path: `dir:${path}`, storeFolder: kind === 'download' ? 'Downloads' : defaultStoreFolder(path) }
-    navigate(`/workspaces/${workspaceName}/settings/hooks?${rulePrefillParams(prefill).toString()}`)
-  }
+  // Placement is set up in Automation, starting from this folder.
+  const folder = `${treeName === 'context' ? 'ctx' : treeName === 'directory' ? 'dir' : treeName}:${path}`
 
   const askName = (label: string, current = '') => {
     const n = prompt(label, current)?.trim()
@@ -107,7 +103,8 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
               const n = askName('New folder name:', name)
               if (n) await ops.onRenameBackendFolder?.(path, n)
             })}
-            {item(<HardDrive className="w-3 h-3" />, 'Create storage rule…', () => openRuleBuilder('store'))}
+            {item(<FolderSymlink className="w-3 h-3" />, 'File into a tree…', () => navigate(placementLink(workspaceName, folder, 'virtual')))}
+            {item(<HardDrive className="w-3 h-3" />, 'Copy to another backend…', () => navigate(placementLink(workspaceName, folder, 'backend')))}
           </>
         )
       ) : (
@@ -120,8 +117,9 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
             const n = askName('New name:', name)
             if (n) await ops.onRenamePath(path, n)
           })}
-          {item(<HardDrive className="w-3 h-3" />, 'Create rule…', () => openRuleBuilder('store'))}
-          {item(<Download className="w-3 h-3" />, 'Create download rule…', () => openRuleBuilder('download'))}
+          {item(<FolderSync className="w-3 h-3" />, 'Store on a backend…', () => navigate(placementLink(workspaceName, folder, 'backend')))}
+          {item(<FolderSymlink className="w-3 h-3" />, 'File into another folder…', () => navigate(placementLink(workspaceName, folder, 'virtual')))}
+          {item(<Download className="w-3 h-3" />, 'Create download rule…', () => navigate(downloadRuleLink(workspaceName, folder)))}
         </>
       )}
       {pin !== undefined && item(

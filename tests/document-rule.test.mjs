@@ -6,6 +6,8 @@ import ts from 'typescript'
 import { documentRulePresets } from '../src/lib/document-rule.ts'
 import { supportsBackendFolders } from '../src/lib/backend-folders.ts'
 import { attachmentDestinationPreview } from '../src/lib/attachment-destination.ts'
+import { describeEnd, endOfSelector } from '../src/lib/placement.ts'
+import { splitBackendsPath } from '../src/lib/rule-paths.ts'
 
 const doc = (schema, data, metadata = {}) => ({ id: 12, schema: `data/schema/${schema}`, data, metadata })
 const email = doc('message/email', { from: { name: 'Accounts', address: 'accounts+uk@example.com' }, subject: 'Invoice (Q4) [123].', body: 'Total: $42.00\nDue soon' })
@@ -37,11 +39,18 @@ test('thread roots and replies share a scoped rule, WhatsApp offers its stored c
 
 // Exercise the real builder serialization without mounting the settings page.
 const source = ts.createSourceFile('rule-builder.tsx', readFileSync(new URL('../src/components/workspace/rule-builder.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-const names = new Set(['EVENT_OPTIONS', 'CONDITION_FIELDS', 'EXACT_FIELDS', 'conditionKey', 'TITLE_NAME', 'DATED_NAME', 'DOWNLOAD_KINDS', 'emptyAction', 'EMPTY_FORM', 'splitAlternatives', 'splitList', 'slugify', 'canKeepStorageSubfolders', 'exactContextSource', 'storagePathPreview', 'buildRule', 'parseRule', 'formFromPrefill', 'backendRef', 'findBackend', 'qualified', 'isPathlessBackend'])
+const names = new Set(['EVENT_OPTIONS', 'CONDITION_FIELDS', 'EXACT_FIELDS', 'conditionKey', 'TITLE_NAME', 'DATED_NAME', 'DOWNLOAD_KINDS', 'emptyAction', 'EMPTY_FORM', 'splitAlternatives', 'splitList', 'slugify', 'canKeepStorageSubfolders', 'exactContextSource', 'storagePathPreview', 'buildRule', 'parseRule', 'formFromPrefill', 'sourceBackend', 'backendRef', 'findBackend', 'qualified', 'isPathlessBackend'])
 const statements = source.statements.filter(node => ts.isFunctionDeclaration(node) ? names.has(node.name.text) : ts.isVariableStatement(node) && node.declarationList.declarations.some(d => names.has(d.name.getText(source))))
-const context = { supportsBackendFolders, crypto: globalThis.crypto }
-vm.runInNewContext(ts.transpileModule(statements.map(s => s.getText(source)).join('\n') + '\nglobalThis.builder = { buildRule, parseRule, formFromPrefill, storagePathPreview }', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
-const { buildRule, parseRule, formFromPrefill, storagePathPreview } = context.builder
+const context = { supportsBackendFolders, describeEnd, endOfSelector, splitBackendsPath, crypto: globalThis.crypto }
+vm.runInNewContext(ts.transpileModule(statements.map(s => s.getText(source)).join('\n') + '\nglobalThis.builder = { buildRule, parseRule, formFromPrefill, storagePathPreview, canKeepStorageSubfolders }', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
+const { buildRule, parseRule, formFromPrefill, storagePathPreview, canKeepStorageSubfolders } = context.builder
+// A store rule as the form holds it: one folder condition, a backend and a folder below its root.
+const storeForm = (path, to, folder = '', field = 'path') => {
+  const form = formFromPrefill({ kind: 'store', path })
+  form.conditions = [{ field, value: path }]
+  form.actions[0] = { ...form.actions[0], a: to, storeFolder: folder, recursive: canKeepStorageSubfolders(form.conditions) }
+  return form
+}
 const plain = value => JSON.parse(JSON.stringify(value))
 const pathBackend = { address: 'archive', driver: 'file', capabilities: { paths: true } }
 
@@ -123,7 +132,7 @@ test('attachment destination preview shows the selected root, appended month and
 })
 
 test('store wizard defaults to copy and cannot save a move without its source', () => {
-  const form = formFromPrefill({ kind: 'store', path: 'ctx:/Architecture', storeTo: 'file:archive' })
+  const form = storeForm('ctx:/Architecture', 'file:archive')
   assert.equal(buildRule(form, [pathBackend]).then[0].mode, 'copy')
   form.actions[0].storeMode = 'move'
   assert.throws(() => buildRule(form), /Choose the source backend/)
@@ -134,8 +143,8 @@ test('store wizard defaults to copy and cannot save a move without its source', 
 })
 
 test('Context storage uses one explicit insertion destination and recreates its full path', () => {
-  for (const path of ['context:/foo/bar/baz', 'ctx:/foo/bar/baz', '/foo/bar/baz']) {
-    const form = formFromPrefill({ kind: 'store', path, storeTo: 'file:archive', storeFolder: 'Archive' })
+  for (const path of ['context:/foo/bar/baz', 'ctx:/foo/bar/baz']) {
+    const form = storeForm(path, 'file:archive', 'Archive', 'eventPathExact')
     const rule = buildRule(form, [pathBackend])
     assert.equal(rule.when.path, undefined)
     assert.match(rule.when.eventPathExact, /^(ctx|context):\/foo\/bar\/baz$/)
@@ -155,7 +164,7 @@ test('Context storage uses one explicit insertion destination and recreates its 
 
 test('Context subtree rules preserve relative filing paths', () => {
   for (const [field, value] of [['path', 'ctx:/foo'], ['pathExact', 'ctx:/foo'], ['eventPathExact', 'ctx:/foo | ctx:/bar']]) {
-    const form = formFromPrefill({ kind: 'store', path: 'ctx:/foo', storeTo: 'file:archive' })
+    const form = storeForm('ctx:/foo', 'file:archive')
     form.conditions = [{ field, value }]
     const rule = buildRule(form, [pathBackend])
     assert.equal(rule.then[0].recursive, true)
@@ -165,7 +174,7 @@ test('Context subtree rules preserve relative filing paths', () => {
 
 test('copy and move recreate paths on any backend that advertises support', () => {
   for (const mode of ['copy', 'move']) {
-    const form = formFromPrefill({ kind: 'store', path: 'dir:/Projects', storeTo: 'file:archive', storeFolder: 'Archive' })
+    const form = storeForm('dir:/Projects', 'file:archive', 'Archive')
     form.actions[0].storeMode = mode
     form.actions[0].storeFrom = 'source'
     const rule = buildRule(form, [pathBackend])
@@ -180,7 +189,7 @@ test('copy and move recreate paths on any backend that advertises support', () =
 test('backends without folder controls discard hidden path options when saved', () => {
   for (const backend of [undefined, { ...pathBackend, capabilities: { paths: false } }, { ...pathBackend, capabilities: {} }]) {
     const backends = backend ? [backend] : []
-    const form = formFromPrefill({ kind: 'store', path: 'dir:/Projects', storeTo: backend?.address || 'unknown', storeFolder: 'Hidden' })
+    const form = storeForm('dir:/Projects', backend?.address || 'unknown', 'Hidden')
     const saved = buildRule(form, backends).then[0]
     assert.equal(saved.folder, undefined)
     assert.equal(saved.recursive, undefined)
@@ -226,25 +235,32 @@ test('exact identifiers containing pipes remain a single identifier', () => {
   assert.deepEqual(plain(buildRule(form).when.channel), { equals: 'one|two' })
 })
 
-test('saving a document rule appends to the latest file and refuses failed or malformed reads', async () => {
+test('saving a rule appends to the latest file, starts the file when there is none, and refuses failed or malformed reads', async () => {
   const file = ts.createSourceFile('hooks.ts', readFileSync(new URL('../src/services/hooks.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true)
-  const append = file.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'appendHookRules')
+  const source = file.statements.filter(node => ts.isFunctionDeclaration(node) && ['updateHookRules', 'appendHookRules'].includes(node.name.text)).map(node => node.getText(file)).join('\n')
   let content = JSON.stringify({ $schema: 'canvas.hook-rules/v1', custom: 'keep', rules: [{ id: 'added-by-another-editor' }] })
-  let fail = false
+  let fail = null
   const writes = []
-  const context = { exports: {}, RULES_PATH: 'rules.json', getHook: async () => { if (fail) throw new Error('Offline'); return content }, saveHook: async (_ws, _path, value) => writes.push(JSON.parse(value)) }
-  vm.runInNewContext(ts.transpileModule(append.getText(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context)
+  const context = { exports: {}, Error, RULES_PATH: 'rules.json', hooksBase: workspace => `/workspaces/${workspace}/hooks`,
+    api: { get: async () => { if (fail) throw fail; return { content } } },
+    saveHook: async (_ws, _path, value) => writes.push(JSON.parse(value)) }
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context)
   const rule = { ...documentRulePresets(email)[0].rule, id: 'new-rule' }
   await context.exports.appendHookRules('workspace', rule)
   assert.equal(writes[0].custom, 'keep')
   assert.deepEqual(writes[0].rules.map(r => r.id), ['added-by-another-editor', 'new-rule'])
+  await context.exports.appendHookRules('workspace', { ...rule, id: 'added-by-another-editor' })
+  assert.equal(writes.length, 1, 'a rule that is there already is not written again')
   for (const invalid of ['{', '{}']) {
     content = invalid
-    await assert.rejects(context.exports.appendHookRules('workspace', rule))
+    await assert.rejects(context.exports.appendHookRules('workspace', rule), /Fix it under Hooks & scripts/)
   }
-  fail = true
+  fail = new Error('Offline')
   await assert.rejects(context.exports.appendHookRules('workspace', rule), /Offline/)
   assert.equal(writes.length, 1)
+  fail = Object.assign(new Error('Hook not found'), { statusCode: 404 })
+  await context.exports.appendHookRules('workspace', rule)
+  assert.deepEqual(writes[1], { $schema: 'canvas.hook-rules/v1', rules: [rule] })
 })
 
  test('download source-deletion toggle round trips', () => {
@@ -272,7 +288,7 @@ test('download folder options follow backend selection while Canvas filing stays
     assert.equal(saved.then[0].recursive, true)
     assert.deepEqual(plain(buildRule(parseRule(saved), [home])), plain(saved))
   }
-  const store = formFromPrefill({ kind: 'store', path: 'ctx:/IT/db', storeTo: 'workspace:home', storeFolder: 'Pages' })
+  const store = storeForm('ctx:/IT/db', 'workspace:home', 'Pages')
   assert.equal(buildRule(store, [home]).then[0].folder, 'Pages')
   assert.equal(buildRule(store, [home]).then[0].recursive, true)
   for (const backend of [
@@ -294,7 +310,7 @@ test('backend-reported path support controls rules regardless of address or driv
   for (const address of ['workspace:home', 'workspace:data', 'custom-store']) {
     for (const paths of [true, false]) {
       const backend = { address, driver: 'plugin-driver', capabilities: { paths } }
-      const form = formFromPrefill({ kind: 'store', path: 'ctx:/IT/db', storeTo: address, storeFolder: 'Archive' })
+      const form = storeForm('ctx:/IT/db', address, 'Archive', 'eventPathExact')
       const action = buildRule(form, [backend]).then[0]
       assert.equal(supportsBackendFolders(backend), paths)
       assert.equal(action.folder, paths ? 'Archive' : undefined)

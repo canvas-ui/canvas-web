@@ -77,7 +77,7 @@ export function qualifyPolicyPath(tree: StoragePolicyTree, path: string): string
   return `${tree === 'directory' ? 'dir' : 'ctx'}:${path.startsWith('/') ? path : `/${path}`}`
 }
 
-export function splitPolicyPath(qualified: string): { tree: StoragePolicyTree; path: string } | null {
+function splitPolicyPath(qualified: string): { tree: StoragePolicyTree; path: string } | null {
   const match = /^(ctx|dir):(\/.*)$/.exec(qualified)
   if (!match) return null
   return { tree: match[1] === 'dir' ? 'directory' : 'context', path: match[2] }
@@ -90,7 +90,7 @@ export function defaultPolicyFolder(qualifiedPath: string): string {
   return (parts?.path ?? qualifiedPath).replace(/^\/+/, '')
 }
 
-export function describePolicyTarget(target: StoragePolicyTarget): string {
+function describePolicyTarget(target: StoragePolicyTarget): string {
   return `${target.backend}:${target.folder || '/'}`
 }
 
@@ -103,7 +103,7 @@ export async function saveStoragePolicies(workspaceId: string, policies: Storage
   return api.put<StoragePoliciesResponse>(base(workspaceId), { policies, revision })
 }
 
-export async function applyStoragePolicy(
+async function applyStoragePolicy(
   workspaceId: string,
   policyId: string,
   opts: { limit?: number; offset?: number; dryRun?: boolean } = {},
@@ -118,11 +118,6 @@ export async function upsertStoragePolicy(workspaceId: string, policy: StoragePo
   const index = policies.findIndex(p => p.id === policy.id)
   const next = index === -1 ? [...policies, policy] : policies.map((p, i) => (i === index ? policy : p))
   return saveStoragePolicies(workspaceId, next, revision)
-}
-
-export async function removeStoragePolicy(workspaceId: string, policyId: string): Promise<StoragePoliciesResponse> {
-  const { policies, revision } = await listStoragePolicies(workspaceId)
-  return saveStoragePolicies(workspaceId, policies.filter(p => p.id !== policyId), revision)
 }
 
 // Run `apply` to completion, paging on nextOffset. `onPage` fires after every

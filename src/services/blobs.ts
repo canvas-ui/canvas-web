@@ -142,7 +142,9 @@ export function fileFingerprint(file: File): string {
  * (same sha256, or else the same name, size and mtime) continues an unfinished
  * session, so a reloaded page resumes too. Large files are never hashed here:
  * the server hashes what it receives. Resolves with what the target write
- * returned: a blob, or the backend object.
+ * returned: a blob, or the backend object. Failures are the caller's to show:
+ * a refused target (a taken name) is one the caller may answer by trying
+ * another, so nothing is reported from here.
  */
 export async function uploadResumable<T>(
   workspaceName: string,
@@ -150,14 +152,14 @@ export async function uploadResumable<T>(
   { sha256, target = { type: 'blob' }, onProgress, signal }: UploadProgressOptions & { sha256?: string; target?: UploadTarget },
 ): Promise<T> {
   const base = `${API_ROUTES.workspaces}/${encodeURIComponent(workspaceName)}/uploads`
-  let session = await api.post<UploadSession<T>>(base, { size: file.size, ...(sha256 ? { sha256 } : { fingerprint: fileFingerprint(file) }), target })
+  let session = await api.post<UploadSession<T>>(base, { size: file.size, ...(sha256 ? { sha256 } : { fingerprint: fileFingerprint(file) }), target }, { quiet: true })
   const url = `${base}/${session.id}`
   let failures = 0
   let stale = false
   while (session.state === 'open' || session.state === 'finalizing' || (session.state === 'failed' && session.error?.retryable && failures === 0)) {
     if (signal?.aborted) throw new DOMException('Upload aborted', 'AbortError')
     try {
-      if (stale) { session = await api.get<UploadSession<T>>(url); stale = false; continue }
+      if (stale) { session = await api.get<UploadSession<T>>(url, { quiet: true }); stale = false; continue }
       if (session.state === 'finalizing') { await sleep(1000, signal); stale = true; continue }
       const from = session.offset
       const before = session.offset

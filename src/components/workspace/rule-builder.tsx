@@ -2,7 +2,7 @@ import { supportsBackendFolders } from '@/lib/backend-folders'
 import './rule-builder.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Plus, Pencil, Trash2, Save, X, Braces, PlayCircle, FolderTree, FolderSymlink, HardDrive, Image, Mail, Bot,
+  Plus, Pencil, Trash2, Save, X, Braces, PlayCircle, FolderTree, FolderSymlink, HardDrive, Mail, Bot,
   Sparkles, Tag, Bell, Terminal, Trash, ChevronDown, ArrowRight, Loader2, Download,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -10,11 +10,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
 import { cn } from '@/lib/utils'
+import { Segmented } from '@/components/ui/segmented'
 import { attachmentDestinationPreview } from '@/lib/attachment-destination'
 import {
-  getRules, saveRules, appendHookRules, backfillHook, getHooksMeta, listRuns, ruleEvents, rulePaths, splitBackendsPath,
-  type HookRule, type HookRuleAction, type HookRun, type RulePrefill,
+  getRules, saveRules, appendHookRules, backfillHook, getHooksMeta, listRuns,
+  type HookRule, type HookRuleAction, type RulePrefill,
 } from '@/services/hooks'
+import { ruleEvents, rulePaths, splitBackendsPath } from '@/lib/rule-paths'
+import { describeEnd, endOfSelector, isPlacementRule } from '@/lib/placement'
+import { aggregateRuns, relativeTime, type RunStat } from '@/lib/activity'
 import { startRuleBackfill } from '@/services/rule-backfill'
 import { listScripts } from '@/services/scripts'
 import { messageAccounts, type MessageAccount } from '@/services/messages'
@@ -25,17 +29,24 @@ import { PathPickerField } from '@/components/menu/shared/PathPickerField'
 
 // Rule builder: recipes → a sentence-style form ("when … then …") that
 // translates 1:1 into canvas.hook-rules/v1 rules in git/hooks/rules.json.
-// Advanced users edit the same file as JSON in the Hooks section; anything the
-// builder cannot represent stays JSON-only and is shown read-only here.
+// The same file can be edited as JSON under Hooks & scripts; a rule the
+// builder cannot represent is listed here and edited there.
+//
+// The list leaves out rules that only file or store what arrives in a folder:
+// those are placements and have their own list. The form edits any rule.
 
 interface RuleBuilderProps {
   workspaceId: string
+  /** The form alone, for a new rule; it is appended on save. */
   createOnly?: boolean
+  /** The form alone, for this rule of the workspace. */
+  editRuleId?: string
+  /** After a save in either form-only mode. */
   onCreated?: () => void
   onCancel?: () => void
-  /** Open rules.json in the advanced editor (Hooks section). */
+  /** Open rules.json as a file (Hooks & scripts). */
   onOpenJson?: () => void
-  /** Show the Runs section filtered to one rule (its execution log). */
+  /** Show what one rule did (Activity, filtered to it). */
   onShowRuns?: (handler: string) => void
   /** Documents per backfill pass (see hooks.ts DEFAULT_BACKFILL_LIMIT). */
   backfillLimit?: number
@@ -244,33 +255,6 @@ const RECIPES: Recipe[] = [
       ...EMPTY_FORM, description: 'File accounting PDF attachments by month', schema: 'email',
       conditions: [{ field: 'toExact', value: '' }],
       actions: [{ ...emptyAction('extractAttachments'), a: 'workspace:home', storeFolder: 'Accounting' }],
-    }),
-  },
-  {
-    id: 'store', title: 'Copy/Move file(s) to a storage backend', icon: HardDrive, tone: 'text-sky-600 dark:text-sky-400 bg-sky-500/10',
-    blurb: 'Uploads land in the managed blob store. Pick a folder in Canvas and a folder on a storage backend — copy or move matching files and optionally recreate their sub-folder paths.',
-    build: ({ backend }) => ({
-      ...EMPTY_FORM, description: 'Copy/Move file(s) to a storage backend', schema: 'file', events: ['document.inserted', 'document.linked'],
-      conditions: [{ field: 'path', value: '' }],
-      actions: [{ ...emptyAction('store'), a: backend, recursive: true }],
-    }),
-  },
-  {
-    id: 'photos', title: 'Sort photos by date', icon: Image, tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10',
-    blurb: 'Images filed into a folder are stored as Photos / 2024 / 07 / 20240714_183012.jpg — by the time the photo was taken (EXIF), not uploaded.',
-    build: ({ backend }) => ({
-      ...EMPTY_FORM, description: 'Sort photos by date', schema: 'file', events: ['document.inserted', 'document.linked'],
-      conditions: [{ field: 'path', value: '' }, { field: 'mime', value: 'image/*' }],
-      actions: [{ ...emptyAction('store'), a: backend, storeFolder: 'Photos', storeName: 'dated' }],
-    }),
-  },
-  {
-    id: 'mirror', title: 'Mirror a storage folder', icon: FolderSymlink, tone: 'text-violet-600 dark:text-violet-400 bg-violet-500/10',
-    blurb: 'Everything that appears under a folder of a storage backend shows up 1:1 in the Directory tree.',
-    build: () => ({
-      ...EMPTY_FORM, description: 'Mirror a storage folder', events: ['document.inserted', 'document.linked'],
-      conditions: [{ field: 'path', value: 'backends:/workspace/home/' }],
-      actions: [{ ...emptyAction('link'), a: 'dir:/', recursive: true }],
     }),
   },
   {
@@ -740,38 +724,6 @@ function summarizeThen(rule: HookRule): string {
   return (rule.then || []).map(summarizeAction).join(' · ') || '(no actions)'
 }
 
-// A rule is a "folder / storage rule" when it has a path condition and only
-// moves items or their bytes around: they get their own group in the list.
-function isFolderRule(rule: HookRule): boolean {
-  return rulePaths(rule).length > 0 && (rule.then || []).length > 0
-    && (rule.then || []).every((a) => a.action === 'link' || a.action === 'unlink' || a.action === 'store' || a.action === 'unstore')
-}
-
-interface RunStat { count: number; errors: number; last: HookRun }
-
-function aggregateRuns(runs: HookRun[]): Record<string, RunStat> {
-  const out: Record<string, RunStat> = {}
-  for (const run of runs) {
-    if (run.handlerType !== 'rule') continue
-    const stat = (out[run.handler] ||= { count: 0, errors: 0, last: run })
-    stat.count++
-    if (run.status === 'error') stat.errors++
-    if (run.ts > stat.last.ts) stat.last = run
-  }
-  return out
-}
-
-function relativeTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
-  if (!Number.isFinite(diff) || diff < 0) return ''
-  const m = Math.floor(diff / 60000)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m}m ago`
-  const h = Math.floor(m / 60)
-  if (h < 48) return `${h}h ago`
-  return `${Math.floor(h / 24)}d ago`
-}
-
 // Backend to suggest for storage rules: the workspace home folder, else the
 // first writable backend that reports folder-path support.
 function preferredBackend(backends: Backend[]): string {
@@ -779,43 +731,35 @@ function preferredBackend(backends: Backend[]): string {
   return backends.find(supportsBackendFolders)?.address || backends[0]?.address || ''
 }
 
-// Form for a tree context-menu prefill (mirror / store rule).
+// The form a prefill opens with.
 function formFromPrefill(prefill: RulePrefill): RuleForm {
-  if (prefill.kind === 'document' && prefill.rule) return { ...(parseRule(prefill.rule) || EMPTY_FORM), id: null }
+  if (prefill.kind === 'document') return { ...((prefill.rule && parseRule(prefill.rule)) || EMPTY_FORM), id: null }
+  const path = prefill.path || ''
   if (prefill.kind === 'download') {
-    const where = prefill.path ? ` filed under ${prefill.path.replace(/^(ctx|dir):/, '')}` : ''
     return {
       ...EMPTY_FORM,
-      description: `Download links${where}`,
+      description: `Download links${path ? ` filed under ${path.replace(/^(ctx|dir):/, '')}` : ''}`,
       schema: 'tab',
       events: ['document.inserted', 'document.linked'],
-      conditions: [{ field: 'path', value: prefill.path || '' }],
-      actions: [{ ...emptyAction('download'), a: prefill.storeTo || '', storeFolder: prefill.storeFolder || 'Downloads', recursive: true }],
+      conditions: [{ field: 'path', value: path }],
+      actions: [{ ...emptyAction('download'), storeFolder: prefill.storeFolder || 'Downloads', recursive: true }],
     }
   }
-  if (prefill.kind === 'store') {
-    const path = prefill.path || ''
-    const contextPath = /^(?:(?:ctx|context):)?\//.test(path)
-    const conditions: ConditionRow[] = [{ field: contextPath ? 'eventPathExact' : 'path', value: contextPath && path.startsWith('/') ? `ctx:${path}` : path }]
-    const where = prefill.path ? `${contextPath ? ' inserted / linked directly into' : ' filed under'} ${prefill.path.replace(/^(ctx|context|dir|directory):/, '')}` : ''
-    return {
-      ...EMPTY_FORM,
-      description: prefill.storeTo
-        ? `Copy files${where} to ${prefill.storeTo}${prefill.storeFolder ? `/${prefill.storeFolder}` : ''}`
-        : `Copy files${where} to a storage backend`,
-      schema: 'file',
-      events: ['document.inserted', 'document.linked'],
-      conditions,
-      actions: [{ ...emptyAction('store'), a: prefill.storeTo || '', storeFolder: prefill.storeFolder || '', recursive: canKeepStorageSubfolders(conditions) }],
-    }
-  }
+  const conditions: ConditionRow[] = [{ field: 'path', value: path }]
   return {
     ...EMPTY_FORM,
-    description: `Mirror ${prefill.path} into ${prefill.target}`,
+    description: `Copy files from ${describeEnd(endOfSelector(path))} to another backend`,
+    schema: 'file',
     events: ['document.inserted', 'document.linked'],
-    conditions: [{ field: 'path', value: prefill.path || '' }],
-    actions: [{ ...emptyAction('link'), a: prefill.target || 'dir:/', recursive: true }],
+    conditions,
+    actions: [{ ...emptyAction('store'), storeFolder: sourceBackend(conditions)?.rel ?? '', recursive: canKeepStorageSubfolders(conditions) }],
   }
+}
+
+// The backend folder a rule watches, when its folder condition names one.
+function sourceBackend(conditions: ConditionRow[]): { backend: string; rel: string } | null {
+  const path = conditions.find((c) => ['path', 'pathExact'].includes(c.field) && c.value.startsWith('backends:'))?.value
+  return path ? splitBackendsPath(path.slice('backends:'.length)) : null
 }
 
 // ── small presentational pieces ──────────────────────────────────────────────
@@ -848,22 +792,6 @@ function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean
         {hint && <span className="block text-xs leading-relaxed text-muted-foreground">{hint}</span>}
       </span>
     </button>
-  )
-}
-
-function Segmented<T extends string>({ value, options, onChange }: { value: T; options: Array<{ value: T; label: string }>; onChange: (v: T) => void }) {
-  return (
-    <div className="inline-flex h-10 rounded-md border bg-background p-1">
-      {options.map((o) => (
-        <button
-          key={o.value} type="button"
-          onClick={() => onChange(o.value)}
-          className={cn('rounded px-3 text-sm transition-colors', value === o.value ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   )
 }
 
@@ -900,7 +828,8 @@ function IconBadge({ icon: Icon, tone, size = 'md' }: { icon: LucideIcon; tone: 
 
 // ── component ────────────────────────────────────────────────────────────────
 
-export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit, prefill, onPrefillConsumed, createOnly = false, onCreated, onCancel }: RuleBuilderProps) {
+export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit, prefill, onPrefillConsumed, createOnly = false, editRuleId, onCreated, onCancel }: RuleBuilderProps) {
+  const formOnly = createOnly || editRuleId !== undefined
   const { showToast, showProgress } = useToast()
   const [rules, setRules] = useState<HookRule[]>([])
   const [runStats, setRunStats] = useState<Record<string, RunStat>>({})
@@ -925,10 +854,17 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
 
   useEffect(() => {
     void getRules(workspaceId)
-      .then((r) => setRules(r))
+      .then((r) => {
+        setRules(r)
+        if (editRuleId === undefined) return
+        const parsed = parseRule(r.find((rule) => rule.id === editRuleId) ?? { id: '', when: { event: [] }, then: [] })
+        if (parsed && r.some((rule) => rule.id === editRuleId)) setForm(parsed)
+        else onOpenJson?.()
+      })
       .finally(() => setIsLoading(false))
-    loadRunStats(workspaceId)
-  }, [workspaceId])
+    if (!formOnly) loadRunStats(workspaceId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, editRuleId])
 
   // Prefilled rule from a tree context menu. Applied during render
   // (prev-value-in-state, like the workspace switch above) so the form is
@@ -970,12 +906,13 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
       .then((list) => {
         const writable = list.filter((b) => b.kind === 'storage' && b.enabled !== false && b.config?.supported !== false && b.config?.readOnly !== true && b.capabilities?.write !== false)
         setBackends(writable)
-        const fallback = preferredBackend(writable)
-        if (fallback) {
-          setForm((f) => (f && f.actions.some((a) => (a.kind === 'store' || a.kind === 'download') && !a.a)
-            ? { ...f, actions: f.actions.map((a) => ((a.kind === 'store' || a.kind === 'download') && !a.a ? { ...a, a: fallback } : a)) }
-            : f))
-        }
+        setForm((f) => {
+          if (!f || !f.actions.some((a) => (a.kind === 'store' || a.kind === 'download') && !a.a)) return f
+          // Copying a backend folder back onto its own backend is never the intent.
+          const source = sourceBackend(f.conditions)?.backend
+          const fallback = preferredBackend(writable.filter((b) => b.address !== source)) || preferredBackend(writable)
+          return fallback ? { ...f, actions: f.actions.map((a) => ((a.kind === 'store' || a.kind === 'download') && !a.a ? { ...a, a: fallback } : a)) } : f
+        })
       })
       .catch(() => setBackends([]))
   }, [workspaceId])
@@ -1130,8 +1067,7 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
     )
   )
 
-  const folderRules = rules.filter(isFolderRule)
-  const otherRules = rules.filter((r) => !isFolderRule(r))
+  const listed = rules.filter((rule) => !isPlacementRule(rule))
 
   // ── rule card ──
   const RuleCard = ({ rule }: { rule: HookRule }) => {
@@ -1172,7 +1108,7 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
               <button
                 type="button"
                 className={cn('text-left underline-offset-2 hover:underline', stat.last.status === 'error' && 'text-destructive', !onShowRuns && 'cursor-default hover:no-underline')}
-                title={onShowRuns ? 'Show this rule\'s run log' : (stat.last.error || stat.last.skipReason || '')}
+                title={onShowRuns ? 'Show what this rule did' : (stat.last.error || stat.last.skipReason || '')}
                 onClick={() => onShowRuns?.(rule.id)}
               >
                 ran {stat.count}×{stat.errors ? ` (${stat.errors} failed)` : ''} · last {stat.last.status} {relativeTime(stat.last.ts)}
@@ -1233,17 +1169,15 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
 
   return (
     <div className="rule-builder min-w-0 space-y-5">
-      {!createOnly && <div className="flex flex-wrap items-center justify-between gap-3">
+      {!formOnly && <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-[1_1_20rem]">
-          <h2 className="text-lg font-semibold">Rules</h2>
           <p className="text-sm text-muted-foreground">
-            Rules run automatically as items arrive or get filed — no code needed. Stored in{' '}
-            <span className="font-mono">rules.json</span> in the workspace git.
+            When something arrives or is filed and matches, do something with it: file mail from a sender, save attachments, notify, hand it to an agent.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
           {onOpenJson && (
-            <Button variant="ghost" onClick={onOpenJson} title="Edit rules.json directly">
+            <Button variant="ghost" onClick={onOpenJson} title="Edit the rules file as JSON">
               <Braces className="mr-1.5 h-4 w-4" /> JSON
             </Button>
           )}
@@ -1259,7 +1193,7 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
         <div ref={formRef} className="scroll-mt-4 space-y-6 rounded-xl border bg-card p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-semibold">{form.id ? 'Edit rule' : 'New rule'}</h3>
-            <Button variant="ghost" size="sm" onClick={() => setForm(null)}><X className="mr-1 h-4 w-4" /> Cancel</Button>
+            <Button variant="ghost" size="sm" onClick={() => { setForm(null); onCancel?.() }}><X className="mr-1 h-4 w-4" /> Cancel</Button>
           </div>
 
           <Field label="Name" hint="Shown in the list and the run log.">
@@ -1760,41 +1694,22 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
         </LinkToSidePanel>
       )}
 
-      {!createOnly && (isLoading ? (
+      {!formOnly && (isLoading ? (
         <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">Loading…</p>
-      ) : rules.length === 0 ? (
+      ) : listed.length === 0 ? (
         !choosing && !form && (
           <div className="space-y-4">
             <div className="rounded-xl border border-dashed p-6 text-center">
               <p className="text-base font-medium">No rules yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Pick a starting point below, or right-click a folder in the tree and choose “Create rule…”.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Pick a starting point below. Filing or storing everything that arrives in a folder is a placement and is set up under Placement.</p>
             </div>
             {gallery}
           </div>
         )
       ) : (
-        <div className="space-y-6">
-          {folderRules.length > 0 && (
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                <h3 className="flex items-center gap-2 font-semibold uppercase tracking-wide">
-                  <FolderSymlink className="h-4 w-4 shrink-0" /> Folder &amp; storage rules
-                </h3>
-                <p>Right-click a folder in the tree to add one</p>
-              </div>
-              <div className="space-y-3">{folderRules.map((rule) => <RuleCard key={rule.id} rule={rule} />)}</div>
-            </section>
-          )}
-          {otherRules.length > 0 && (
-            <section className="space-y-3">
-              {folderRules.length > 0 && (
-                <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"><Sparkles className="h-4 w-4" /> Other rules</h3>
-              )}
-              <div className="space-y-3">{otherRules.map((rule) => <RuleCard key={rule.id} rule={rule} />)}</div>
-            </section>
-          )}
-        </div>
+        <div className="space-y-3">{listed.map((rule) => <RuleCard key={rule.id} rule={rule} />)}</div>
       ))}
+      {formOnly && !form && isLoading && <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">Loading…</p>}
     </div>
   )
 }
