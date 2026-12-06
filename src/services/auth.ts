@@ -2,6 +2,7 @@ import { API_ROUTES, API_URL } from '@/config/api'
 import { api } from '@/lib/api'
 import socketService from '@/lib/socket'
 import { jwtDecode } from 'jwt-decode'
+import type { SocialProvider, SocialProviderStatus } from '@/lib/social-login'
 
 interface UserProfile {
   id: string;
@@ -257,6 +258,8 @@ export interface AuthImapDomain {
 
 export interface AuthConfig {
   allowUserRegistrations?: boolean;
+  /** Who runs this server, named on the privacy policy and terms pages. */
+  operator?: { name: string; email: string };
   strategies: {
     local: {
       enabled: boolean;
@@ -268,21 +271,20 @@ export interface AuthConfig {
       domains: AuthImapDomain[];
     };
     ldap?: { enabled: boolean };
-    /** signUp: a first sign-in with an unknown Google account creates it. */
-    google?: { enabled: boolean; signUp?: boolean };
-  };
+  } & Partial<Record<SocialProvider, SocialProviderStatus>>;
 }
 
-// "Sign in with Google" (and sign-up, when the server creates accounts on first
-// sign-in): full-page redirect to the server, which bounces back to
-// /auth/google/callback?code=… once Google has vouched for the account.
-export function startGoogleLogin(): void {
-  const url = new URL(`${API_URL}/oauth/google/login`);
+// "Continue with Google / Facebook" (and sign-up, when the server creates
+// accounts on first sign-in): full-page redirect to the server, which bounces
+// back to /auth/:provider/callback?code=… once the provider has vouched for
+// the account.
+export function startSocialLogin(provider: SocialProvider): void {
+  const url = new URL(`${API_URL}/oauth/${provider}/login`);
   url.searchParams.set('origin', window.location.origin);
   window.location.assign(url.toString());
 }
 
-/** The same-origin path to open after a Google sign-in, or null when it is not one. */
+/** The same-origin path to open after a provider sign-in, or null when it is not one. */
 export function safeNextPath(value: string | null): string | null {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
   try {
@@ -293,8 +295,8 @@ export function safeNextPath(value: string | null): string | null {
 }
 
 // Second leg: swap the one-time code for a JWT session, same shape as loginUser.
-export async function completeGoogleLogin(code: string): Promise<void> {
-  const response = await api.post<{ token: string }>(`${API_URL}/oauth/google/exchange`, { code }, { skipAuth: true });
+export async function completeSocialLogin(provider: SocialProvider, code: string): Promise<void> {
+  const response = await api.post<{ token: string }>(`${API_URL}/oauth/${provider}/exchange`, { code }, { skipAuth: true });
   if (!response?.token) throw new Error('Invalid login response: missing token');
   api.setAuthToken(response.token);
   socketService.connect(response.token);

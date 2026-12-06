@@ -6,7 +6,9 @@ import { useEffect, lazy, Suspense } from 'react'
 const NextShell = lazy(() => import('./next/NextShell'))
 import LoginPage from './pages/auth/login'
 import RegisterPage from './pages/auth/register'
-import GoogleCallbackPage from './pages/auth/google-callback'
+import SocialCallbackPage from './pages/auth/social-callback'
+import { PrivacyPage, TermsPage } from './pages/legal'
+import { PRIVACY_PATH, TERMS_PATH } from './lib/legal-pages'
 import { ProtectedRoute } from './components/auth/protected-route'
 import { PublicRoute } from './components/auth/public-route'
 import PublicCanvasPage from './pages/pub/canvas'
@@ -47,7 +49,10 @@ function AppContent() {
         {/* Authentication routes */}
         <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
         <Route path="/register" element={<PublicRoute><RegisterPage /></PublicRoute>} />
-        <Route path="/auth/google/callback" element={<PublicRoute><GoogleCallbackPage /></PublicRoute>} />
+        {/* Not a PublicRoute: it finishes a sign-in whatever session the browser already holds. */}
+        <Route path="/auth/:provider/callback" element={<SocialCallbackPage />} />
+        <Route path={PRIVACY_PATH} element={<PrivacyPage />} />
+        <Route path={TERMS_PATH} element={<TermsPage />} />
         <Route path="/pub/c/:code" element={<PublicCanvasPage />} />
 
         {/* /next — the experimental content-centric shell. Chrome-free; auth required (it talks to the same API). */}

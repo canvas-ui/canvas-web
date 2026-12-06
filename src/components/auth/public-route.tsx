@@ -1,41 +1,11 @@
 import { Navigate } from 'react-router-dom'
-import { useEffect, useState } from 'react'
-import { api } from '@/lib/api'
+import { hasPlausibleSession } from '@/services/auth'
 
-interface PublicRouteProps {
-  children: React.ReactNode
-}
-
-export function PublicRoute({ children }: PublicRouteProps) {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        await api.get('/auth/me')
-        setIsAuthenticated(true)
-      } catch (error) {
-        // Clear token on authentication failure
-        if (error instanceof Error && error.message.includes('Authentication required')) {
-          console.log('Clearing invalid token from PublicRoute')
-          api.clearAuthToken()
-        }
-        setIsAuthenticated(false)
-      }
-    }
-    checkAuth()
-  }, [])
-
-  // Show nothing while checking authentication
-  if (isAuthenticated === null) {
-    return null
-  }
-
-  // If authenticated, redirect to workspaces
-  if (isAuthenticated) {
-    return <Navigate to="/workspaces" replace />
-  }
-
-  // If not authenticated, render the children (login/register page)
-  return <>{children}</>
+// The sign-in and sign-up pages: someone who is signed in goes to the app.
+// The stored credential is judged without the server, because an authenticated
+// request from a signed-out page makes the API layer navigate to /login, which
+// would take every other public page with it. ProtectedRoute verifies the
+// credential once the app loads.
+export function PublicRoute({ children }: { children: React.ReactNode }) {
+  return hasPlausibleSession() ? <Navigate to="/workspaces" replace /> : <>{children}</>
 }

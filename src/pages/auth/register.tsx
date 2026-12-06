@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AuthLayout } from "@/components/auth/auth-layout"
-import { registerUser, getAuthConfig, startGoogleLogin } from "@/services/auth"
-import { Icon } from "@iconify/react"
+import { SocialLoginButtons } from "@/components/auth/social-login-buttons"
+import { registerUser, getAuthConfig } from "@/services/auth"
+import { SOCIAL_LABELS, signUpProviders, type SocialProvider } from "@/lib/social-login"
 import { useToast } from "@/components/ui/use-toast"
 
 interface FormData {
@@ -27,7 +28,7 @@ export default function RegisterPage() {
   const [registrationComplete, setRegistrationComplete] = React.useState<boolean>(false)
   const [requireEmailVerification, setRequireEmailVerification] = React.useState<boolean>(false)
   const [localSignUp, setLocalSignUp] = React.useState<boolean>(true)
-  const [googleSignUp, setGoogleSignUp] = React.useState<boolean>(false)
+  const [socialSignUp, setSocialSignUp] = React.useState<SocialProvider[]>([])
   const [policy, setPolicy] = React.useState<{ minLength: number; requireUppercase: boolean; requireLowercase: boolean; requireNumbers: boolean; requireSpecialChars: boolean; maxLength: number } | null>(null)
 
   React.useEffect(() => {
@@ -35,13 +36,13 @@ export default function RegisterPage() {
       const conf = await getAuthConfig()
       const local = conf?.strategies?.local
       const passwords = conf?.allowUserRegistrations !== false && local?.enabled !== false
-      const google = !!conf?.strategies?.google?.signUp
-      if (!passwords && !google) {
+      const social = signUpProviders(conf?.strategies)
+      if (!passwords && !social.length) {
         navigate('/login', { replace: true })
         return
       }
       setLocalSignUp(passwords)
-      setGoogleSignUp(google)
+      setSocialSignUp(social)
       if (local?.passwordPolicy) setPolicy(local.passwordPolicy)
       setRequireEmailVerification(!!local?.requireEmailVerification)
     })()
@@ -197,7 +198,7 @@ export default function RegisterPage() {
       <div className="flex flex-col space-y-2 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">Create an account</h1>
         <p className="text-sm text-muted-foreground">
-          {localSignUp ? "Enter your email below to create your account" : "Create your account with Google"}
+          {localSignUp ? "Enter your email below to create your account" : `Create your account with ${socialSignUp.map((id) => SOCIAL_LABELS[id]).join(' or ')}`}
         </p>
       </div>
       {localSignUp && (
@@ -287,12 +288,7 @@ export default function RegisterPage() {
         </Button>
       </form>
       )}
-      {googleSignUp && (
-        <Button type="button" variant="outline" className={localSignUp ? "w-full mt-4" : "w-full mt-6"} disabled={isLoading} onClick={() => startGoogleLogin()}>
-          <Icon icon="logos:google-icon" width={16} height={16} className="mr-2" />
-          Sign up with Google
-        </Button>
-      )}
+      <SocialLoginButtons providers={socialSignUp} disabled={isLoading} divider={localSignUp} className={localSignUp ? "mt-4" : "mt-6"} />
       <div className="mt-4 text-center text-sm">
         Already have an account?{" "}
         <Link to="/login" className="underline">

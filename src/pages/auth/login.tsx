@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AuthLayout } from "@/components/auth/auth-layout"
-import { loginUser, hasPlausibleSession, getAuthConfig, getCurrentUser, startGoogleLogin } from "@/services/auth"
-import { Icon } from "@iconify/react"
+import { SocialLoginButtons } from "@/components/auth/social-login-buttons"
+import { loginUser, getAuthConfig, getCurrentUser, type AuthConfig } from "@/services/auth"
+import { signInProviders, signUpProviders } from "@/lib/social-login"
 
 import { api } from '@/lib/api'
 import { API_URL } from '@/config/api'
@@ -14,22 +15,6 @@ interface FormData {
   email: string
   password: string
   strategy: string
-}
-
-interface AuthConfig {
-  allowUserRegistrations?: boolean
-  strategies: {
-    local: { enabled: boolean }
-    imap: {
-      enabled: boolean
-      domains: Array<{
-        domain: string
-        name: string
-        requireAppPassword: boolean
-      }>
-    }
-    google?: { enabled: boolean; signUp?: boolean }
-  }
 }
 
 const localEnabled = (config: AuthConfig | null) => config?.strategies?.local?.enabled !== false
@@ -49,13 +34,7 @@ export default function LoginPage() {
     strategy: "auto",
   })
 
-  // Already logged in: go to the app. Same judgement as ProtectedRoute, so the
-  // two never bounce a stale credential between them.
   React.useEffect(() => {
-    if (hasPlausibleSession()) {
-      navigate('/workspaces');
-    }
-
     void fetch(`${API_URL}/runtime/capabilities`).then(r => r.ok ? r.json() : null).then(data => setLocalRuntime(data?.payload?.local === true)).catch(() => {})
 
     // Load authentication configuration
@@ -64,7 +43,7 @@ export default function LoginPage() {
     }).catch(error => {
       console.error('Failed to load auth config:', error);
     });
-  }, [navigate]);
+  }, []);
 
   const validateForm = (): boolean => {
     const newErrors: Partial<FormData> = {}
@@ -223,15 +202,10 @@ export default function LoginPage() {
               <Button type="submit" disabled={isLoading}>
                 {isLoading ? "Signing in..." : "Sign In"}
               </Button>
-              {authConfig?.strategies?.google?.enabled && (
-                <Button type="button" variant="outline" disabled={isLoading} onClick={() => startGoogleLogin()}>
-                  <Icon icon="logos:google-icon" width={16} height={16} className="mr-2" />
-                  Sign in with Google
-                </Button>
-              )}
-              {((localEnabled(authConfig) && registrationsAllowed(authConfig)) || authConfig?.strategies?.google?.signUp) && (
+              <SocialLoginButtons providers={signInProviders(authConfig?.strategies)} disabled={isLoading} divider />
+              {((localEnabled(authConfig) && registrationsAllowed(authConfig)) || signUpProviders(authConfig?.strategies).length > 0) && (
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   type="button"
                   disabled={isLoading}
                   onClick={() => navigate("/register")}

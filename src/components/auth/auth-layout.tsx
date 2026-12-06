@@ -49,6 +49,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
                 <span>View on GitHub</span>
               </a>
               <SourceLink className="mt-4 text-center" />
+              <p className="mt-2 text-center text-xs text-muted-foreground">
+                <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">Privacy Policy</Link>
+                {' · '}
+                <Link to="/terms" className="underline underline-offset-2 hover:text-foreground">Terms of Service</Link>
+              </p>
             </div>
           </div>
         </div>
