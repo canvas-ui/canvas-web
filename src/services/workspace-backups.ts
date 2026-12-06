@@ -20,6 +20,37 @@ const endpoint = (workspace: string) => `${API_ROUTES.workspaces}/${encodeURICom
 export const getWorkspaceBackups = (workspace: string) => api.get<BackupStatus>(endpoint(workspace))
 export const createWorkspaceBackup = (workspace: string) => api.post<BackupJob>(endpoint(workspace), { action: 'backup' })
 export const restoreWorkspaceBackup = (workspace: string, backupId: string) => api.post<BackupJob>(endpoint(workspace), { action: 'restore', backupId, confirm: true })
+/** A manifest snapshot, as `GET /manifest` lists it and the `job.*` events of the workspace channel carry it. */
+export type ManifestJob = {
+  id: string; kind: 'manifest'; reason: string; status: 'running' | 'done' | 'failed' | 'cancelled'
+  phase: 'writing' | 'uploading'
+  startedAt: string; finishedAt: string | null; documents: number; total: number | null; size: number | null; error: string | null
+}
+/** The plain-text manifest kept beside the files of the content store. */
+export type ManifestSettings = {
+  enabled: boolean
+  /** When a full list is written. Each can be off (false or null); with all off, only on request. */
+  onStart: boolean
+  intervalHours: number | null
+  journalLimitMb: number | null
+  whenStale: boolean
+  keep: number
+}
+export type ManifestStatus = ManifestSettings & {
+  directory: string
+  /** Folders moved, or the manifest was off, since the latest full list. */
+  stale: boolean
+  snapshots: { id: string; file: string; size: number; createdAt: string }[]
+  journal: { file: string; size: number } | null
+  nextSnapshotAt: string | null
+  nextSnapshotReason: 'start' | 'scheduled' | 'journal' | 'reorganised' | null
+  jobs: ManifestJob[]
+  stores: { backend: string; snapshot: string | null; uploadedAt: string | null; error: string | null }[]
+}
+const manifestEndpoint = (workspace: string) => `${API_ROUTES.workspaces}/${encodeURIComponent(workspace)}/manifest`
+export const getWorkspaceManifest = (workspace: string) => api.get<ManifestStatus>(manifestEndpoint(workspace))
+export const writeWorkspaceManifest = (workspace: string) => api.post<ManifestJob>(manifestEndpoint(workspace), {})
+export const setWorkspaceManifest = (workspace: string, settings: Partial<ManifestSettings>) => api.put<ManifestStatus>(manifestEndpoint(workspace), settings)
 const running = new Map<string, Promise<void>>()
 
 // Follow jobs outside the settings component so navigation does not lose the

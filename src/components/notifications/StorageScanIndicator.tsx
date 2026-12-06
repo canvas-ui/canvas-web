@@ -82,7 +82,7 @@ export function StorageScanIndicator({ workspaceId, workspaceName }: { workspace
   const visible = scans.filter(backend => !dismissed.has(scanKey(backend)))
   if (!visible.length) return null
   return (
-    <aside aria-label={`Storage scans for ${workspaceName}`} className="absolute bottom-5 right-5 z-50 w-72 max-w-[calc(100vw-2.5rem)] rounded-lg border bg-popover/95 p-3 text-popover-foreground shadow-lg backdrop-blur">
+    <aside aria-label={`Storage scans for ${workspaceName}`} className="rounded-lg border bg-popover/95 p-3 text-popover-foreground shadow-lg backdrop-blur">
       <div role="status" className="mb-2 flex items-center gap-2 text-sm font-medium">
         <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
         <span className="min-w-0 flex-1">

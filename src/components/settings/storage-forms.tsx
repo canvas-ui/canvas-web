@@ -180,7 +180,6 @@ export function S3BackendForm({ workspaceId, backend, mode: initialMode = 'path'
     accessKeyId: '', secretAccessKey: '', sessionToken: '',
   })
   const mode = backend ? (cfg.mode === 'cas' ? 'cas' : 'path') : initialMode
-  const [sidecar, setSidecar] = useState(cfg.sidecar === true)
   const [pathStyle, setPathStyle] = useState(cfg.forcePathStyle !== false)
   const [readOnly, setReadOnly] = useState(cfg.readOnly === true)
   const [watch, setWatch] = useState(cfg.watch === true)
@@ -202,7 +201,7 @@ export function S3BackendForm({ workspaceId, backend, mode: initialMode = 'path'
       // Bucket, endpoint, prefix and mode identify the backend; an edit leaves them out.
       const config = {
         label: form.name.trim(), region: form.region.trim() || 'us-east-1', forcePathStyle: pathStyle, readOnly,
-        ...(cas ? { sidecar } : { watch }),
+        ...(cas ? {} : { watch }),
         ...(backend ? {} : { bucket: form.bucket.trim(), prefix: form.prefix.trim(), endpoint: form.endpoint.trim(), mode }),
         ...secrets, ...(clearToken ? { sessionToken: '' } : {}),
       }
@@ -239,9 +238,7 @@ export function S3BackendForm({ workspaceId, backend, mode: initialMode = 'path'
       <div className="divide-y">
         {backend && <OptionRow label="Remove the stored session token" checked={clearToken} onChange={setClearToken} />}
         <OptionRow label="Path-style addressing" hint="Needed by most S3-compatible servers. Turn off for Amazon S3 virtual-hosted buckets." checked={pathStyle} onChange={setPathStyle} />
-        {cas
-          ? <OptionRow label="Write a description file next to each blob" hint="A small JSON file with the document's type, title and metadata, written once. It lets the bucket be read without the Canvas index after a disaster." checked={sidecar} onChange={setSidecar} />
-          : <OptionRow label="Watch for changes" hint="List the bucket every minute. Each pass costs list requests, and changed objects are downloaded to index them." checked={watch} onChange={setWatch} />}
+        {!cas && <OptionRow label="Watch for changes" hint="List the bucket every minute. Each pass costs list requests, and changed objects are downloaded to index them." checked={watch} onChange={setWatch} />}
         {!cas && <OptionRow label="Read-only" hint="Canvas never writes or deletes objects in this bucket." checked={readOnly} onChange={setReadOnly} />}
       </div>
       <p className="text-[11px] text-muted-foreground">

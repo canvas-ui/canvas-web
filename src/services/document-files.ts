@@ -25,8 +25,8 @@ export function documentArchiveUrl(workspaceId: string, documentIds: number[], n
 const unsafeNameChars = /[\\/:*?"<>|]/g
 
 // The name the dragged file gets. A drag has to name the file before any
-// request is made, so this follows the server's naming (webdav/vfs-shared.js
-// `docName`) for the document kinds it renders.
+// request is made, so this follows the server's naming (`docName` in
+// runtimes/workspace/db/document-names.js) for the document kinds it renders.
 function dragFilename(document: Document): string {
   const stored = getLocationFilename(document)
   if (stored) return stored.replace(unsafeNameChars, '_')

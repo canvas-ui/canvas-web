@@ -9,6 +9,7 @@ import { pasteDocuments } from '@/services/document-paste';
 import { backendTrashLocation } from '@/lib/backend-trash';
 import { WorkspaceContentGate } from '@/components/workspace/workspace-content-gate';
 import { StorageScanIndicator } from '@/components/notifications/StorageScanIndicator';
+import { ManifestSnapshotIndicator } from '@/components/notifications/ManifestSnapshotIndicator';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import type { FolderEntry } from '@/components/common/document-list';
@@ -1483,7 +1484,11 @@ function WorkspaceContent() {
 
   return (
     <WorkspaceAreaMenu workspaceId={workspaceName || workspace.id} treeName={selectedTreeName} path={selectedPath} headerOnly className="relative flex flex-col h-full min-h-0">
-      <StorageScanIndicator key={workspace.id} workspaceId={workspace.id} workspaceName={workspace.label || workspace.name} />
+      {/* Background work of this workspace, stacked in one corner. */}
+      <div className="pointer-events-none absolute bottom-5 right-5 z-50 flex w-72 max-w-[calc(100vw-2.5rem)] flex-col gap-2 [&>*]:pointer-events-auto">
+        <StorageScanIndicator key={`scan:${workspace.id}`} workspaceId={workspace.id} workspaceName={workspace.label || workspace.name} />
+        <ManifestSnapshotIndicator key={`manifest:${workspace.id}`} workspaceId={workspace.id} workspaceName={workspace.label || workspace.name} />
+      </div>
       {backendTrashLocation(selectedTreeName, selectedPath) && <CanvasAddressBar
         workspace={workspace.label || workspace.name} workspaceIcon={workspace.icon} tree={selectedTreeName} path={selectedPath}
         onBack={goBack} onBrowseTree={() => openM2Drawer('workspaces', 'detail', workspaceName || workspace.id)}

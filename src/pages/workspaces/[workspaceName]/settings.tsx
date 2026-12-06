@@ -1,4 +1,5 @@
 import { WorkspaceBackupsPanel } from '@/components/workspace/workspace-backups-panel'
+import { WorkspaceManifestPanel } from '@/components/workspace/workspace-manifest-panel'
 import { dbJobLabel, dbJobSummary, followDbMaintenance, getDbMaintenance, isDbJobActive, startDbMaintenance, type DbMaintenanceAction, type DbMaintenanceJob } from '@/services/db-maintenance'
 import { StorageSettingsPanel } from '@/components/workspace/storage-settings-panel'
 import { Switch } from '@/components/ui/switch'
@@ -918,7 +919,10 @@ function WorkspaceSettingsContent() {
         <p className="text-sm text-muted-foreground">Start this workspace to access these settings. General settings and protection remain available while stopped.</p>
       )}
 
-      {activeTab === 'backups' && <WorkspaceBackupsPanel workspaceId={workspaceId} onRestored={() => setReloadKey(k => k + 1)} />}
+      {activeTab === 'backups' && <div className="space-y-5">
+        <WorkspaceBackupsPanel workspaceId={workspaceId} onRestored={() => setReloadKey(k => k + 1)} />
+        <WorkspaceManifestPanel workspaceId={workspaceId} workspaceUuid={workspace?.id} />
+      </div>}
 
       {activeTab === 'general' && (
         <div className="space-y-6">

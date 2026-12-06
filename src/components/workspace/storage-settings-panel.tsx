@@ -479,10 +479,6 @@ export function StorageSettingsPanel({ workspaceId, workspaceName, backends, onB
                           <OptionRow label="Scan when the workspace starts" hint="Off: files are indexed only when you press Re-sync."
                             checked={cfg.scanOnStart === true} disabled={saving} onChange={(next) => patch(backend, { scanOnStart: next })} />
                         )}
-                        {isCas(backend) && (
-                          <OptionRow label="Write a description file next to each blob" hint="A small JSON file with the document's type, title and metadata, written once. It lets the bucket be read without the Canvas index after a disaster."
-                            checked={cfg.sidecar === true} disabled={saving} onChange={(next) => patch(backend, { sidecar: next })} />
-                        )}
                         {(backend.driver === 'file' || backend.driver === 'gdrive' || backend.driver === 's3') && !isCas(backend) && (
                           <OptionRow label="Watch for changes" hint="Pick up changes made outside Canvas without a manual re-sync."
                             checked={!!cfg.watch} disabled={!backend.enabled || saving} onChange={(next) => patch(backend, { watch: next })} />

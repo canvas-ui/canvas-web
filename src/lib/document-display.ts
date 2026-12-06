@@ -151,8 +151,8 @@ export function getDocumentComment(document: Document): string {
  *   5. the URL basename, where the path really is a name (a `stored://` key
  *      counts only when it looks like a filename, not a content hash).
  *
- * Mirrors `displayFilename()` in the server's webdav/vfs-shared.js — keep them
- * in step.
+ * Mirrors `displayFilename()` in the server's
+ * runtimes/workspace/db/document-names.js — keep them in step.
  */
 export function getLocationFilename(document: Document): string {
   const own = String(document.metadata?.filename || '').trim()
