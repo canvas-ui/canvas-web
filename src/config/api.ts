@@ -63,6 +63,7 @@ export const API_ROUTES = {
     logsStream: `${API_URL}/admin/logs/stream`,
     inferd: `${API_URL}/admin/inferd`,
     authConfig: `${API_URL}/admin/auth-config`,
+    storageConfig: `${API_URL}/admin/storage-config`,
   },
 
   // Roles

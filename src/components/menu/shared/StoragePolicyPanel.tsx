@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from './LinkToSidePanel'
 import { listBackends, type Backend } from '@/services/workspace'
 import {
-  DIRECTORY_CAPABLE_DRIVERS, applyStoragePolicyAll, defaultPolicyFolder, newStoragePolicyId, policyTargetBackends, upsertStoragePolicy, listStoragePolicies,
+  applyStoragePolicyAll, defaultPolicyFolder, newStoragePolicyId, policyTargetBackends, upsertStoragePolicy, listStoragePolicies,
   type StoragePoliciesResponse, type StoragePolicy, type StoragePolicyFilter, type StoragePolicyTarget,
 } from '@/services/storage-policies'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
@@ -18,12 +18,12 @@ function filterKindOf(filter: StoragePolicyFilter | undefined): FilterKind {
   return 'custom'
 }
 
-function blankTarget(backend: Backend | undefined, folder: string): StoragePolicyTarget {
+function blankTarget(backend: Backend | undefined, folder: string, directories: boolean): StoragePolicyTarget {
   return {
     backend: backend?.address ?? '',
     folder,
     recursive: true,
-    recreateDirectories: !!backend && DIRECTORY_CAPABLE_DRIVERS.has(backend.driver),
+    recreateDirectories: !!backend && directories,
     onConflict: 'error',
   }
 }
@@ -61,8 +61,10 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
   const close = () => { if (!busy) onClose() }
 
   const folderDefault = useMemo(() => defaultPolicyFolder(path), [path])
-  const candidates = useMemo(() => policyTargetBackends(backends ?? []).filter(b => kind === 'filing' || b.driver === 'file'), [backends, kind])
+  const capabilities = useMemo(() => snapshot?.capabilities ?? {}, [snapshot])
+  const candidates = useMemo(() => policyTargetBackends(backends ?? [], capabilities, kind), [backends, capabilities, kind])
   const backendByName = useMemo(() => new Map(candidates.map(b => [b.address, b])), [candidates])
+  const keepsFolders = (name: string | undefined) => !!name && capabilities[name]?.directories === true
 
   useEffect(() => {
     let cancelled = false
@@ -73,8 +75,8 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
         setSnapshot(current)
         setBackends(list)
         // First target defaults to the first eligible backend when creating.
-        const first = policyTargetBackends(list).find(b => policy?.kind === 'filing' || b.driver === 'file')
-        if (first) setTargets(prev => (prev.length ? prev : [blankTarget(first, folderDefault)]))
+        const first = policyTargetBackends(list, current.capabilities, policy?.kind ?? 'mirror')[0]
+        if (first) setTargets(prev => (prev.length ? prev : [blankTarget(first, folderDefault, current.capabilities[first.address]?.directories === true)]))
       })
       .catch(err => { if (!cancelled) { setBackends([]); setError(err instanceof Error ? err.message : 'Could not load backends') } })
     return () => { cancelled = true }
@@ -83,10 +85,18 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
   const updateTarget = (index: number, patch: Partial<StoragePolicyTarget>) =>
     setTargets(prev => prev.map((t, i) => (i === index ? { ...t, ...patch } : t)))
 
+  const addTarget = (prev: StoragePolicyTarget[]) => {
+    const next = candidates.find(b => !prev.some(t => t.backend === b.address)) ?? candidates[0]
+    return [...prev, blankTarget(next, folderDefault, keepsFolders(next?.address))]
+  }
+
   const changeBackend = (index: number, name: string) => {
-    const backend = backendByName.get(name)
-    const dirs = !!backend && DIRECTORY_CAPABLE_DRIVERS.has(backend.driver)
-    updateTarget(index, { backend: name, recreateDirectories: dirs ? targets[index].recreateDirectories : false })
+    const current = targets[index]
+    updateTarget(index, {
+      backend: name,
+      recreateDirectories: keepsFolders(name) ? current.recreateDirectories : false,
+      onConflict: current.onConflict === 'overwrite' && !capabilities[name]?.overwrite ? 'error' : current.onConflict,
+    })
   }
 
   const buildPolicy = (): StoragePolicy => {
@@ -208,7 +218,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
             {backends !== null && !candidates.length && <p className="text-xs text-destructive">No writable backend available. Add a folder or drive under Files &amp; storage first.</p>}
             {targets.map((target, index) => {
               const backend = backendByName.get(target.backend)
-              const dirs = kind === 'mirror' && !!backend && DIRECTORY_CAPABLE_DRIVERS.has(backend.driver)
+              const dirs = kind === 'mirror' && !!backend && keepsFolders(backend.address)
               return (
                 <fieldset key={index} disabled={busy || saved} className="space-y-2 rounded-lg border p-2 text-sm">
                   <div className="flex items-center gap-2">
@@ -224,7 +234,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
                     <input id={`policy-folder-${index}`} className="mt-1 w-full rounded-md border bg-background p-2" value={target.folder} onChange={e => updateTarget(index, { folder: e.target.value })} placeholder="(backend root)" />
                   </div>
                   <label className="flex items-start gap-2"><input type="checkbox" checked={target.recursive} onChange={e => updateTarget(index, { recursive: e.target.checked })} className="mt-1" />Recreate sub-folders there</label>
-                  <label className={`flex items-start gap-2 ${dirs ? '' : 'opacity-60'}`} title={dirs ? undefined : 'Empty folders need a mirror on a folder backend.'}>
+                  <label className={`flex items-start gap-2 ${dirs ? '' : 'opacity-60'}`} title={dirs ? undefined : 'Empty folders need a mirror on a backend that keeps folders, such as a local folder.'}>
                     <input type="checkbox" checked={dirs && target.recreateDirectories} disabled={!dirs} onChange={e => updateTarget(index, { recreateDirectories: e.target.checked })} className="mt-1" />Create empty folders too
                   </label>
                   <details>
@@ -239,7 +249,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
                         <select id={`policy-conflict-${index}`} className="mt-1 w-full rounded-md border bg-background p-2" value={target.onConflict ?? 'error'} onChange={e => updateTarget(index, { onConflict: e.target.value as StoragePolicyTarget['onConflict'] })}>
                           <option value="error">Stop with an error</option>
                           <option value="rename">Rename the new file</option>
-                          {backend?.driver === 'file' && <option value="overwrite">Overwrite (retain previous bytes)</option>}
+                          {backend && capabilities[backend.address]?.overwrite && <option value="overwrite">Overwrite (the previous file goes to the backend's Trash)</option>}
                         </select>
                       </div>
                     </div>
@@ -247,7 +257,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
                 </fieldset>
               )
             })}
-            {!saved && <Button variant="outline" size="sm" disabled={busy || !candidates.length} onClick={() => setTargets(prev => [...prev, blankTarget(candidates.find(b => !prev.some(t => t.backend === b.address)) ?? candidates[0], folderDefault)])}><Plus className="mr-1 h-4 w-4" />Add backend…</Button>}
+            {!saved && <Button variant="outline" size="sm" disabled={busy || !candidates.length} onClick={() => setTargets(addTarget)}><Plus className="mr-1 h-4 w-4" />Add backend…</Button>}
           </div>
 
           {clashes.map(clash => <p key={clash} className="flex items-start gap-1.5 text-xs text-warning"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{clash}</p>)}

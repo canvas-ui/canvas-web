@@ -1591,6 +1591,9 @@ export interface BackendCapabilities {
   // Can hold the workspace's content-addressed blobs: eligible as the
   // primary data store.
   blobs?: boolean;
+  // Keeps what is removed from it restorable for a while (the Trash of the
+  // backends tree lists it).
+  trash?: boolean;
 }
 
 export interface BackendContainer {

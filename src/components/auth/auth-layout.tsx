@@ -24,13 +24,12 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             theme's dark values, so it stays on-palette in Nord or Terminal and
             goes true-black under High Contrast. */}
         <div className="hidden md:block w-1/2 relative bg-background" data-scheme="dark" id="particle-js">
-          <Link className="absolute top-8 left-8 font-bold text-foreground flex items-center z-raised" to="/">
+          <Link className="absolute top-8 left-8 z-raised" to="/">
             <img
-              src='/images/logo-wr_128x128.png'
-              alt="Canvas Logo"
-              className="mr-2 h-6 w-6 touch-target"
+              src="/images/canvas-wordmark-light.svg"
+              alt="Canvas"
+              className="h-8 w-auto touch-target"
             />
-            <span className="text-2xl font-bold text-foreground">Canvas</span>
           </Link>
           <div className="absolute bottom-8 left-8 text-sm text-foreground max-w-[80%] z-raised">
             Web UI: v{version}, Server: {

@@ -28,6 +28,7 @@ const AdminRolesPage = lazy(() => import('@/pages/admin/roles'))
 const AdminUsersPage = lazy(() => import('@/pages/admin/users'))
 const AdminEmbeddingPage = lazy(() => import('@/pages/admin/embedding'))
 const AdminAuthPage = lazy(() => import('@/pages/admin/auth'))
+const AdminStoragePage = lazy(() => import('@/pages/admin/storage'))
 const AgentsPage = lazy(() => import('@/pages/agents'))
 const AgentDetailPage = lazy(() => import('@/pages/agents/[agentId]'))
 const AgentSettingsPage = lazy(() => import('@/pages/agents/[agentId]/settings'))
@@ -98,5 +99,6 @@ export const shellRoutes = (
   <Route key="r35" path="admin/roles" element={page(AdminRolesPage)} />
   <Route key="r36" path="admin/embedding" element={page(AdminEmbeddingPage)} />
   <Route key="r37" path="admin/auth" element={page(AdminAuthPage)} />
+  <Route key="r38" path="admin/storage" element={page(AdminStoragePage)} />
   </>
 )

@@ -2,18 +2,37 @@ import { api } from '@/lib/api'
 import { API_ROUTES } from '@/config/api'
 import type { BackendTrashItem } from '@/lib/backend-trash'
 import { backendTrashLocation } from '@/lib/backend-trash'
-import { invalidateWorkspaceTreeCache } from '@/services/workspace'
+import { invalidateWorkspaceTreeCache, listBackends } from '@/services/workspace'
 
-const route = (workspace: string, backend: string) => `${API_ROUTES.workspaces}/${encodeURIComponent(workspace)}/backends/file/${encodeURIComponent(backend)}/trash`
+// The trash routes of a backend sit under its driver (a folder, a bucket, a
+// Drive folder), which the trash paths of the tree do not carry.
+const drivers = new Map<string, Promise<Map<string, string>>>()
+async function driverOf(workspace: string, backend: string): Promise<string> {
+  const load = () => {
+    const loaded = listBackends(workspace).then(list => new Map(list.map(b => [b.address, b.driver])))
+    drivers.set(workspace, loaded)
+    loaded.catch(() => drivers.delete(workspace))
+    return loaded
+  }
+  let driver = (await (drivers.get(workspace) ?? load())).get(backend)
+  // A backend connected since the list was read.
+  if (!driver) driver = (await load()).get(backend)
+  if (!driver) throw new Error(`Backend ${backend} is not connected to this workspace`)
+  return driver
+}
+
+const route = async (workspace: string, backend: string) =>
+  `${API_ROUTES.workspaces}/${encodeURIComponent(workspace)}/backends/${encodeURIComponent(await driverOf(workspace, backend))}/${encodeURIComponent(backend)}/trash`
 
 export async function listBackendTrash(workspace: string, backend: string) {
   const items: BackendTrashItem[] = []
   const cursors = new Set<string>()
   let cursor: string | null = null
   let days: number | null = null
+  const base = await route(workspace, backend)
   do {
     const query = new URLSearchParams({ limit: '1000', ...(cursor ? { cursor } : {}) })
-    const page: { items: BackendTrashItem[]; cursor: string | null; retention: { days: number } | null } = await api.get(`${route(workspace, backend)}?${query}`)
+    const page: { items: BackendTrashItem[]; cursor: string | null; retention: { days: number } | null } = await api.get(`${base}?${query}`)
     items.push(...page.items)
     days = page.retention?.days ?? null
     cursor = page.cursor
@@ -37,8 +56,9 @@ async function mutateBackendTrash(workspace: string, backend: string, ids: strin
   const unique = [...new Set(ids)]
   const results: TrashRestoreResult[] = []
   try {
+    const base = await route(workspace, backend)
     for (let offset = 0; offset < unique.length; offset += 100) {
-      const page = await api.post<{ results: TrashRestoreResult[] }>(`${route(workspace, backend)}/${action}`, { ids: unique.slice(offset, offset + 100) })
+      const page = await api.post<{ results: TrashRestoreResult[] }>(`${base}/${action}`, { ids: unique.slice(offset, offset + 100) })
       results.push(...page.results)
     }
     return results

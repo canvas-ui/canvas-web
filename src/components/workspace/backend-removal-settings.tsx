@@ -23,7 +23,7 @@ export function BackendRemovalSettings({ value, backends, source, onSave, destin
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 block">When an item disappears from this source
           <select className={selectStyle} value={draft.membership} disabled={busy} onChange={e => setDraft({ ...draft, membership: e.target.value as RemovalPolicy['membership'] })}>
-            <option value="keep">Keep in managed trees</option><option value="review">Review removal in Trash</option><option value="trash">Move to Trash automatically</option>
+            <option value="keep">Keep it filed (a mirrored copy is written again)</option><option value="review">Review removal in Trash</option><option value="trash">Move to Trash automatically</option>
           </select>
         </label>
         <label className="space-y-1 block">Remove tracked copies from other backends

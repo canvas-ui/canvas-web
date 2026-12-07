@@ -153,4 +153,13 @@ sections (`components/workspace/automation-panel.tsx`). Open:
 - Hooks & scripts keeps the hook wizard and editor as they were. The file
   list shows names below their folder heading; the editor is a plain
   textarea on a phone.
-
+- Storage policies, server API 2.67 (2026-12-07): a policy target can name
+  the content store, `{ "backend": "workspace:data" }` with no other field,
+  offered when `capabilities[name].contentStore` is true in
+  `GET …/storage-policies`. `folder` is absent on such a target;
+  `src/services/storage-policies.ts` leaves the blob store out of the target
+  choices and `describePolicyTarget` prints `backend:/`.
+- `status.issues` (`count`, `byCode`, `items` with `documentId`, `code`,
+  `message`) lists the documents and folders that could not be planned, and
+  `status.pass` the last pass and whether a full pass is waiting. The
+  Placement tab shows `status.error.message` only.

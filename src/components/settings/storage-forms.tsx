@@ -217,7 +217,10 @@ export function S3BackendForm({ workspaceId, backend, mode: initialMode = 'path'
     }
   }
 
-  const keep = backend ? 'Leave blank to keep the stored value' : ''
+  // A bucket the server connected for this workspace has no key in its
+  // config: the server keeps it and hands it over when the workspace starts.
+  const serverKey = cfg.credentialsFrom === 'server'
+  const keep = !backend ? '' : serverKey ? 'Kept by the server' : 'Leave blank to keep the stored value'
   return (
     <FormShell intro={`${cas ? 'Holds workspace data by content hash, each file once; not browsable by folder.' : 'Holds files under readable folders and names; indexed in place and usable as a filing target.'} Works with Amazon S3, OVH, MinIO, Garage, RustFS or Ceph RGW. Connects an existing bucket; the access key needs list, read and write on it.`}
       busy={busy} valid={valid} submitLabel={backend ? 'Save connection' : 'Connect bucket'} onSubmit={submit} onCancel={onCancel}>
@@ -235,8 +238,13 @@ export function S3BackendForm({ workspaceId, backend, mode: initialMode = 'path'
           <Input {...field('sessionToken')} disabled={clearToken} type="password" autoComplete="off" placeholder={keep} className="font-mono" />
         </Field>
       </div>
+      {serverKey && (
+        <p className="text-xs text-muted-foreground">
+          The server keeps the key of this bucket; it is not stored in the workspace. Fill in the access key ID and the secret access key together only to replace it with keys of your own.
+        </p>
+      )}
       <div className="divide-y">
-        {backend && <OptionRow label="Remove the stored session token" checked={clearToken} onChange={setClearToken} />}
+        {backend && !serverKey && <OptionRow label="Remove the stored session token" checked={clearToken} onChange={setClearToken} />}
         <OptionRow label="Path-style addressing" hint="Needed by most S3-compatible servers. Turn off for Amazon S3 virtual-hosted buckets." checked={pathStyle} onChange={setPathStyle} />
         {!cas && <OptionRow label="Watch for changes" hint="List the bucket every minute. Each pass costs list requests, and changed objects are downloaded to index them." checked={watch} onChange={setWatch} />}
         {!cas && <OptionRow label="Read-only" hint="Canvas never writes or deletes objects in this bucket." checked={readOnly} onChange={setReadOnly} />}

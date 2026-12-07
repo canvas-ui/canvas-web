@@ -39,9 +39,15 @@ export interface StoragePolicy {
   targets: StoragePolicyTarget[]
 }
 
+// What the workspace says a backend can do as a policy target: `create` a
+// copy, `retire` and `overwrite` one in a way that can be undone (what a
+// mirror needs), keep empty `directories`.
+export interface PolicyTargetCapabilities { available: boolean; create: boolean; retire: boolean; directories: boolean; overwrite: boolean }
+
 export interface StoragePoliciesResponse {
   policies: StoragePolicy[]
   revision: string
+  capabilities: Record<string, PolicyTargetCapabilities | null>
   status?: { state: string; error?: { message: string } | null; operations?: { operations: StorageOperation[] }; counts?: { pending: number; running: number; blocked: number } }
   blobBackend: string | null
 }
@@ -64,14 +70,16 @@ export function newStoragePolicyId(): string {
   return `policy-${crypto.randomUUID().slice(0, 8)}`
 }
 
-// Backends a policy may target: enabled, uploadable, writable, not the
-// hash-keyed blob store (workspace:data, cacache) where uploads land anyway.
-export function policyTargetBackends(backends: Backend[]): Backend[] {
-  return backends.filter(b => b.enabled && b.capabilities?.upload && !b.config?.readOnly && b.driver !== 'cacache')
+// Backends a policy of this kind may place files on, by what the workspace
+// reports for each: a copy needs `create`, a mirror also `retire`, since it
+// removes what leaves the folder. The hash-keyed blob store (workspace:data,
+// cacache) keeps no folders and is left out.
+export function policyTargetBackends(backends: Backend[], capabilities: StoragePoliciesResponse['capabilities'], kind: StoragePolicy['kind']): Backend[] {
+  return backends.filter(b => {
+    const can = capabilities[b.address]
+    return b.enabled && b.driver !== 'cacache' && !!can?.create && (kind === 'filing' || can.retire)
+  })
 }
-
-// Drivers that can mirror empty virtual folders as real directories.
-export const DIRECTORY_CAPABLE_DRIVERS = new Set(['file'])
 
 export function qualifyPolicyPath(tree: StoragePolicyTree, path: string): string {
   return `${tree === 'directory' ? 'dir' : 'ctx'}:${path.startsWith('/') ? path : `/${path}`}`

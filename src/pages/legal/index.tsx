@@ -41,9 +41,9 @@ function LegalPage({ title, children }: { title: string; children: ReactNode }) 
     <div className="h-viewport overflow-y-auto bg-background text-foreground">
       <header className="border-b">
         <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-4 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2 text-sm font-semibold">
-            <img src="/images/logo-br_128x128.png" alt="" className="h-5 w-5" />
-            Canvas
+          <Link to="/" aria-label="Canvas home" className="flex items-center">
+            <img src="/images/canvas-wordmark-dark.svg" alt="" className="h-5 w-auto dark:hidden" />
+            <img src="/images/canvas-wordmark-light.svg" alt="" className="hidden h-5 w-auto dark:block" />
           </Link>
           <nav className="flex items-center gap-4 text-sm text-muted-foreground" aria-label="Legal">
             {[[PRIVACY_PATH, 'Privacy'], [TERMS_PATH, 'Terms']].map(([to, label]) => (

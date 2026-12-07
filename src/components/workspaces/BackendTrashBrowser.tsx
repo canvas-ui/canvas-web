@@ -39,7 +39,7 @@ function TrashBrowser({ workspace, path, onNavigate }: TrashBrowserProps) {
   useEffect(() => {
     let cancelled = false
     const load = backend ? listBackendTrash(workspace, backend).then(result => ({ ...result, backends: [] }))
-      : listBackends(workspace).then(list => ({ items: [], days: null, backends: list.filter(b => b.driver === 'file' && b.enabled !== false) }))
+      : listBackends(workspace).then(list => ({ items: [], days: null, backends: list.filter(b => b.capabilities?.trash && b.enabled !== false) }))
     load.then(result => { if (!cancelled) setPage({ ...result, revision, error: null }) })
       .catch(e => { if (!cancelled) setPage({ revision, items: [], backends: [], days: null, error: e instanceof Error ? e.message : String(e) }) })
     return () => { cancelled = true }

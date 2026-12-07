@@ -5,8 +5,8 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { backendTrashLocation } from '../src/lib/backend-trash.ts'
 
-function setup({ confirmed = true, failBatch = 0 } = {}) {
-  const calls = [], confirmations = [], events = [], invalidations = []
+function setup({ confirmed = true, failBatch = 0, backends = [{ address: 'workspace:home', driver: 'file' }, { address: 'Bucket', driver: 's3' }] } = {}) {
+  const calls = [], confirmations = [], events = [], invalidations = [], listings = []
   const items = Array.from({ length: 205 }, (_, n) => ({ id: `id-${n}`, key: n < 204 ? `WhatsApp/${n}.txt` : 'WhatsApp-old/keep.txt', deletedAt: n }))
   const dependencies = {
     '@/lib/api': { api: {
@@ -23,17 +23,20 @@ function setup({ confirmed = true, failBatch = 0 } = {}) {
     } },
     '@/config/api': { API_ROUTES: { workspaces: '/rest/v2/workspaces' } },
     '@/lib/backend-trash': { backendTrashLocation },
-    '@/services/workspace': { invalidateWorkspaceTreeCache: (...args) => invalidations.push(args) },
+    '@/services/workspace': {
+      invalidateWorkspaceTreeCache: (...args) => invalidations.push(args),
+      listBackends: async workspace => { listings.push(workspace); return backends },
+    },
   }
   const exports = {}
   const source = readFileSync(new URL('../src/services/backend-trash.ts', import.meta.url), 'utf8')
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   vm.runInNewContext(code, {
-    exports, require: name => { assert.ok(name in dependencies, name); return dependencies[name] }, URLSearchParams,
+    exports, require: name => { assert.ok(name in dependencies, name); return dependencies[name] }, URLSearchParams, Map, Error,
     window: { confirm: text => { confirmations.push(text); return confirmed }, dispatchEvent: event => events.push(event) },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail } },
   })
-  return { actions: exports, calls, confirmations, events, invalidations }
+  return { actions: exports, calls, confirmations, events, invalidations, listings, backends }
 }
 
 test('canceling permanent deletion sends no mutation and shows the exact scope', async () => {
@@ -74,4 +77,25 @@ test('discard deduplicates selected IDs, while restore keeps its own API route',
   assert.deepEqual(Array.from(posts[0].body.ids), ['a', 'b'])
   assert.ok(posts[0].url.endsWith('/discard'))
   assert.ok(posts[1].url.endsWith('/restore'))
+})
+
+test("a backend's trash is addressed under its own driver, read from one backend list per workspace", async () => {
+  const ui = setup()
+  await ui.actions.listBackendTrash('universe', 'Bucket')
+  await ui.actions.restoreBackendTrash('universe', 'Bucket', ['a'])
+  await ui.actions.discardBackendTrash('universe', 'workspace:home', ['b'])
+  assert.ok(ui.calls.filter(c => c.method === 'GET').every(c => c.url.includes('/backends/s3/Bucket/trash?')))
+  const posts = ui.calls.filter(c => c.method === 'POST')
+  assert.ok(posts[0].url.endsWith('/backends/s3/Bucket/trash/restore'))
+  assert.ok(posts[1].url.endsWith('/backends/file/workspace%3Ahome/trash/discard'))
+  assert.deepEqual(ui.listings, ['universe'])
+
+  // A backend connected after the list was read is found by reading it again;
+  // one that is not connected is refused before any request.
+  ui.backends.push({ address: 'Drive', driver: 'gdrive' })
+  await ui.actions.restoreBackendTrash('universe', 'Drive', ['c'])
+  assert.ok(ui.calls.at(-1).url.endsWith('/backends/gdrive/Drive/trash/restore'))
+  const before = ui.calls.length
+  await assert.rejects(ui.actions.restoreBackendTrash('universe', 'Gone', ['d']), /Gone is not connected/)
+  assert.equal(ui.calls.length, before)
 })

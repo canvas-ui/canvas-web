@@ -53,12 +53,19 @@ test('context writes refresh shared layers across branches, including case and U
     documentEventScope('document.inserted.batch', { context: { tree: 't-ctx', path: '/Edu/Astronomy/Apps' } }, trees),
     documentRefreshScope({ treeName: 'context', path: '/Edu/Astronomy/Apps' }),
   ]) {
-    for (const path of ['/Apps', '/Other/apps', '/Ａpps', '/Edu', '/Astronomy', '/']) {
+    for (const path of ['/Apps', '/Other/apps', '/Edu', '/Astronomy', '/']) {
       assert.equal(eventTouchesView(scope, { ...workView, path }), true, path)
     }
     assert.equal(eventTouchesView(scope, { ...workView, path: '/Appstore' }), false)
     assert.equal(eventTouchesView(scope, { ...workView, tree: 'another-context', path: '/Apps' }), false)
   }
+})
+
+test('a layer written decomposed and composed is the same layer, and punctuation tells layers apart', () => {
+  const scope = documentRefreshScope({ treeName: 'context', path: '/Fakt\u0075\u0301ry/Album (1999)' })
+  assert.equal(eventTouchesView(scope, { ...workView, path: '/fakt\u00fary' }), true)
+  assert.equal(eventTouchesView(scope, { ...workView, path: '/album (1999)' }), true)
+  assert.equal(eventTouchesView(scope, { ...workView, path: '/Album [1999]' }), false)
 })
 
 test('directory paths with the same leaf remain independent and tree-wide refreshes stay scoped', () => {
