@@ -32,16 +32,18 @@ function blankTarget(backend: Backend | undefined, folder: string, directories: 
  * Sets up a placement that stores: what is filed into a tree folder is kept
  * in a folder on one or more storage backends, as a mirror or as copies.
  */
-export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved }: {
+export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose, onSaved }: {
   workspaceId: string
   // Qualified tree folder, e.g. "ctx:/Architektúra" or "dir:/Invoices".
   path: string
   policy?: StoragePolicy
+  // What a new placement starts with: its kind and its first backend.
+  initial?: { kind?: 'mirror' | 'filing'; backend?: string }
   onClose: () => void
   onSaved?: (policy: StoragePolicy) => void
 }) {
   const [id] = useState(() => policy?.id ?? newStoragePolicyId())
-  const [kind, setKind] = useState<'mirror' | 'filing'>(policy?.kind || 'mirror')
+  const [kind, setKind] = useState<'mirror' | 'filing'>(policy?.kind || initial?.kind || 'mirror')
   const [description, setDescription] = useState(policy?.description ?? '')
   const [recursive, setRecursive] = useState(policy?.recursive ?? true)
   const [filterKind, setFilterKind] = useState<FilterKind>(() => filterKindOf(policy?.filter))
@@ -75,12 +77,13 @@ export function StoragePolicyPanel({ workspaceId, path, policy, onClose, onSaved
         setSnapshot(current)
         setBackends(list)
         // First target defaults to the first eligible backend when creating.
-        const first = policyTargetBackends(list, current.capabilities, policy?.kind ?? 'mirror')[0]
+        const eligible = policyTargetBackends(list, current.capabilities, policy?.kind ?? initial?.kind ?? 'mirror')
+        const first = eligible.find(b => b.address === initial?.backend) ?? eligible[0]
         if (first) setTargets(prev => (prev.length ? prev : [blankTarget(first, folderDefault, current.capabilities[first.address]?.directories === true)]))
       })
       .catch(err => { if (!cancelled) { setBackends([]); setError(err instanceof Error ? err.message : 'Could not load backends') } })
     return () => { cancelled = true }
-  }, [workspaceId, folderDefault, policy])
+  }, [workspaceId, folderDefault, policy, initial?.kind, initial?.backend])
 
   const updateTarget = (index: number, patch: Partial<StoragePolicyTarget>) =>
     setTargets(prev => prev.map((t, i) => (i === index ? { ...t, ...patch } : t)))

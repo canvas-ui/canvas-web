@@ -163,3 +163,24 @@ sections (`components/workspace/automation-panel.tsx`). Open:
   `message`) lists the documents and folders that could not be planned, and
   `status.pass` the last pass and whether a full pass is waiting. The
   Placement tab shows `status.error.message` only.
+
+## Context menus: open items (2026-12-08)
+
+The folder menus of the sidebar tree (`MenuTreeView`) and of the content area
+(`FolderContextMenu`) use the shared rows in `components/common/context-menu`
+(`MenuItem`, `SubMenu`, `MenuSeparator`). Still open:
+
+- The document menus, the tree's bulk-selection menu and the canvas menus draw
+  their own rows and have no submenus. Move them onto the shared rows.
+- Up and Down arrows do not move between rows. Only Left, Right and Escape are
+  handled.
+- The two folder menus are separate lists. The content-area menu has no Cut,
+  Paste folder, Change icon, Layer or subtree import and export. One menu
+  definition should serve both.
+- "Mirror to" and "Copy to" name a backend as Files & storage does
+  ("file · workspace:home"), while the policy editor writes "workspace:home (file)".
+  Use one naming helper.
+- In a narrow window a submenu opens over its parent menu. A phone should get a
+  drill-in list with a back row instead.
+- After Save the policy editor stays open and shows Done. Started from a menu, it
+  could close and leave the progress to the folder's badge.

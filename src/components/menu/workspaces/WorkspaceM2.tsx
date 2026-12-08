@@ -7,10 +7,10 @@ import { WorkspaceContentGate } from '@/components/workspace/workspace-content-g
 import { useTreeNavigation } from '@/hooks/useTreeNavigation'
 import { cycleTree } from '@/lib/key-bindings'
 import { LinkPlacementPanel } from '../shared/LinkPlacementPanel'
-import { StoragePolicyPanel } from '../shared/StoragePolicyPanel'
+import { FolderStorageMenu } from '@/components/workspace/folder-storage-menu'
 import { useStoragePolicies } from '@/hooks/useStoragePolicies'
 import { resumeRuleBackfills } from '@/services/rule-backfill'
-import { describePolicyTargets, policiesForPath, qualifyPolicyPath } from '@/services/storage-policies'
+import { describePolicyTargets, policiesForPath } from '@/services/storage-policies'
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react'
 import { Settings, ExternalLink, GitBranch, FolderTree, Layers, LayoutDashboard, Search, Lock, Unlock, Edit2, Trash2, Database, Pin } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -148,10 +148,7 @@ function WorkspaceM2Content() {
   // Tree-qualified folder the "File into…" dialog is open for.
   const [fileIntoSource, setFileIntoSource] = useState<string | null>(null)
   const treePrefix = activeTab === 'backends' ? 'backends' : activeTab === 'directory' ? 'dir' : 'ctx'
-  // Storage policy dialog: the qualified virtual path (ctx:/… or dir:/…) it
-  // was opened for; null = closed.
-  const [storagePolicyPath, setStoragePolicyPath] = useState<string | null>(null)
-  const { policies: storagePolicies, refresh: refreshStoragePolicies } = useStoragePolicies(wsName)
+  const { policies: storagePolicies } = useStoragePolicies(wsName)
   const policyBadgeFor = useCallback((path: string): string | null => {
     if (activeTab !== 'context' && activeTab !== 'directory') return null
     if (!storagePolicies.length) return null
@@ -766,12 +763,13 @@ function WorkspaceM2Content() {
             backends={backends}
             resyncingPaths={activeTab === 'backends' ? resyncingPaths : undefined}
             onFileInto={wsName ? (path) => setFileIntoSource(`${treePrefix}:${path}`) : undefined}
-            onStoreOnBackend={wsName ? (path) => {
-              // A tree folder is kept on a backend by a storage policy, set up
-              // right here. A backend folder is copied by a rule, in Automation.
-              if (activeTab === 'context' || activeTab === 'directory') setStoragePolicyPath(qualifyPolicyPath(activeTab, path))
-              else navigate(placementLink(wsName, `${treePrefix}:${path}`, 'backend'))
-            } : undefined}
+            // A backend folder is copied by a rule, in Automation. A tree
+            // folder is kept on a backend by a storage policy, set up from
+            // the menu's "Mirror to" and "Copy to".
+            onStoreOnBackend={wsName && activeTab === 'backends' ? (path) => navigate(placementLink(wsName, `${treePrefix}:${path}`, 'backend')) : undefined}
+            renderStorageMenu={wsName && (activeTab === 'context' || activeTab === 'directory')
+              ? (path, close) => <FolderStorageMenu workspaceId={wsName} tree={activeTab} path={path} onClose={close} />
+              : undefined}
             onDownloadRule={wsName && activeTab !== 'backends' ? (path) => navigate(downloadRuleLink(wsName, `${treePrefix}:${path}`)) : undefined}
             policyBadgeFor={policyBadgeFor}
             pastedDocumentIds={docClipboard?.documentIds}
@@ -800,7 +798,6 @@ function WorkspaceM2Content() {
         </WorkspaceAreaMenu>
       </div>
       {fileIntoSource && wsName && <LinkPlacementPanel workspaceId={wsName} source={fileIntoSource} onClose={() => setFileIntoSource(null)} />}
-      {storagePolicyPath && wsName && <StoragePolicyPanel workspaceId={wsName} path={storagePolicyPath} onClose={() => setStoragePolicyPath(null)} onSaved={() => { void refreshStoragePolicies() }} />}
     </div>
   )
 }

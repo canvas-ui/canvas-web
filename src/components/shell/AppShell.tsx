@@ -15,6 +15,7 @@ import { DocumentModalProvider } from './document-modal-context'
 import { useLayoutMode } from '@/lib/layout-mode'
 import { CanvasRowProvider } from './strip/canvas-row-context'
 import { StripShell } from './strip/StripShell'
+import { StoragePolicyHost } from '@/components/workspace/storage-policy-host'
 
 export function AppShell() {
   // Settings > Appearance > Layout. 'strip' is the experimental column strip
@@ -55,6 +56,7 @@ export function AppShell() {
             </DocumentModalProvider>)}
           </SideViewProvider>
           <UploadTray />
+          <StoragePolicyHost />
           </LensFeedProvider>
         </ToolboxProvider>
       </AgentSessionProvider>

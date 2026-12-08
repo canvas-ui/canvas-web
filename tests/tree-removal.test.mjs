@@ -13,9 +13,23 @@ const targetCode = ts.transpileModule(serviceSource.statements.filter(node => ts
 const targets = { exports: {} }
 vm.runInNewContext(targetCode, targets)
 
+// The menu rows (components/common/context-menu) as the plain elements they
+// render to: a row is a button whose children are its icon and its label, and
+// a submenu is a collapsed button followed by its rows.
+const menuRows = {
+  MenuLevel: props => props.children,
+  MenuItem: props => ({ type: 'button', props: { onClick: props.onSelect, children: [props.icon, props.label] } }),
+  SubMenu: props => [{ type: 'button', props: { 'aria-expanded': false, children: [props.icon, props.label] } }, props.children],
+  MenuSeparator: () => ({ type: 'div', props: { role: 'separator' } }),
+  MenuLabel: props => ({ type: 'div', props }),
+  MenuNote: props => ({ type: 'div', props }),
+}
+const rowTypes = new Set(Object.values(menuRows))
+
 function children(element) {
   if (Array.isArray(element)) return element.flatMap(children)
   if (!element || typeof element !== 'object') return []
+  if (rowTypes.has(element.type)) return children(element.type(element.props))
   return [element, ...children(element.props?.children)]
 }
 
@@ -46,6 +60,7 @@ function setup() {
     '@/components/toolbox/add/upload-manager': {},
     '@/lib/layer-style': {}, './LayerIconPicker': {},
     '@/components/common/context-menu-shell': { ContextMenuShell: 'menu' },
+    '@/components/common/context-menu': menuRows,
     '@/components/common/action-menu': {},
     '@/services/workspace': targets.exports, '@/lib/tree-style': { useTreeAccordion: () => false }, '@/utils/color': {},
     '@/components/common/insert-kinds': { INSERT_KINDS: [] },
@@ -145,9 +160,9 @@ test('backend menu exposes one physical deletion and no virtual layer operations
   assert.ok(labels.includes('Delete from backend'))
   assert.ok(labels.includes('File into a tree…'))
   assert.ok(labels.includes('Copy to another backend…'))
-  for (const name of ['Remove', 'Remove recursive', 'Remove and purge documents', 'Remove, purge and destroy on backend', 'Lock layer', 'Unlock layer', 'Destroy layer', 'Sync folders into Directory']) assert.ok(!labels.includes(name), name)
+  for (const name of ['Remove', 'Remove with everything below', 'Lock', 'Unlock', 'Destroy layer', 'Layer', 'Mirror to', 'Copy to']) assert.ok(!labels.includes(name), name)
   menu.props.node = { ...menu.props.node, locked: true }
-  assert.ok(!buttons(menu).map(label).includes('Unlock layer'))
+  assert.ok(!buttons(menu).map(label).includes('Unlock'))
   menu.props.path = '/workspace/home'
   assert.ok(!buttons(menu).map(label).includes('Delete from backend'), 'backend root is not a folder deletion target')
 })
@@ -158,7 +173,7 @@ for (const treeName of ['context', 'directory']) {
     Object.assign(ui.props, { treeName, isBackendsTree: false })
     const menu = ui.open()
     const entries = buttons(menu)
-    assert.equal(entries.map(label).includes('Remove recursive'), treeName === 'context')
+    assert.equal(entries.map(label).includes('Remove with everything below'), treeName === 'context')
     const running = entries.find(b => label(b) === 'Remove').props.onClick()
     assert.equal(ui.requests[0].args[1], treeName === 'directory')
     ui.requests[0].resolve(true)
@@ -238,14 +253,23 @@ test('stale storage roots offer membership-only removal even with an obsolete sy
   assert.ok(!buttons(menu).some(button => label(button) === 'Remove stale backend entry'), 'loading or failed inventory is not evidence that a backend was removed')
 })
 
-test('a folder menu groups document kinds and Canvas under New, beside New folder', () => {
+test('a folder menu groups its rows into New, Automate, Import and export, and Layer', () => {
   const ui = setup()
   Object.assign(ui.props, { treeName: 'context', isBackendsTree: false, onAddDocument: () => {}, onNewCanvas: () => {} })
   const menu = ui.open()
   const entries = buttons(menu)
-  assert.ok(entries.some(b => b.props['aria-expanded'] === false), 'collapsed New group')
-  assert.ok(entries.map(label).includes('New folder here'))
-  assert.ok(!entries.map(label).includes('New canvas here…'), 'Canvas moved into New')
+  const groups = () => buttons(ui.open()).filter(b => b.props['aria-expanded'] === false).map(label)
+  assert.deepEqual(groups(), ['New'])
+  assert.ok(entries.map(label).includes('Folder'))
+  assert.ok(entries.map(label).includes('Canvas…'))
+  Object.assign(ui.props, {
+    onFileInto: () => {}, onDownloadRule: () => {}, onImportDocuments: async () => {}, onExportSubtree: async () => {}, onLockLayer: async () => true,
+    renderStorageMenu: (path) => ({ type: 'button', props: { 'aria-expanded': false, children: [`Mirror ${path}`] } }),
+  })
+  assert.deepEqual(groups(), ['New', 'Mirror /mail', 'Automate', 'Import and export', 'Layer'])
+  const labels = buttons(ui.open()).map(label)
+  for (const name of ['File into another folder…', 'Download what links point at…', 'Import documents…', 'Export subtree…', 'Lock']) assert.ok(labels.includes(name), name)
+  assert.ok(!labels.includes('Store on a backend…'), 'the storage submenus replace the single entry')
 })
 
 test('the backends tree offers New only on writable file folders', () => {

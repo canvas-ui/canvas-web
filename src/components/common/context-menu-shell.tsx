@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
+import { MenuLevel } from './context-menu'
 
 // Portal shell for coordinate-positioned context menus: a full-screen
 // dismiss overlay plus the menu itself, clamped into the viewport after
@@ -41,9 +42,10 @@ export function ContextMenuShell({ x, y, onClose, className, children }: {
       <div
         ref={menuRef}
         style={{ left: pos.x, top: pos.y }}
+        role="menu"
         className={cn('fixed z-menu max-h-viewport-modal overflow-y-auto', className, 'bg-popover text-popover-foreground')}
       >
-        {children}
+        <MenuLevel>{children}</MenuLevel>
       </div>
     </>,
     document.body,

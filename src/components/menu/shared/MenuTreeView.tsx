@@ -23,6 +23,7 @@ import {
 } from '@/lib/layer-style'
 import { LayerIconPicker } from './LayerIconPicker'
 import { ContextMenuShell } from '@/components/common/context-menu-shell'
+import { MenuItem, MenuLabel, MenuNote, MenuSeparator, SubMenu } from '@/components/common/context-menu'
 import { isTextInteraction, matchesShortcut } from '@/components/common/action-menu'
 import { findTreeNodeByPath, backendRemovalTarget, isStaleBackendRoot, imapFolderTarget, treeTypeForName, type Backend } from '@/services/workspace'
 import type { DocumentPasteSource } from '@/services/document-paste'
@@ -83,6 +84,9 @@ export interface MenuTreeViewProps {
   onFileInto?: (path: string) => void
   onStoreOnBackend?: (path: string) => void
   onDownloadRule?: (path: string) => void
+  // The "Mirror to" and "Copy to" rows of a tree folder (FolderStorageMenu),
+  // for hosts that know the workspace. `close` closes the menu.
+  renderStorageMenu?: (path: string, close: () => void) => React.ReactNode
   // Virtual trees only: title for the sync badge on nodes covered by an
   // enabled storage policy (e.g. "Mirrored to workspace:home:Invoices");
   // null/undefined = no badge.
@@ -207,6 +211,7 @@ interface CtxMenuProps {
   onFileInto?: MenuTreeViewProps['onFileInto']
   onStoreOnBackend?: MenuTreeViewProps['onStoreOnBackend']
   onDownloadRule?: MenuTreeViewProps['onDownloadRule']
+  renderStorageMenu?: MenuTreeViewProps['renderStorageMenu']
   onRenameBackendFolder?: MenuTreeViewProps['onRenameBackendFolder']
   onRestoreTrash?: MenuTreeViewProps['onRestoreTrash']
   onDiscardTrash?: MenuTreeViewProps['onDiscardTrash']
@@ -226,22 +231,23 @@ function CtxMenu({
   onStartInlineCreate, onChangeIcon, onNewCanvas, onAddDocument, onShareCanvas, onRemove, onRename,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
   onLock, onUnlock, onDestroy, onMerge, onSubtract, onMergeDown, onSubtractDown, onResyncBackend, canResyncBackend,
-  onFileInto, onStoreOnBackend, onDownloadRule,
+  onFileInto, onStoreOnBackend, onDownloadRule, renderStorageMenu,
   onRenameBackendFolder, onDeleteBackendFolder, onRestoreTrash, onDiscardTrash,
   onCopy, onCut, onPaste,
   pastedDocumentIds, onPasteDocuments,
   isPinned, onTogglePin,
 }: CtxMenuProps) {
 
-  // "New ›" entries: database documents in context/directory trees, files on
-  // writable file backends. Message (not filed by path) and Folder (its own
-  // top-level item) stay out.
-  const [newOpen, setNewOpen] = useState(false)
+  // "New ›" entries: a folder, database documents in context/directory trees,
+  // files on writable file backends, a canvas. Message is not filed by path.
   const newKinds: InsertKind[] = !onAddDocument ? []
     : isBackendsTree ? (fileBackendTarget(path, true) ? ['plaintext', 'file'] : [])
       : ['note', 'link', 'todo', 'event', 'identity', 'sketch', 'file', 'existing']
   const newEntries = INSERT_KINDS.filter(k => newKinds.includes(k.kind))
   const canNewCanvas = !!onNewCanvas && !isBackendsTree
+  // Not inside the read-only backends tree, except under a writable file
+  // backend, where it creates a real directory (the server mirrors it).
+  const canNewFolder = !isBackendsTree || !!fileBackendTarget(path, isBackendsTree)
 
   const canMergeSubtract = sourceLayer && targetLayers.size > 0 && sourceLayer.path === path
   // Root has no bitmap, canvases are views, top-level paths have no ancestors.
@@ -251,256 +257,138 @@ function CtxMenu({
     sourceLayer.path === path || targetLayers.has(path)
   )
 
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: () => Promise<void> | void) => {
     onClose()
     try { await fn() } catch (err) { alert(err instanceof Error ? err.message : String(err)) }
   }
-
-  const item = (icon: React.ReactNode, label: string, fn: () => Promise<void>, danger = false) => (
-    <button
-      type="button"
-      className={cn(
-        'flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left',
-        danger && 'text-destructive hover:bg-destructive/10',
-      )}
-      onClick={() => run(fn)}
-    >
-      {icon}
-      {label}
-    </button>
+  const item = (icon: React.ReactNode, label: string, fn: () => Promise<void> | void, danger = false) => (
+    <MenuItem key={label} icon={icon} label={label} danger={danger} onSelect={() => run(fn)} />
   )
+  const ICON = 'h-3 w-3 shrink-0'
+  const name = node.label || node.name
 
   if (isBackendsTree && node.metadata?.backendTrash) return (
     <ContextMenuShell x={x} y={y} onClose={onClose} className="min-w-44 rounded-md border bg-popover p-1 shadow-elevation-3">
-      {onShowContent && item(<Trash2 className="h-3 w-3" />, 'Open Trash', async () => onShowContent(path))}
-      {path !== '/Trash' && onRestoreTrash && item(<RotateCcw className="h-3 w-3" />, 'Restore original paths', () => onRestoreTrash(path))}
-      {path !== '/Trash' && onDiscardTrash && item(<Trash2 className="h-3 w-3" />, 'Empty Trash', () => onDiscardTrash(path), true)}
+      {onShowContent && item(<Trash2 className={ICON} />, 'Open Trash', () => onShowContent(path))}
+      {path !== '/Trash' && onRestoreTrash && item(<RotateCcw className={ICON} />, 'Restore original paths', () => onRestoreTrash(path))}
+      {path !== '/Trash' && onDiscardTrash && item(<Trash2 className={ICON} />, 'Empty Trash', () => onDiscardTrash(path), true)}
     </ContextMenuShell>
   )
+
+  const isFolder = node.type !== 'canvas'
+  const backendFolder = isBackendsTree && !!backendNameForPath(path, isBackendsTree)
+  const canRescan = !!onResyncBackend && (canResyncBackend?.(path) ?? backendFolder)
+  // Where what arrives in this folder also goes.
+  const storageMenu = !isBackendsTree && isFolder && path !== '/' ? renderStorageMenu?.(path, onClose) : null
+  const automation = isBackendsTree
+    ? (backendFolder ? [
+        onFileInto && item(<FolderSymlink className={ICON} />, 'File into a tree…', () => onFileInto(path)),
+        onStoreOnBackend && item(<HardDrive className={ICON} />, 'Copy to another backend…', () => onStoreOnBackend(path)),
+      ] : [])
+    : (path !== '/' ? [
+        onFileInto && isFolder && item(<FolderSymlink className={ICON} />, 'File into another folder…', () => onFileInto(path)),
+        // Without the storage submenus this is the way to a storage placement.
+        onStoreOnBackend && isFolder && !storageMenu && item(<FolderSync className={ICON} />, 'Store on a backend…', () => onStoreOnBackend(path)),
+        onDownloadRule && item(<Download className={ICON} />, 'Download what links point at…', () => onDownloadRule(path)),
+      ] : [])
+  const automationRows = automation.filter(Boolean)
+
+  const canRenameFolder = !!onRenameBackendFolder && !!fileBackendTarget(path, isBackendsTree)?.key
+  const canRename = path !== '/' && !node.locked && !!onRename && !isBackendsTree
+  const transfer = [
+    onImportDocuments && item(<FolderTree className={ICON} />, 'Import documents…', () => onImportDocuments(path)),
+    onExportDocuments && item(<Download className={ICON} />, 'Export documents…', () => onExportDocuments(path)),
+    onImportSubtree && !isBackendsTree && isFolder && item(<FolderTree className={ICON} />, 'Import subtree here…', () => onImportSubtree(path)),
+    onExportSubtree && isFolder && item(<Download className={ICON} />, 'Export subtree…', () => onExportSubtree(path)),
+  ].filter(Boolean)
+
+  const hasLayerMenu = !isBackendsTree && !!(onLock || onUnlock || onDestroy || canPathBitmapOps || canMergeSubtract || hasLayerSel)
+  const canRemove = !isBackendsTree && path !== '/' && !node.locked && !!onRemove
+  const canDeleteFromBackend = !!onDeleteBackendFolder && isBackendsTree && !!backendRemovalTarget(path, backends)
+  const canRemoveStale = !!onRemove && isBackendsTree && isStaleBackendRoot(path, backends)
 
   return (
     <ContextMenuShell
       x={x}
       y={y}
       onClose={onClose}
-      className="min-w-[11rem] rounded-md border bg-popover p-1 shadow-elevation-3"
+      className="min-w-[12rem] rounded-md border bg-popover p-1 shadow-elevation-3"
     >
-        {/* Show layer content — workspace tree only */}
-        {onShowContent && item(<Eye className="w-3 h-3" />, 'Show layer content', async () => {
-          onShowContent(path, node.id || undefined)
+        {onShowContent && item(<Eye className={ICON} />, 'Open', () => onShowContent(path, node.id || undefined))}
+        {onOpenToSide && item(<Eye className={ICON} />, 'Open to the side', () => onOpenToSide(path))}
+        {node.type === 'canvas' && onShareCanvas && item(<Share2 className={ICON} />, 'Share canvas', async () => { await onShareCanvas(path) })}
+        {(onShowContent || onOpenToSide) && <MenuSeparator />}
+
+        {(canNewFolder || newEntries.length > 0 || canNewCanvas) && (
+          <SubMenu id="new" icon={<Plus className={ICON} />} label="New">
+            {canNewFolder && item(<Plus className={ICON} />, 'Folder', () => onStartInlineCreate(path))}
+            {canNewFolder && (newEntries.length > 0 || canNewCanvas) && <MenuSeparator />}
+            {newEntries.map(({ kind, label, icon: KindIcon }) => (
+              <MenuItem
+                key={kind} icon={<KindIcon className={ICON} />} label={kind === 'existing' ? 'Existing document…' : `${label}…`}
+                onSelect={() => { onAddDocument?.(path, kind); onClose() }}
+              />
+            ))}
+            {canNewCanvas && item(<LayoutDashboard className={cn(ICON, 'text-primary')} />, 'Canvas…', () => onNewCanvas?.(path))}
+          </SubMenu>
+        )}
+
+        {storageMenu}
+        {automationRows.length > 0 && (
+          <SubMenu id="automation" icon={<FolderSymlink className={ICON} />} label="Automate">
+            {automationRows}
+          </SubMenu>
+        )}
+        {canRescan && item(<RefreshCw className={ICON} />, 'Rescan backend', async () => { await onResyncBackend!(path) })}
+
+        <MenuSeparator />
+
+        {canRenameFolder && item(<Edit2 className={ICON} />, 'Rename', async () => {
+          const cur = path.split('/').pop() || ''
+          const n = prompt('New folder name:', cur)
+          if (!n || n === cur) return
+          await onRenameBackendFolder!(path, n)
         })}
-        {onOpenToSide && item(<Eye className="w-3 h-3" />, 'Open to the side', async () => {
-          onOpenToSide(path)
+        {canRename && item(<Edit2 className={ICON} />, 'Rename', async () => {
+          const cur = path.split('/').pop() || ''
+          const n = prompt('New name:', cur)
+          if (!n || n === cur) return
+          await onRename!(path, n)
         })}
-
-        {(onShowContent || onOpenToSide) && <div className="my-1 h-px bg-border" />}
-
-        {node.type === 'canvas' && onShareCanvas && item(
-          <Share2 className="w-3 h-3" />,
-          'Share canvas',
-          async () => { await onShareCanvas(path) },
-        )}
-
-        {node.type === 'canvas' && onShareCanvas && <div className="my-1 h-px bg-border" />}
-
-        {/* Rescan the backend source of this folder. */}
-        {onResyncBackend && (canResyncBackend?.(path) ?? !!backendNameForPath(path, isBackendsTree)) && (
-          <>
-            {item(<RefreshCw className="w-3 h-3" />, 'Rescan backend', async () => {
-              await onResyncBackend(path)
-            })}
-            <div className="my-1 h-px bg-border" />
-          </>
-        )}
-
-        {/* Placement: where what arrives in this folder also goes. */}
-        {isBackendsTree && backendNameForPath(path, isBackendsTree) && (onFileInto || onStoreOnBackend) && (
-          <>
-            {onFileInto && item(<FolderSymlink className="w-3 h-3" />, 'File into a tree…', async () => {
-              onFileInto(path)
-            })}
-            {onStoreOnBackend && item(<HardDrive className="w-3 h-3" />, 'Copy to another backend…', async () => {
-              onStoreOnBackend(path)
-            })}
-            <div className="my-1 h-px bg-border" />
-          </>
-        )}
-        {!isBackendsTree && (onFileInto || onStoreOnBackend || onDownloadRule) && path !== '/' && (
-          <>
-            {onStoreOnBackend && node.type !== 'canvas' && item(<FolderSync className="w-3 h-3" />, 'Store on a backend…', async () => {
-              onStoreOnBackend(path)
-            })}
-            {onFileInto && node.type !== 'canvas' && item(<FolderSymlink className="w-3 h-3" />, 'File into another folder…', async () => {
-              onFileInto(path)
-            })}
-            {onDownloadRule && item(<Download className="w-3 h-3" />, 'Create download rule…', async () => {
-              onDownloadRule(path)
-            })}
-            <div className="my-1 h-px bg-border" />
-          </>
-        )}
-
-        {/* New folder — inline. Hidden inside the read-only backends tree,
-            EXCEPT under a writable file backend (/file/<addr>), where it
-            creates a real directory on the backend (server mirrors it). */}
-        {(!isBackendsTree || fileBackendTarget(path, isBackendsTree)) && (
-          <button
-            type="button"
-            className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
-            onClick={() => { onStartInlineCreate(path); onClose() }}
-          >
-            <Plus className="w-3 h-3" />
-            New folder here
-          </button>
-        )}
-
-        {/* New › — documents open the add panel at this path; a canvas opens
-            the create form in the content area (it captures the current
-            view). Expands in place so it works the same on touch. */}
-        {(newEntries.length > 0 || canNewCanvas) && (
-          <>
-            <button
-              type="button"
-              aria-expanded={newOpen}
-              className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
-              onClick={() => setNewOpen(o => !o)}
-            >
-              <Plus className="w-3 h-3" />
-              <span className="flex-1">New</span>
-              {newOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            </button>
-            {newOpen && (
-              <div className="ml-3 border-l pl-1">
-                {newEntries.map(({ kind, label, icon: KindIcon }) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
-                    onClick={() => { onAddDocument?.(path, kind); onClose() }}
-                  >
-                    <KindIcon className="w-3 h-3" />
-                    {kind === 'existing' ? 'Existing document…' : `${label}…`}
-                  </button>
-                ))}
-                {canNewCanvas && (
-                  <button
-                    type="button"
-                    className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
-                    onClick={() => { onNewCanvas?.(path); onClose() }}
-                  >
-                    <LayoutDashboard className="w-3 h-3 text-primary" />
-                    Canvas…
-                  </button>
-                )}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* Rename / delete a file-backend folder (real fs dir). Only on
-            subfolders — never the backend root node itself. */}
-        {onRenameBackendFolder && fileBackendTarget(path, isBackendsTree)?.key && item(
-          <Edit2 className="w-3 h-3" />, 'Rename folder', async () => {
-            const cur = path.split('/').pop() || ''
-            const n = prompt('New folder name:', cur)
-            if (!n || n === cur) return
-            await onRenameBackendFolder(path, n)
-          },
-        )}
-        {onDeleteBackendFolder && isBackendsTree && backendRemovalTarget(path, backends) && item(
-          <Trash2 className="w-3 h-3" />, 'Delete from backend', async () => {
-            if (confirm(`Delete folder "${path.split('/').pop()}" and its contents from the backend?`)) await onDeleteBackendFolder(path)
-          }, true,
-        )}
-        {onRemove && isBackendsTree && isStaleBackendRoot(path, backends) && item(
-          <Trash2 className="w-3 h-3" />, 'Remove stale backend entry', async () => {
-            if (confirm(`Remove "${node.label || node.name}" from the Backends tree? Documents and stored files are kept.`)) await onRemove(path, true)
-          }, true,
-        )}
-
-        {/* Pin / Unpin — the folder joins the workspace's Pins tab (M2) as a
-            task-container tile. Any folder, any tree; not the root. */}
+        {path !== '/' && onChangeIcon && item(<Palette className={ICON} />, 'Change icon', () => onChangeIcon())}
+        {/* The folder joins the workspace's Pins tab (M2) as a task-container tile. */}
         {path !== '/' && onTogglePin && item(
-          isPinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />,
+          isPinned ? <PinOff className={ICON} /> : <Pin className={ICON} />,
           isPinned ? 'Unpin' : 'Pin',
           async () => { await onTogglePin() },
         )}
 
-        {path !== '/' && onChangeIcon && (
-          <button
-            type="button"
-            className="flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left"
-            onClick={() => { onChangeIcon(); onClose() }}
-          >
-            <Palette className="w-3 h-3" />
-            Change icon
-          </button>
-        )}
+        <MenuSeparator />
 
-        {/* Generic rename — not in the backends tree (folder renames on
-            writable file backends use "Rename folder" above). */}
-        {path !== '/' && !node.locked && onRename && !isBackendsTree && item(<Edit2 className="w-3 h-3" />, 'Rename', async () => {
-          const cur = path.split('/').pop() || ''
-          const n = prompt('New name:', cur)
-          if (!n || n === cur) return
-          await onRename(path, n)
-        })}
-
-        <div className="my-1 h-px bg-border" />
-
-        {/* Clipboard — Copy out of the backends tree is allowed (cherry-picking
-            documents into context/directory trees); Cut and pasting INTO the
-            backends tree are not (it mirrors backend storage). */}
-        {item(<Copy className="w-3 h-3" />, 'Copy', async () => onCopy(path))}
-        {!isBackendsTree && item(<Scissors className="w-3 h-3" />, 'Cut', async () => onCut(path))}
-        {clipboard && !isBackendsTree && item(
-          <Clipboard className="w-3 h-3" />,
-          `Paste (${clipboard.mode})`,
-          async () => onPaste(path),
-        )}
+        {/* Copy out of the backends tree is allowed (cherry-picking documents
+            into context/directory trees); Cut and pasting INTO it are not. */}
+        {item(<Copy className={ICON} />, 'Copy', () => onCopy(path))}
+        {!isBackendsTree && item(<Scissors className={ICON} />, 'Cut', () => onCut(path))}
+        {clipboard && !isBackendsTree && item(<Clipboard className={ICON} />, `Paste (${clipboard.mode})`, () => onPaste(path))}
         {pastedDocumentIds && pastedDocumentIds.length > 0 && onPasteDocuments && acceptsDocuments(path, isBackendsTree) && item(
-          <Clipboard className="w-3 h-3" />,
+          <Clipboard className={ICON} />,
           imapFolderTarget(path) && isBackendsTree ? `Move ${pastedDocumentIds.length} message(s) here` : `Paste ${pastedDocumentIds.length} document(s)`,
           async () => { await onPasteDocuments(path, pastedDocumentIds) },
         )}
-
-        {/* Portable document records and tree structure */}
-        {onImportDocuments && item(<FolderTree className="w-3 h-3" />, 'Import documents…', () => onImportDocuments(path))}
-        {onExportDocuments && item(<Download className="w-3 h-3" />, 'Export documents…', () => onExportDocuments(path))}
-        {(onExportSubtree || onImportSubtree) && <div className="my-1 h-px bg-border" />}
-        {onExportSubtree && node.type !== 'canvas' && item(<Download className="w-3 h-3" />, 'Export subtree…', () => onExportSubtree(path))}
-        {onImportSubtree && !isBackendsTree && node.type !== 'canvas' && item(<FolderTree className="w-3 h-3" />, 'Import subtree here…', () => onImportSubtree(path))}
-
-        {/* Context removal may preserve children; directory removal includes them. */}
-        {!isBackendsTree && path !== '/' && !node.locked && onRemove && (
-          <>
-            <div className="my-1 h-px bg-border" />
-            {item(<Trash2 className="w-3 h-3" />, 'Remove', async () => {
-              if (confirm(`Remove "${path}"${isDirectoryTree ? ' and all children' : ''}?`)) await onRemove(path, isDirectoryTree)
-            }, true)}
-            {!isDirectoryTree && item(<Trash2 className="w-3 h-3" />, 'Remove recursive', async () => {
-              if (confirm(`Remove "${path}" and all children?`)) await onRemove(path, true)
-            }, true)}
-          </>
+        {transfer.length > 0 && (
+          <SubMenu id="transfer" icon={<Download className={ICON} />} label="Import and export">
+            {transfer}
+          </SubMenu>
         )}
 
-        {/* Lock / unlock / destroy */}
-        {!isBackendsTree && (onLock || onUnlock || onDestroy) && (
-          <>
-            <div className="my-1 h-px bg-border" />
+        {hasLayerMenu && (
+          <SubMenu id="layer" icon={<Layers className={ICON} />} label="Layer">
             {node.locked
-              ? (onUnlock && item(<Unlock className="w-3 h-3" />, 'Unlock layer', async () => {
-                  await onUnlock(node.id)
-                }))
-              : (onLock && item(<Lock className="w-3 h-3" />, 'Lock layer', async () => {
-                  await onLock(node.id)
-                }))
-            }
+              ? (onUnlock && item(<Unlock className={ICON} />, 'Unlock', async () => { await onUnlock(node.id) }))
+              : (onLock && item(<Lock className={ICON} />, 'Lock', async () => { await onLock(node.id) }))}
             {node.locked && node.lockedBy && node.lockedBy.length > 0 && (
               <>
-                <div className="px-3 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                  Locked by
-                </div>
+                <MenuLabel>Locked by</MenuLabel>
                 {node.lockedBy.map(holder => (
                   <div key={holder} className="flex items-center justify-between gap-2 px-3 py-1 text-xs">
                     <span className="truncate" title={holder}>{holder}</span>
@@ -509,64 +397,74 @@ function CtxMenu({
                         type="button"
                         title={`Remove lock held by ${holder}`}
                         className="shrink-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => run(async () => { await onUnlock(node.id, holder) })}
+                        onClick={() => { void run(async () => { await onUnlock(node.id, holder) }) }}
                       >
-                        <Unlock className="w-3 h-3" />
+                        <Unlock className={ICON} />
                       </button>
                     )}
                   </div>
                 ))}
               </>
             )}
-            {path !== '/' && !node.locked && onDestroy && item(
-              <Trash2 className="w-3 h-3" />, 'Destroy layer', async () => {
-                if (confirm(`Permanently destroy layer "${node.label || node.name}" and its bitmap?`))
-                  await onDestroy(node.id)
-              }, true
+
+            {/* The leaf of THIS path is the source, its ancestors the targets. */}
+            {canPathBitmapOps && (
+              <>
+                <MenuSeparator />
+                {onMergeDown && item(<ArrowDownToLine className={ICON} />, 'Merge down (into ancestors)', async () => {
+                  if (!confirm(`Merge "${name}" into every layer above it on\n${path}\n\nAfter this, ${path} lists its documents.`)) return
+                  await onMergeDown(path)
+                })}
+                {onSubtractDown && item(<ArrowUpFromLine className={ICON} />, 'Subtract from ancestors', async () => {
+                  if (!confirm(`Remove "${name}"'s documents from every layer above it on\n${path}\n\nUndo of "Merge down". Documents an ancestor holds for other reasons are removed from it too.`)) return
+                  await onSubtractDown(path)
+                })}
+              </>
             )}
-          </>
+
+            {/* Merge / subtract into an explicit ⌃-click selection. */}
+            {canMergeSubtract && (
+              <>
+                <MenuSeparator />
+                {onMerge && item(<Layers className={ICON} />, `Merge into ${targetLayers.size} selected`, async () => {
+                  if (!confirm(`Merge "${path}" (source) INTO:\n${Array.from(targetLayers.keys()).join('\n')}\n\nThe selected layers gain this layer's documents. This layer is unchanged.`)) return
+                  await onMerge(node.id, Array.from(targetLayers.values()))
+                })}
+                {onSubtract && item(<Layers className={ICON} />, `Subtract from ${targetLayers.size} selected`, async () => {
+                  if (!confirm(`Subtract "${path}" (source) FROM:\n${Array.from(targetLayers.keys()).join('\n')}\n\nThe selected layers lose this layer's documents. This layer is unchanged.`)) return
+                  await onSubtract(node.id, Array.from(targetLayers.values()))
+                })}
+              </>
+            )}
+            {hasLayerSel && !canMergeSubtract && (
+              <MenuNote>This is a target. Right-click the source ({sourceLayer?.path}) to merge or subtract.</MenuNote>
+            )}
+
+            {path !== '/' && !node.locked && onDestroy && (
+              <>
+                <MenuSeparator />
+                {item(<Trash2 className={ICON} />, 'Destroy layer', async () => {
+                  if (confirm(`Permanently destroy layer "${name}" and its bitmap?`)) await onDestroy(node.id)
+                }, true)}
+              </>
+            )}
+          </SubMenu>
         )}
 
-        {/* Layer: path-scoped merge / subtract (no multi-select needed). The
-            leaf of THIS path is the source, its ancestors the targets. */}
-        {canPathBitmapOps && (
-          <>
-            <div className="my-1 h-px bg-border" />
-            {onMergeDown && item(<ArrowDownToLine className="w-3 h-3" />, 'Merge down (into ancestors)', async () => {
-              if (!confirm(`Merge "${node.label || node.name}" into every layer above it on\n${path}\n\nAfter this, ${path} lists its documents.`)) return
-              await onMergeDown(path)
-            })}
-            {onSubtractDown && item(<ArrowUpFromLine className="w-3 h-3" />, 'Subtract from ancestors', async () => {
-              if (!confirm(`Remove "${node.label || node.name}"'s documents from every layer above it on\n${path}\n\nUndo of "Merge down". Documents an ancestor holds for other reasons are removed from it too.`)) return
-              await onSubtractDown(path)
-            })}
-          </>
-        )}
-
-        {/* Layer: merge / subtract into an explicit ⌃-click selection */}
-        {canMergeSubtract && (
-          <>
-            <div className="my-1 h-px bg-border" />
-            {onMerge && item(<Layers className="w-3 h-3" />, `Merge this layer into ${targetLayers.size} selected`, async () => {
-              if (!confirm(`Merge "${path}" (source) INTO:\n${Array.from(targetLayers.keys()).join('\n')}\n\nThe selected layers gain this layer's documents. This layer is unchanged.`)) return
-              await onMerge(node.id, Array.from(targetLayers.values()))
-            })}
-            {onSubtract && item(<Layers className="w-3 h-3" />, `Subtract this layer from ${targetLayers.size} selected`, async () => {
-              if (!confirm(`Subtract "${path}" (source) FROM:\n${Array.from(targetLayers.keys()).join('\n')}\n\nThe selected layers lose this layer's documents. This layer is unchanged.`)) return
-              await onSubtract(node.id, Array.from(targetLayers.values()))
-            })}
-          </>
-        )}
-
-        {hasLayerSel && !canMergeSubtract && (
-          <>
-            <div className="my-1 h-px bg-border" />
-            <div className="px-3 py-1.5 text-[10px] text-muted-foreground italic">
-              This is a target. Right-click the source ({sourceLayer?.path}) to merge/subtract
-            </div>
-          </>
-        )}
-
+        {(canRemove || canDeleteFromBackend || canRemoveStale) && <MenuSeparator />}
+        {/* Context removal may preserve children; directory removal includes them. */}
+        {canRemove && item(<Trash2 className={ICON} />, 'Remove', async () => {
+          if (confirm(`Remove "${path}"${isDirectoryTree ? ' and all children' : ''}?`)) await onRemove!(path, isDirectoryTree)
+        }, true)}
+        {canRemove && !isDirectoryTree && item(<Trash2 className={ICON} />, 'Remove with everything below', async () => {
+          if (confirm(`Remove "${path}" and all children?`)) await onRemove!(path, true)
+        }, true)}
+        {canDeleteFromBackend && item(<Trash2 className={ICON} />, 'Delete from backend', async () => {
+          if (confirm(`Delete folder "${path.split('/').pop()}" and its contents from the backend?`)) await onDeleteBackendFolder!(path)
+        }, true)}
+        {canRemoveStale && item(<Trash2 className={ICON} />, 'Remove stale backend entry', async () => {
+          if (confirm(`Remove "${name}" from the Backends tree? Documents and stored files are kept.`)) await onRemove!(path, true)
+        }, true)}
     </ContextMenuShell>
   )
 }
@@ -1059,7 +957,7 @@ function CardNode({
 
 export function MenuTreeView({
   root, expansionState, workspaceId, treeName = 'context', isBackendsTree = false, onRestoreTrash, onDiscardTrash, selectedPath, pendingPath, onSelect, isLoading = false, readOnly = false,
-  onFileInto, onStoreOnBackend, onDownloadRule, policyBadgeFor,
+  onFileInto, onStoreOnBackend, onDownloadRule, renderStorageMenu, policyBadgeFor,
   rootLabel, contentPath, onShowContent, onOpenToSide, onAltSelect,
   onInsertPath, onNewCanvas, onAddDocument, onShareCanvas, onRemovePath, onRenamePath, onMovePath, onCopyPath,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
@@ -1697,6 +1595,7 @@ export function MenuTreeView({
           onFileInto={readOnly ? undefined : onFileInto}
           onStoreOnBackend={readOnly ? undefined : onStoreOnBackend}
           onDownloadRule={readOnly ? undefined : onDownloadRule}
+          renderStorageMenu={readOnly ? undefined : renderStorageMenu}
           onRenameBackendFolder={onRenameBackendFolder}
           onDeleteBackendFolder={!readOnly && onDeleteBackendFolder && ![...removingPaths.keys()].some(p => p === ctxMenu.path || p.startsWith(ctxMenu.path + '/') || ctxMenu.path.startsWith(p + '/')) ? path => handleRemovePath(path, true) : undefined}
           onCopy={path => copyPath(path, 'copy')}

@@ -2,12 +2,13 @@ import { backendTrashLocation } from '@/lib/backend-trash'
 import { restoreBackendTrashPath, discardBackendTrashPath } from '@/services/backend-trash'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clipboard, Copy, Download, Edit2, Eye, FolderOpen, FolderSymlink, FolderSync, HardDrive, Pin, PinOff, Plus, Trash2, RotateCcw } from 'lucide-react'
+import { Clipboard, Copy, Download, Edit2, Eye, FolderOpen, FolderSymlink, HardDrive, Pin, PinOff, Plus, Trash2, RotateCcw } from 'lucide-react'
 import { ContextMenuShell } from '@/components/common/context-menu-shell'
+import { MenuItem, MenuSeparator, SubMenu } from '@/components/common/context-menu'
+import { FolderStorageMenu } from '@/components/workspace/folder-storage-menu'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
-import { backendFolderTarget, backendRemovalTarget, listBackends, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, type WorkspacePin, type Backend } from '@/services/workspace'
+import { backendFolderTarget, backendRemovalTarget, listBackends, treeTypeForName, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, type WorkspacePin, type Backend } from '@/services/workspace'
 import { downloadRuleLink, placementLink } from '@/lib/automation-links'
-import { cn } from '@/lib/utils'
 
 // Right-click menu for the folder tiles/chips/rows in the content area of a
 // directory-type tree (directory + backends). The sidebar's tree menu is not
@@ -57,22 +58,12 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
   }
 
   const item = (icon: ReactNode, label: string, fn: () => Promise<unknown> | unknown, danger = false) => (
-    <button
-      type="button"
-      className={cn(
-        'flex items-center gap-2 w-full px-3 py-1.5 text-xs hover:bg-accent rounded-sm text-left',
-        danger && 'text-destructive hover:bg-destructive/10',
-      )}
-      onClick={() => run(fn)}
-    >
-      {icon}
-      {label}
-    </button>
+    <MenuItem key={label} icon={icon} label={label} danger={danger} onSelect={() => run(fn)} />
   )
-  const sep = <div className="my-1 h-px bg-border" />
 
   // Placement is set up in Automation, starting from this folder.
   const folder = `${treeName === 'context' ? 'ctx' : treeName === 'directory' ? 'dir' : treeName}:${path}`
+  const treeType = treeTypeForName(treeName)
 
   const askName = (label: string, current = '') => {
     const n = prompt(label, current)?.trim()
@@ -86,42 +77,50 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
     {trash.backend && item(<Trash2 className="h-3 w-3" />, 'Empty Trash', () => discardBackendTrashPath(workspaceName, path), true)}
   </ContextMenuShell>
 
+  const canWrite = !isBackends || !!backendFolder
+  const transfer = [
+    ops.onImportDocuments && item(<Plus className="w-3 h-3" />, 'Import documents…', () => ops.onImportDocuments!(path)),
+    ops.onExportDocuments && item(<Download className="w-3 h-3" />, 'Export documents…', () => ops.onExportDocuments!(path)),
+  ].filter(Boolean)
+
   return (
-    <ContextMenuShell x={x} y={y} onClose={onClose} className="min-w-[11rem] rounded-md border bg-popover p-1 shadow-elevation-3">
+    <ContextMenuShell x={x} y={y} onClose={onClose} className="min-w-[12rem] rounded-md border bg-popover p-1 shadow-elevation-3">
       {item(<FolderOpen className="w-3 h-3" />, 'Open', () => onOpen(path))}
       {onOpenToSide && item(<Eye className="w-3 h-3" />, 'Open to the side', () => onOpenToSide(path))}
-      {sep}
+      <MenuSeparator />
 
-      {isBackends ? (
-        backendFolder && (
-          <>
-            {item(<Plus className="w-3 h-3" />, 'New folder here', async () => {
-              const n = askName('New folder name:')
-              if (n) await ops.onCreateBackendFolder?.(path, n)
-            })}
-            {backendFolder.key && item(<Edit2 className="w-3 h-3" />, 'Rename folder', async () => {
-              const n = askName('New folder name:', name)
-              if (n) await ops.onRenameBackendFolder?.(path, n)
-            })}
-            {item(<FolderSymlink className="w-3 h-3" />, 'File into a tree…', () => navigate(placementLink(workspaceName, folder, 'virtual')))}
-            {item(<HardDrive className="w-3 h-3" />, 'Copy to another backend…', () => navigate(placementLink(workspaceName, folder, 'backend')))}
-          </>
-        )
-      ) : (
-        <>
-          {item(<Plus className="w-3 h-3" />, 'New folder here', async () => {
-            const n = askName('New folder name:')
-            if (n) await ops.onInsertPath(`${path === '/' ? '' : path}/${n}`)
-          })}
-          {item(<Edit2 className="w-3 h-3" />, 'Rename', async () => {
-            const n = askName('New name:', name)
-            if (n) await ops.onRenamePath(path, n)
-          })}
-          {item(<FolderSync className="w-3 h-3" />, 'Store on a backend…', () => navigate(placementLink(workspaceName, folder, 'backend')))}
-          {item(<FolderSymlink className="w-3 h-3" />, 'File into another folder…', () => navigate(placementLink(workspaceName, folder, 'virtual')))}
-          {item(<Download className="w-3 h-3" />, 'Create download rule…', () => navigate(downloadRuleLink(workspaceName, folder)))}
-        </>
+      {canWrite && item(<Plus className="w-3 h-3" />, 'New folder', async () => {
+        const n = askName('New folder name:')
+        if (!n) return
+        if (isBackends) await ops.onCreateBackendFolder?.(path, n)
+        else await ops.onInsertPath(`${path === '/' ? '' : path}/${n}`)
+      })}
+      {!isBackends && path !== '/' && (
+        <FolderStorageMenu workspaceId={workspaceName} tree={treeType} path={path} onClose={onClose} />
       )}
+      {(!isBackends || backendFolder) && (
+        <SubMenu id="automation" icon={<FolderSymlink className="w-3 h-3" />} label="Automate">
+          {isBackends ? (
+            <>
+              {item(<FolderSymlink className="w-3 h-3" />, 'File into a tree…', () => navigate(placementLink(workspaceName, folder, 'virtual')))}
+              {item(<HardDrive className="w-3 h-3" />, 'Copy to another backend…', () => navigate(placementLink(workspaceName, folder, 'backend')))}
+            </>
+          ) : (
+            <>
+              {item(<FolderSymlink className="w-3 h-3" />, 'File into another folder…', () => navigate(placementLink(workspaceName, folder, 'virtual')))}
+              {item(<Download className="w-3 h-3" />, 'Download what links point at…', () => navigate(downloadRuleLink(workspaceName, folder)))}
+            </>
+          )}
+        </SubMenu>
+      )}
+      <MenuSeparator />
+
+      {(isBackends ? !!backendFolder?.key : true) && item(<Edit2 className="w-3 h-3" />, 'Rename', async () => {
+        const n = askName(isBackends ? 'New folder name:' : 'New name:', name)
+        if (!n) return
+        if (isBackends) await ops.onRenameBackendFolder?.(path, n)
+        else await ops.onRenamePath(path, n)
+      })}
       {pin !== undefined && item(
         pin ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />,
         pin ? 'Unpin' : 'Pin',
@@ -131,21 +130,22 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
           window.dispatchEvent(new CustomEvent('workspace:tree:refresh', { detail: { workspaceName } }))
         },
       )}
+      <MenuSeparator />
 
-      {sep}
-      {ops.onImportDocuments && item(<Plus className="w-3 h-3" />, 'Import documents…', () => ops.onImportDocuments!(path))}
-      {ops.onExportDocuments && item(<Download className="w-3 h-3" />, 'Export documents…', () => ops.onExportDocuments!(path))}
-      {item(<Copy className="w-3 h-3" />, 'Copy path' , () => navigator.clipboard?.writeText(path))}
-      {(!isBackends || backendFolder) && onPasteDocuments && pastedDocumentIds && pastedDocumentIds.length > 0 && item(
+      {item(<Copy className="w-3 h-3" />, 'Copy path', () => navigator.clipboard?.writeText(path))}
+      {canWrite && onPasteDocuments && pastedDocumentIds && pastedDocumentIds.length > 0 && item(
         <Clipboard className="w-3 h-3" />,
         `Paste ${pastedDocumentIds.length} document(s)`,
         () => onPasteDocuments(path, pastedDocumentIds),
+      )}
+      {transfer.length > 0 && (
+        <SubMenu id="transfer" icon={<Download className="w-3 h-3" />} label="Import and export">{transfer}</SubMenu>
       )}
 
       {isBackends ? (
         removableFolder && (
           <>
-            {sep}
+            <MenuSeparator />
             {item(<Trash2 className="w-3 h-3" />, 'Delete from backend', async () => {
               if (confirm(`Delete folder "${name}" and its contents from the backend?`)) await ops.onDeleteBackendFolder?.(path)
             }, true)}
@@ -153,7 +153,7 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
         )
       ) : (
         <>
-          {sep}
+          <MenuSeparator />
           {item(<Trash2 className="w-3 h-3" />, 'Remove', async () => {
             if (confirm(`Remove "${path}" and all children?`)) await ops.onRemovePath(path, true)
           }, true)}
