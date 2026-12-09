@@ -27,6 +27,7 @@ import { DRAWING_SCHEMA, EVENT_SCHEMA, NOTE_SCHEMA } from '@/components/renderer
 import { EventDocumentEditor } from '@/components/toolbox/applets/calendar/EventDocumentEditor'
 import { isTextBackedFile } from '@/lib/text-document'
 import { DownloadLinkDialog } from '@/components/common/DownloadLinkDialog'
+import { linkUrlOf } from '@/lib/link-url'
 import type { Document } from '@/types/workspace'
 
 interface TabProps {
@@ -46,8 +47,8 @@ export function ViewTab({ document, workspaceId, initialEdit = false, onChanged 
   // Every non-public document is editable — at minimum the universal comment
   // section; schema-specific fields (url/title/body) render only for note/link/tab.
   const [downloadOpen, setDownloadOpen] = useState(false)
-  const linkUrl = document.data?.url || document.data?.uri
-  const canDownloadLink = document.schema !== 'data/schema/file' && typeof linkUrl === 'string' && /^https?:\/\//i.test(linkUrl)
+  const linkUrl = document.schema !== 'data/schema/file' ? linkUrlOf(document) : null
+  const canDownloadLink = linkUrl !== null
   const [showThread, setShowThread] = useState(false)
   const isMessage = ['data/schema/message', 'data/schema/message/email'].includes(document.schema)
   const [replying, setReplying] = useState<ComposeMode | null>(null)
@@ -142,7 +143,7 @@ export function ViewTab({ document, workspaceId, initialEdit = false, onChanged 
           {/* Best-copy download (server picks the first reachable location);
               the Storage tab keeps its per-location download buttons. */}
           {canDownloadLink && <Button variant="outline" size="sm" onClick={() => setDownloadOpen(true)}><Download className="mr-1 h-3 w-3" />Download to workspace…</Button>}
-          {downloadOpen && canDownloadLink && <DownloadLinkDialog workspaceId={workspaceId} documentId={document.id} url={String(linkUrl)}
+          {downloadOpen && linkUrl && <DownloadLinkDialog workspaceId={workspaceId} links={[{ documentId: document.id, url: linkUrl }]}
             onClose={() => setDownloadOpen(false)} onDownloaded={() => onChanged?.()} />}
           {document.schema === 'data/schema/file' && (
             <Button

@@ -1,4 +1,5 @@
-import { DownloadLinkDialog } from './DownloadLinkDialog'
+import { DownloadLinkDialog, type LinkToDownload } from './DownloadLinkDialog'
+import { linkUrlOf } from '@/lib/link-url'
 import { canSaveToFolder, downloadDocuments, keepContentTicket, saveDocumentsToFolder, setDragOutData } from '@/services/document-files'
 import { RelationSearchSuggestions } from './relation-search-suggestions'
 import { useContentWindow } from './content-window-context'
@@ -1156,7 +1157,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
   useEffect(() => () => { backendStop.current = true }, [])
   const [pickDocsOpen, setPickDocsOpen] = useState(false)
   const [copyWorkspaceIds, setCopyWorkspaceIds] = useState<number[] | null>(null)
-  const [downloadLink, setDownloadLink] = useState<{ documentId: number; url: string } | null>(null)
+  const [downloadLinks, setDownloadLinks] = useState<{ links: LinkToDownload[]; skipped: number } | null>(null)
   const [copyWorkspaceModal, setCopyWorkspaceModal] = useState(false)
   const [bulkEditIds, setBulkEditIds] = useState<number[] | null>(null)
   const bulkEditAllowed = usePublicShareCode() == null && !!workspaceId
@@ -1646,14 +1647,21 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
       add({ id: 'view', group: 'open', label: 'View details', icon: Eye, run: () => setDetailModal({ document: single }) })
       add(bulkEditAllowed && { id: 'edit', group: 'open', label: 'Edit', icon: Pencil, run: () => setDetailModal({ document: single, edit: true }) })
       add(bulkEditAllowed && single.schema === 'data/schema/file' && { id: 'rename', group: 'open', label: 'Rename…', icon: Pencil, run: () => setDetailModal({ document: single, edit: true }) })
-      const sourceUrl = single.data?.url || single.data?.uri
-      add(bulkEditAllowed && workspaceId && single.schema !== 'data/schema/file' && typeof sourceUrl === 'string' && /^https?:\/\//i.test(sourceUrl) && {
-        id: 'download-link', group: 'open', label: 'Download to workspace…', icon: Download,
-        run: () => setDownloadLink({ documentId: single.id, url: sourceUrl }),
-      })
       add(tabUrl && { id: 'open-url', group: 'open', label: 'Open URL', icon: ExternalLink, run: () => { window.open(tabUrl, '_blank', 'noopener,noreferrer') } })
       add(openToSide && { id: 'open-side', group: 'open', label: 'Open to the side', icon: PanelRight, run: () => openToSide(single) })
     }
+
+    // Download to workspace: every selected link (tab, bookmark, any document
+    // with an http(s) url/uri); the rest of the selection is left out.
+    const links = ids.flatMap(id => {
+      const doc = documents.find(d => d.id === id)
+      const url = doc && doc.schema !== FILE_SCHEMA ? linkUrlOf(doc) : null
+      return url ? [{ documentId: doc!.id, url }] : []
+    })
+    add(bulkEditAllowed && workspaceId && links.length > 0 && {
+      id: 'download-link', group: 'open', label: `Download to workspace…${links.length > 1 ? ` (${links.length})` : ''}`, icon: Download,
+      run: () => setDownloadLinks({ links, skipped: n - links.length }),
+    })
 
     // Copy/cut keep the selection (Explorer/Finder): the user often acts on
     // the same set next, and the selection is the only visible clipboard cue.
@@ -2330,7 +2338,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         onImport={handleImport}
       />
 
-      {downloadLink && workspaceId && <DownloadLinkDialog workspaceId={workspaceId} documentId={downloadLink.documentId} url={downloadLink.url} onClose={() => setDownloadLink(null)} />}
+      {downloadLinks && workspaceId && <DownloadLinkDialog workspaceId={workspaceId} links={downloadLinks.links} skipped={downloadLinks.skipped} onClose={() => setDownloadLinks(null)} />}
       {copyWorkspaceIds && workspaceId && <CopyToWorkspacePanel modal={copyWorkspaceModal} workspaceId={workspaceId} ids={copyWorkspaceIds} onClose={() => setCopyWorkspaceIds(null)} />}
 
       {linkPanelIds && (linkTree || linkPanelRelations) && (

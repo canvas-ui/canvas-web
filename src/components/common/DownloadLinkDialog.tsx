@@ -25,20 +25,26 @@ function remembered(workspaceId: string): Partial<LinkDownloadOptions> {
   try { return JSON.parse(localStorage.getItem(memoryKey(workspaceId)) || '{}') } catch { return {} }
 }
 
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
+
 const writable = (b: Backend) => b.kind === 'storage' && b.enabled !== false
   && b.config?.readOnly !== true && b.config?.supported !== false
 
+export interface LinkToDownload { documentId: number; url: string }
+
 /**
- * "Download to workspace": save what a link points at (the file, the page or
- * the whole site) as a file document filed beside the link. Opens with the
- * last choices for this workspace, else the primary data store.
+ * "Download to workspace": save what each link points at (the file, the page
+ * or the whole site) as a file document filed beside the link. Opens with the
+ * last choices for this workspace, else the primary data store. Several links
+ * download one after another under one progress toast that can be stopped.
  */
-export function DownloadLinkDialog({ workspaceId, documentId, url, onClose, onDownloaded }: {
+export function DownloadLinkDialog({ workspaceId, links, skipped = 0, onClose, onDownloaded }: {
   workspaceId: string
-  documentId: number
-  url: string
+  links: LinkToDownload[]
+  // Selected documents without an http(s) link, left out of `links`.
+  skipped?: number
   onClose: () => void
-  onDownloaded?: (documentId: number) => void
+  onDownloaded?: () => void
 }) {
   const { showProgress } = useToast()
   const initial = useMemo(() => remembered(workspaceId), [workspaceId])
@@ -82,14 +88,46 @@ export function DownloadLinkDialog({ workspaceId, documentId, url, onClose, onDo
     }
     try { localStorage.setItem(memoryKey(workspaceId), JSON.stringify({ kind, to: target.address, folder, depth })) } catch { /* private mode */ }
     onClose()
-    const progress = showProgress({ title: 'Downloading…', description: url })
-    downloadLinkToWorkspace(workspaceId, documentId, options)
-      .then(result => {
+    void runDownloads(options)
+  }
+
+  const runDownloads = async (options: LinkDownloadOptions) => {
+    const where = `${options.to}${options.folder ? `/${options.folder}` : ''}`
+    let stopped = false
+    const stop = { label: 'Stop', onClick: () => { stopped = true } }
+    const single = links.length === 1
+    const progress = showProgress({ title: 'Downloading…', description: single ? links[0].url : `0 of ${links.length}`, ...(single ? {} : { action: stop }) })
+    let saved = 0, reused = 0
+    const failed: Array<{ url: string; reason: string }> = []
+    for (const [index, link] of links.entries()) {
+      if (stopped) break
+      if (!single) progress.update({ title: 'Downloading…', description: `${index + 1} of ${links.length} · ${link.url}`, action: stop })
+      try {
+        const result = await downloadLinkToWorkspace(workspaceId, link.documentId, options)
+        if (result.reused) reused++
+        else saved++
         window.dispatchEvent(new CustomEvent('workspace:documents:refresh'))
-        progress.done({ title: result.reused ? 'Already downloaded' : 'Saved to workspace', description: `${target.address}${options.folder ? `/${options.folder}` : ''}` })
-        onDownloaded?.(result.documentId)
-      })
-      .catch(e => progress.fail({ title: 'Download failed', description: e instanceof Error ? e.message : String(e), variant: 'destructive' }))
+      } catch (e) {
+        failed.push({ url: link.url, reason: e instanceof Error ? e.message : String(e) })
+      }
+    }
+    if (saved || reused) onDownloaded?.()
+    if (failed.length) console.warn('Download to workspace failed for', failed)
+    if (single) {
+      if (failed.length) progress.fail({ title: 'Download failed', description: failed[0].reason, variant: 'destructive' })
+      else progress.done({ title: reused ? 'Already downloaded' : 'Saved to workspace', description: where })
+      return
+    }
+    const notRun = links.length - saved - reused - failed.length
+    const summary = [
+      saved && `${saved} saved`, reused && `${reused} already downloaded`,
+      failed.length && `${failed.length} failed`, notRun && `${notRun} not started (stopped)`,
+    ].filter(Boolean).join(' · ')
+    const failures = failed.slice(0, 3).map(f => `${hostOf(f.url)}: ${f.reason}`).join('; ')
+      + (failed.length > 3 ? `; …and ${failed.length - 3} more (see the browser console)` : '')
+    const report = { title: summary, description: failed.length ? failures : where }
+    if (failed.length && !saved && !reused) progress.fail({ ...report, variant: 'destructive' })
+    else progress.done(report)
   }
 
   return createPortal(
@@ -98,8 +136,11 @@ export function DownloadLinkDialog({ workspaceId, documentId, url, onClose, onDo
         className="max-h-viewport-modal w-full max-w-md space-y-4 overflow-y-auto rounded-(--panel-radius) border bg-background p-5 shadow-elevation-4"
         onClick={e => e.stopPropagation()}>
         <div className="space-y-1">
-          <h2 id="download-link-title" className="font-semibold">Download to workspace</h2>
-          <p className="break-all text-xs text-muted-foreground">{url}</p>
+          <h2 id="download-link-title" className="font-semibold">Download to workspace{links.length > 1 ? ` · ${links.length} links` : ''}</h2>
+          <p className="break-all text-xs text-muted-foreground">
+            {links.length === 1 ? links[0].url : `${links.slice(0, 2).map(l => hostOf(l.url)).join(', ')}${links.length > 2 ? ', …' : ''}`}
+          </p>
+          {skipped > 0 && <p className="text-xs text-muted-foreground">{skipped} selected item{skipped === 1 ? ' has' : 's have'} no web link and {skipped === 1 ? 'is' : 'are'} left out.</p>}
         </div>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); start() }}>
           <div className="space-y-1.5">
@@ -135,7 +176,7 @@ export function DownloadLinkDialog({ workspaceId, documentId, url, onClose, onDo
               <Input id="download-folder" className="font-mono" placeholder="backend root" value={folder} onChange={e => setFolder(e.target.value)} />
             </div>
           )}
-          <p className="text-xs text-muted-foreground">The download is filed where the link is, linked to it, and the link stays.</p>
+          <p className="text-xs text-muted-foreground">Each download is filed where its link is, related to it, and the link stays.{links.length > 1 ? ' Links download one after another; keep this tab open until the progress finishes.' : ''}</p>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
