@@ -1,4 +1,4 @@
-import { downloadLinkToWorkspace } from '@/services/workspace'
+import { DownloadLinkDialog } from './DownloadLinkDialog'
 import { canSaveToFolder, downloadDocuments, keepContentTicket, saveDocumentsToFolder, setDragOutData } from '@/services/document-files'
 import { RelationSearchSuggestions } from './relation-search-suggestions'
 import { useContentWindow } from './content-window-context'
@@ -1156,6 +1156,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
   useEffect(() => () => { backendStop.current = true }, [])
   const [pickDocsOpen, setPickDocsOpen] = useState(false)
   const [copyWorkspaceIds, setCopyWorkspaceIds] = useState<number[] | null>(null)
+  const [downloadLink, setDownloadLink] = useState<{ documentId: number; url: string } | null>(null)
   const [copyWorkspaceModal, setCopyWorkspaceModal] = useState(false)
   const [bulkEditIds, setBulkEditIds] = useState<number[] | null>(null)
   const bulkEditAllowed = usePublicShareCode() == null && !!workspaceId
@@ -1647,14 +1648,8 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
       add(bulkEditAllowed && single.schema === 'data/schema/file' && { id: 'rename', group: 'open', label: 'Rename…', icon: Pencil, run: () => setDetailModal({ document: single, edit: true }) })
       const sourceUrl = single.data?.url || single.data?.uri
       add(bulkEditAllowed && workspaceId && single.schema !== 'data/schema/file' && typeof sourceUrl === 'string' && /^https?:\/\//i.test(sourceUrl) && {
-        id: 'download-link', group: 'open', label: 'Download to workspace', icon: Download, run: async () => {
-          const progress = showProgress({ title: 'Downloading file…' })
-          try {
-            await downloadLinkToWorkspace(workspaceId!, single.id)
-            window.dispatchEvent(new CustomEvent('workspace:documents:refresh'))
-            progress.done({ title: 'File saved to workspace' })
-          } catch (error) { progress.fail({ title: 'Download failed', description: error instanceof Error ? error.message : String(error), variant: 'destructive' }) }
-        },
+        id: 'download-link', group: 'open', label: 'Download to workspace…', icon: Download,
+        run: () => setDownloadLink({ documentId: single.id, url: sourceUrl }),
       })
       add(tabUrl && { id: 'open-url', group: 'open', label: 'Open URL', icon: ExternalLink, run: () => { window.open(tabUrl, '_blank', 'noopener,noreferrer') } })
       add(openToSide && { id: 'open-side', group: 'open', label: 'Open to the side', icon: PanelRight, run: () => openToSide(single) })
@@ -2335,6 +2330,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         onImport={handleImport}
       />
 
+      {downloadLink && workspaceId && <DownloadLinkDialog workspaceId={workspaceId} documentId={downloadLink.documentId} url={downloadLink.url} onClose={() => setDownloadLink(null)} />}
       {copyWorkspaceIds && workspaceId && <CopyToWorkspacePanel modal={copyWorkspaceModal} workspaceId={workspaceId} ids={copyWorkspaceIds} onClose={() => setCopyWorkspaceIds(null)} />}
 
       {linkPanelIds && (linkTree || linkPanelRelations) && (

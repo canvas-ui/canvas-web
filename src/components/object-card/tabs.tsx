@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { DocumentRenderer } from '@/components/renderers/registry'
 import {
   getDocumentLocations, getDocumentMemberships, destroyWorkspaceDocuments, downloadDocument,
-  transferDocumentsToBackends, downloadLinkToWorkspace,
+  transferDocumentsToBackends,
   type DocumentLocationInfo, type DocumentTreeMembership, type BackendTransferMode,
 } from '@/services/workspace'
 import { getLocationFilename } from '@/lib/document-display'
@@ -26,6 +26,7 @@ import { LazyTextDocumentEditor } from '@/components/editors/text-lazy'
 import { DRAWING_SCHEMA, EVENT_SCHEMA, NOTE_SCHEMA } from '@/components/renderers/types'
 import { EventDocumentEditor } from '@/components/toolbox/applets/calendar/EventDocumentEditor'
 import { isTextBackedFile } from '@/lib/text-document'
+import { DownloadLinkDialog } from '@/components/common/DownloadLinkDialog'
 import type { Document } from '@/types/workspace'
 
 interface TabProps {
@@ -41,10 +42,10 @@ const COMPOSE_ICONS: Record<ComposeMode, typeof Reply> = { reply: Reply, replyAl
 
 export function ViewTab({ document, workspaceId, initialEdit = false, onChanged }: TabProps & { initialEdit?: boolean }) {
   const isPublic = usePublicShareCode() != null
-  const { showErrorToast, showSuccessToast } = useToastHelpers()
+  const { showErrorToast } = useToastHelpers()
   // Every non-public document is editable — at minimum the universal comment
   // section; schema-specific fields (url/title/body) render only for note/link/tab.
-  const [downloading, setDownloading] = useState(false)
+  const [downloadOpen, setDownloadOpen] = useState(false)
   const linkUrl = document.data?.url || document.data?.uri
   const canDownloadLink = document.schema !== 'data/schema/file' && typeof linkUrl === 'string' && /^https?:\/\//i.test(linkUrl)
   const [showThread, setShowThread] = useState(false)
@@ -140,16 +141,9 @@ export function ViewTab({ document, workspaceId, initialEdit = false, onChanged 
           })}
           {/* Best-copy download (server picks the first reachable location);
               the Storage tab keeps its per-location download buttons. */}
-          {canDownloadLink && <Button variant="outline" size="sm" disabled={downloading} onClick={async () => {
-            setDownloading(true)
-            try {
-              await downloadLinkToWorkspace(workspaceId, document.id)
-              window.dispatchEvent(new CustomEvent('workspace:documents:refresh'))
-              onChanged?.()
-              showSuccessToast('File saved to workspace; the original link is preserved')
-            } catch (error) { showErrorToast(error instanceof Error ? error.message : String(error)) }
-            finally { setDownloading(false) }
-          }}><Download className="mr-1 h-3 w-3" />{downloading ? 'Downloading…' : 'Download to workspace'}</Button>}
+          {canDownloadLink && <Button variant="outline" size="sm" onClick={() => setDownloadOpen(true)}><Download className="mr-1 h-3 w-3" />Download to workspace…</Button>}
+          {downloadOpen && canDownloadLink && <DownloadLinkDialog workspaceId={workspaceId} documentId={document.id} url={String(linkUrl)}
+            onClose={() => setDownloadOpen(false)} onDownloaded={() => onChanged?.()} />}
           {document.schema === 'data/schema/file' && (
             <Button
               variant="outline" size="sm"

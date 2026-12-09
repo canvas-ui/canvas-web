@@ -134,7 +134,7 @@ const TITLE_NAME = '{{title}}{{ext}}'
 const DATED_NAME = '{{YYYY}}/{{MM}}/{{YYYY}}{{MM}}{{DD}}_{{HH}}{{mm}}{{ss}}{{ext}}'
 type DownloadKind = 'auto' | 'image' | 'video' | 'arxiv' | 'page' | 'website'
 const DOWNLOAD_KINDS: Array<{ value: DownloadKind; label: string; hint: string }> = [
-  { value: 'auto', label: 'whatever it is (auto)', hint: 'arXiv → the PDF · YouTube, Vimeo, TikTok… → the video · image / video / PDF links → the file · anything else → the page.' },
+  { value: 'auto', label: 'whatever it is (auto)', hint: 'arXiv → the PDF · YouTube, Vimeo, TikTok… → the video · links to files of any kind (PDF, image, text, archive…) → the file · web pages → the page.' },
   { value: 'image', label: 'the file itself (image, PDF, …)', hint: 'Fetches the bytes the URL serves.' },
   { value: 'video', label: 'the video (yt-dlp)', hint: 'Best video + audio, merged. Needs yt-dlp on the server.' },
   { value: 'arxiv', label: 'the arXiv paper (PDF)', hint: 'Works for abs/ and pdf/ links.' },

@@ -2275,6 +2275,18 @@ export async function copyDocumentToWorkspace(workspaceId: string, documentId: n
 }
 
 /** Preserve the link and save its bytes as a related file in workspace:data. */
-export async function downloadLinkToWorkspace(workspaceId: string, documentId: number): Promise<{ documentId: number }> {
-  return api.post<{ documentId: number }>(`${API_ROUTES.workspaces}/${workspaceId}/documents/${documentId}/download`)
+export type LinkDownloadKind = 'auto' | 'file' | 'page' | 'website' | 'video'
+export interface LinkDownloadOptions {
+  kind: LinkDownloadKind
+  // Backend address; the server stages in workspace:home and moves the file on.
+  to: string
+  // Folder on a backend that keeps paths.
+  folder?: string
+  // Website mirror link depth, 1–5.
+  depth?: number
+}
+
+/** Download what a link document points at as a related file filed beside it. `reused`: an earlier download was returned. */
+export async function downloadLinkToWorkspace(workspaceId: string, documentId: number, options: LinkDownloadOptions): Promise<{ documentId: number; reused: boolean }> {
+  return api.post<{ documentId: number; reused: boolean }>(`${API_ROUTES.workspaces}/${workspaceId}/documents/${documentId}/download`, options)
 }
