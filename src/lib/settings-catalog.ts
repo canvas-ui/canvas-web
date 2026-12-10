@@ -8,7 +8,7 @@ export const SETTINGS_GROUPS = [
   ] },
   { id: 'account', label: 'Your account', description: 'Manage your access and the defaults your workspaces inherit.', items: [
     { path: '/api-tokens', icon: Key, label: 'API access tokens', description: 'Create and revoke credentials for apps and integrations.' },
-    { path: '/devices', icon: Monitor, label: 'Registered devices', description: 'Manage devices connected to your account.' },
+    { path: '/devices', icon: Monitor, label: 'Devices', description: 'Name this device and manage the others connected to your account.' },
     { path: '/embedding', icon: Sparkles, label: 'Search & AI defaults', description: 'Choose default embedding providers and models for your workspaces.' },
     { path: '/shared', icon: Share2, label: 'Shared with you', description: 'Find content other people have shared with your account.' },
   ] },

@@ -70,6 +70,7 @@ function DeviceCard({
   device,
   screens,
   currentScreenId,
+  isCurrent,
   onScreensChanged,
   onUpdated,
   onRemoved,
@@ -77,6 +78,7 @@ function DeviceCard({
   device: Device
   screens: Screen[]
   currentScreenId: string | null
+  isCurrent: boolean
   onScreensChanged: () => void
   onUpdated: (updated: Device) => void
   onRemoved: (deviceId: string) => void
@@ -164,6 +166,7 @@ function DeviceCard({
             ) : (
               <div className="mb-1">
                 <span className="text-sm font-medium">{device.name}</span>
+                {isCurrent && <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">This device</span>}
                 {device.online && <span className="ml-2 inline-block h-2 w-2 rounded-full bg-success align-middle" title="Online" />}
                 {device.description && (
                   <p className="text-xs text-muted-foreground mt-0.5">{device.description}</p>
@@ -239,6 +242,12 @@ export default function DevicesPage() {
   const { showToast } = useToast()
   const current = useScreen().screen
 
+  // The device holding this tab: the one whose screen it is. Listed first.
+  const currentDeviceId = screens.find(screen => screen.id === current?.id)?.device.id ?? null
+  const orderedDevices = currentDeviceId
+    ? [...devices.filter(d => d.deviceId === currentDeviceId), ...devices.filter(d => d.deviceId !== currentDeviceId)]
+    : devices
+
   const loadScreens = useCallback(() => {
     listScreens().then(setScreens).catch(() => { /* the device list still renders */ })
   }, [])
@@ -295,7 +304,7 @@ export default function DevicesPage() {
           compact
           title="Devices"
           onBack={useSettingsMenuBack()}
-          description="All devices registered to your account, with their screens: each browser tab or app window that has Canvas open, and the canvas placed on it. Link devices to individual workspaces in Workspace &rsaquo; Settings &rsaquo; Devices."
+          description="All devices registered to your account, this one first. Use the pencil to give a device a name you recognise, such as tablet; screens are addressed by it (tablet/screen0). Each device lists its screens: each browser tab or app window that has Canvas open, and the canvas placed on it. Link devices to individual workspaces in Workspace &rsaquo; Settings &rsaquo; Devices."
           actions={
             <Button type="button" variant="outline" size="sm" onClick={load} disabled={isLoading}>
               <RefreshCw className={`mr-2 h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -319,10 +328,11 @@ export default function DevicesPage() {
           </div>
         ) : (
           <div className="space-y-2">
-            {devices.map(device => (
+            {orderedDevices.map(device => (
               <DeviceCard
                 key={device.deviceId}
                 device={device}
+                isCurrent={device.deviceId === currentDeviceId}
                 screens={screens.filter(screen => screen.device.id === device.deviceId)}
                 currentScreenId={current?.id ?? null}
                 onScreensChanged={loadScreens}
