@@ -28,6 +28,7 @@ import { isDocumentPin } from '@/services/workspace'
 import type { Layer, WorkspacePin, WorkspacePathPin, Backend } from '@/services/workspace'
 import { getWebuiConfig, putWebuiConfig } from '@/services/user-config'
 import { WorkspacePinsTab } from './WorkspacePinsTab'
+import { EditFolderDialog } from '@/components/workspaces/EditFolderDialog'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 import { downloadRuleLink, placementLink } from '@/lib/automation-links'
 import { useToast } from '@/components/ui/use-toast'
@@ -161,6 +162,7 @@ function WorkspaceM2Content() {
   // Opening a pin navigates; the URL sync below would then jump to the tree
   // tab of the target — this flag keeps the Pins tab in front for that hop.
   const [stayOnPins, setStayOnPins] = useState(false)
+  const [editFolder, setEditFolder] = useState<{ path: string; treeName: string } | null>(null)
   const treeScrollRef = useRef<HTMLDivElement>(null)
   const scrollPositions = useRef(new Map<TreeTab, number>())
   const [treeViews, setTreeViews] = useState(() => Object.fromEntries(
@@ -781,6 +783,7 @@ function WorkspaceM2Content() {
             pastedDocumentIds={docClipboard?.documentIds}
             isPathPinned={isPathPinned}
             onTogglePin={wsName ? handleTogglePin : undefined}
+            onEditFolder={wsName ? (path) => setEditFolder({ path, treeName: activeTreeName }) : undefined}
             onPasteDocuments={wsName ? async (path, ids, source) => {
               // A drop names its own source and mode; the menu item and Ctrl+V
               // paste the clipboard (a cut moves).
@@ -804,6 +807,7 @@ function WorkspaceM2Content() {
         </WorkspaceAreaMenu>
       </div>
       {fileIntoSource && wsName && <LinkPlacementPanel workspaceId={wsName} source={fileIntoSource} onClose={() => setFileIntoSource(null)} />}
+      {editFolder && wsName && <EditFolderDialog workspaceName={wsName} treeName={editFolder.treeName} path={editFolder.path} onClose={() => setEditFolder(null)} />}
     </div>
   )
 }

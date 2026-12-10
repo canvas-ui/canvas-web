@@ -1,6 +1,7 @@
 import { useEscapeClose } from '@/hooks/useEscapeClose'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LayoutGrid, SlidersHorizontal, Brain, Bell, X, Maximize2, Minimize2, type LucideIcon } from 'lucide-react'
+import { LayoutGrid, SlidersHorizontal, Brain, Bell, X, Maximize2, Minimize2, AppWindow, type LucideIcon } from 'lucide-react'
+import { openToolboxWindow } from './toolbox-window-link'
 import { cn } from '@/lib/utils'
 import { DEFAULT_SIDE_PANEL_WIDTH } from '@/lib/panel-size'
 import { useIsTooNarrowToDock } from '@/hooks/use-mobile'
@@ -40,8 +41,10 @@ const halfScreen = () => (typeof window !== 'undefined' ? Math.round(window.inne
 // it sits inline as a flex sibling of the main content (shrinking it) rather
 // than the old fixed dark rail docked outside ContentArea. Resizable + wide
 // toggle on desktop; full-bleed on mobile (the parent handles the overlay).
-export function ToolboxPanel() {
-  const { state, setView, closeT1, closeT2 } = useToolbox()
+// `detached`: the toolbox is its own window (ToolboxWindowApp) and fills it.
+export function ToolboxPanel({ detached = false }: { detached?: boolean }) {
+  const { state, setView, closeT1: closeToolbox, closeT2 } = useToolbox()
+  const closeT1 = useCallback(() => { if (detached) window.close(); else closeToolbox() }, [detached, closeToolbox])
   // Esc unwinds one layer at a time via the shared overlay stack: the T2
   // agent panel first, then the toolbox itself.
   useEscapeClose(closeT1, state.t1Open && !state.t2Open)
@@ -49,7 +52,8 @@ export function ToolboxPanel() {
   const { t1Open, t1View, t2Open, t2AgentId, activeAccentColor } = state
   // Drawer vs docked card: what matters is whether the content column
   // survives docking, not whether this is a phone-shaped viewport.
-  const asDrawer = useIsTooNarrowToDock()
+  const narrow = useIsTooNarrowToDock()
+  const asDrawer = narrow && !detached
 
   const [width, setWidth] = useState<number>(() => {
     const raw = typeof window !== 'undefined' ? Number(localStorage.getItem(WIDTH_KEY)) : NaN
@@ -102,18 +106,20 @@ export function ToolboxPanel() {
         <div className="fixed inset-0 z-panel-scrim bg-scrim animate-fade-in" onClick={closeT1} aria-hidden />
       )}
     <div
-      style={asDrawer ? undefined : { width }}
+      style={asDrawer || detached ? undefined : { width }}
       className={cn(
         'flex flex-col overflow-hidden rounded-(--panel-radius) border bg-card surface-glass text-foreground',
         // Mobile: full drawer over the scrim. Desktop: a resizable card that sits
         // as the right-most flex sibling (same chrome as the + AddPanel).
-        asDrawer
+        detached
+          ? 'relative min-w-0 flex-1'
+          : asDrawer
           ? 'fixed bottom-2 left-2 right-2 top-2 z-panel shadow-elevation-5 animate-fade-in'
           : 'relative shrink-0 shadow-elevation-3',
       )}
     >
       {/* Resize handle — desktop only, on the left (content-facing) edge. */}
-      {!asDrawer && (
+      {!asDrawer && !detached && (
         <div
           onMouseDown={onDragStart}
           className="absolute left-0 top-0 z-20 h-full w-1.5 cursor-col-resize hover:bg-primary/20"
@@ -153,7 +159,18 @@ export function ToolboxPanel() {
           ))}
         </div>
         <div className="flex items-center gap-0.5">
-          {!asDrawer && (
+          {!detached && !narrow && (
+            <button
+              type="button"
+              onClick={() => { if (openToolboxWindow(t1View, width)) closeToolbox() }}
+              className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground touch-target"
+              aria-label="Open toolbox in a separate window"
+              title="Open in a separate window"
+            >
+              <AppWindow className="h-4 w-4" />
+            </button>
+          )}
+          {!asDrawer && !detached && (
             <button
               type="button"
               onClick={toggleWide}
@@ -168,7 +185,7 @@ export function ToolboxPanel() {
             type="button"
             onClick={closeT1}
             className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground touch-target"
-            aria-label="Close toolbox"
+            aria-label={detached ? 'Close toolbox window' : 'Close toolbox'}
           >
             <X className="h-4 w-4" />
           </button>

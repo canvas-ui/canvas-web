@@ -30,6 +30,7 @@ import type { TreeNode } from '@/types/workspace'
 import { getContext, patchContext } from '@/services/context'
 import { ABSTRACTION_PREFIX } from '@/lib/schema-meta'
 import { parseWorkspacePathFromUrl } from '@/utils/url-params'
+import { HOST_ACTIONS, useToolboxWindowHost, useToolboxWindowRemote, type HostAction } from './toolbox-window-link'
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -458,7 +459,13 @@ export interface ToolboxContextValue {
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
-export function ToolboxProvider({ children, target }: { children: ReactNode; target?: AppletTarget }) {
+/**
+ * `remote`: this provider runs in a toolbox window (toolbox-window-link) and
+ * mirrors the toolbox data of the window that opened it instead of reading
+ * its own URL.
+ */
+export function ToolboxProvider({ children, target: ownTarget, remote = false }: { children: ReactNode; target?: AppletTarget; remote?: boolean }) {
+  const target = remote ? null : ownTarget
   const [agentView, setAgentView] = useState<{ pathname: string; view: AgentViewContext | null } | null>(null)
   const [state, dispatch] = useReducer(toolboxReducer, initialState)
   const location = useLocation()
@@ -951,10 +958,33 @@ export function ToolboxProvider({ children, target }: { children: ReactNode; tar
     (tl.selectedTimelines?.length ?? 0) > 0 ||
     geo.bbox !== null || lens.gps !== null || lens.ids !== null || state.geoSelection !== null
 
+  const value: ToolboxContextValue = { agentView, setAgentView, state, setView, toggleView, closeT1, openAgentT2, closeT2, openAdd, openAddPicker, openAddRelated, closeAdd, setAddModal, openEdit, setToolsTab, openApplet, setAccentColor, setFilters, setFeatureToggle, setFeatureMode, clearFilters, hasActiveFilters, setTimelineFilter, setGeoBBox, setLensGps, setLensIds, setGeoSelection, setMapDocuments, setSort, setLiveEnabled, saveFilters, deleteBitmap, deleteDataset, createTimeline, deleteTimeline, refreshTimelines }
+
+  // Toolbox windows opened from here mirror this toolbox; one running here as
+  // such a window mirrors its opener's.
+  useToolboxWindowHost(remote ? null : value, to => navigate(to))
+  const link = useToolboxWindowRemote(remote)
+  const linkCall = link.call
+  const hostActions = useMemo(() => Object.fromEntries(HOST_ACTIONS.map(name => [name, (...args: unknown[]) => {
+    const result = linkCall(name, args)
+    result.catch((error: unknown) => console.warn(`Toolbox action ${name} failed in the main window:`, error))
+    return result
+  }])) as unknown as Pick<ToolboxContextValue, HostAction>, [linkCall])
+  const hostClosed = remote && link.hostClosed
+  const provided: ToolboxContextValue = remote && link.snapshot && !hostClosed
+    ? {
+        ...value,
+        ...hostActions,
+        state: { ...link.snapshot.state, t1Open: state.t1Open, t1View: state.t1View, toolsTab: state.toolsTab, appsAppletId: state.appsAppletId, t2Open: state.t2Open, t2AgentId: state.t2AgentId },
+        agentView: link.snapshot.agentView,
+        setAgentView: () => {},
+        hasActiveFilters: link.snapshot.hasActiveFilters,
+        setMapDocuments: () => {},
+      }
+    : value
+
   return (
-    <ToolboxCtx.Provider
-      value={{ agentView, setAgentView, state, setView, toggleView, closeT1, openAgentT2, closeT2, openAdd, openAddPicker, openAddRelated, closeAdd, setAddModal, openEdit, setToolsTab, openApplet, setAccentColor, setFilters, setFeatureToggle, setFeatureMode, clearFilters, hasActiveFilters, setTimelineFilter, setGeoBBox, setLensGps, setLensIds, setGeoSelection, setMapDocuments, setSort, setLiveEnabled, saveFilters, deleteBitmap, deleteDataset, createTimeline, deleteTimeline, refreshTimelines }}
-    >
+    <ToolboxCtx.Provider value={provided}>
       {children}
     </ToolboxCtx.Provider>
   )

@@ -821,6 +821,22 @@ export async function revokeWorkspacePublicCanvasShare(workspaceId: string, code
   return true
 }
 
+/** Folder instructions for agents: set on a path, and inherited from the paths above, root first. */
+export interface PathInstructions {
+  name?: string
+  label?: string | null
+  description?: string | null
+  color?: string | null
+  metadata?: LayerMetadata
+  locked?: boolean
+  instructions: string | null
+  effectiveInstructions: Array<{ path: string; instructions: string }>
+}
+
+export async function getWorkspacePathInfo(workspaceId: string, path: string, treeName = DEFAULT_WORKSPACE_TREE_NAME): Promise<PathInstructions> {
+  return api.get<PathInstructions>(getWorkspaceTreePathRoute(workspaceId, treeName, path))
+}
+
 export async function updateWorkspacePath(workspaceId: string, path: string, updates: Record<string, unknown>, treeName = DEFAULT_WORKSPACE_TREE_NAME): Promise<boolean> {
   try {
     await api.patch<unknown>(

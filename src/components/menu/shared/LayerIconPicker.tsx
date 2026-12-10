@@ -99,10 +99,10 @@ export function LayerIconPicker({ x, y, current, onChange, onClose }: LayerIconP
 
   return createPortal(
     <>
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="fixed inset-0 z-picker-scrim" onClick={onClose} />
       <div
         ref={panelRef}
-        className="fixed z-50 w-[270px] max-w-[90vw] rounded-md border bg-popover p-2 shadow-elevation-4"
+        className="fixed z-picker w-[270px] max-w-[90vw] rounded-md border bg-popover p-2 shadow-elevation-4"
         style={{ left: pos.x, top: pos.y }}
       >
         <div className="flex items-center justify-between px-1 pb-1.5">

@@ -23,6 +23,8 @@ import { CanvasPinsProvider } from './components/home/pins-context'
 import { startServerConnectionMonitor } from '@/lib/server-connection'
 import { setGlobalErrorHandler } from './lib/error-handler'
 import { ThemeProvider } from './theme'
+import { ToolboxWindowApp } from './components/toolbox/ToolboxWindowApp'
+import { isToolboxWindow } from './components/toolbox/toolbox-window-link'
 
 function AppContent() {
   const { showToast } = useToast()
@@ -40,6 +42,9 @@ function AppContent() {
   }, [showToast])
 
   useEffect(() => startServerConnectionMonitor(), [])
+
+  // A toolbox window (opened from the toolbox header) is the toolbox alone.
+  if (isToolboxWindow()) return <ToolboxWindowApp />
 
   return (
     <BrowserRouter>

@@ -11,7 +11,7 @@ import {
   ChevronRight, ChevronDown,
   Plus, Trash2, RotateCcw, Edit2, Copy, Scissors, Clipboard,
   Layers, LayoutDashboard, MoreHorizontal, Lock, Unlock, Eye, Share2, Palette, RefreshCw,
-  FolderSymlink, FolderTree, ArrowDownToLine, ArrowUpFromLine, HardDrive, Download, Pin, PinOff, FolderSync } from 'lucide-react'
+  FolderSymlink, FolderTree, ArrowDownToLine, ArrowUpFromLine, HardDrive, Download, Pin, PinOff, FolderSync, NotebookPen } from 'lucide-react'
 import { Icon } from '@iconify/react'
 import { cn, isCoarsePointer } from '@/lib/utils'
 import { backendTrashLocation } from '@/lib/backend-trash'
@@ -110,6 +110,8 @@ export interface MenuTreeViewProps {
   // folder when both are given. `isPathPinned` decides which one.
   isPathPinned?: (path: string) => boolean
   onTogglePin?: (path: string, node: TreeNode) => Promise<void>
+  /** Edit the folder's label, description and instructions for agents. */
+  onEditFolder?: (path: string) => void
   searchQuery?: string
   pastedDocumentIds?: number[]
   onPasteDocuments?: (path: string, documentIds: number[], source?: DocumentPasteSource) => Promise<boolean>
@@ -223,6 +225,7 @@ interface CtxMenuProps {
   onPasteDocuments?: (path: string, documentIds: number[], source?: DocumentPasteSource) => Promise<boolean>
   isPinned?: boolean
   onTogglePin?: () => Promise<void>
+  onEditFolder?: () => void
 }
 
 function CtxMenu({
@@ -235,7 +238,7 @@ function CtxMenu({
   onRenameBackendFolder, onDeleteBackendFolder, onRestoreTrash, onDiscardTrash,
   onCopy, onCut, onPaste,
   pastedDocumentIds, onPasteDocuments,
-  isPinned, onTogglePin,
+  isPinned, onTogglePin, onEditFolder,
 }: CtxMenuProps) {
 
   // "New ›" entries: a folder, database documents in context/directory trees,
@@ -355,6 +358,7 @@ function CtxMenu({
           if (!n || n === cur) return
           await onRename!(path, n)
         })}
+        {path !== '/' && onEditFolder && item(<NotebookPen className={ICON} />, 'Edit folder…', () => onEditFolder())}
         {path !== '/' && onChangeIcon && item(<Palette className={ICON} />, 'Change icon', () => onChangeIcon())}
         {/* The folder joins the workspace's Pins tab (M2) as a task-container tile. */}
         {path !== '/' && onTogglePin && item(
@@ -969,6 +973,7 @@ export function MenuTreeView({
   onUpdateNode,
   isPathPinned,
   onTogglePin,
+  onEditFolder,
   searchQuery = '',
   resyncingPaths, backends,
 }: MenuTreeViewProps) {
@@ -1605,6 +1610,7 @@ export function MenuTreeView({
           onPasteDocuments={onPasteDocuments}
           isPinned={isPathPinned ? isPathPinned(ctxMenu.path) : false}
           onTogglePin={onTogglePin ? () => onTogglePin(ctxMenu.path, ctxMenu.node) : undefined}
+          onEditFolder={!readOnly && !isBackendsTree && onEditFolder ? () => onEditFolder(ctxMenu.path) : undefined}
         />
       )}
 
