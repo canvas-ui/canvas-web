@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react
 import { Settings, ExternalLink, GitBranch, FolderTree, Layers, LayoutDashboard, Search, Lock, Unlock, Edit2, Trash2, Database, Pin } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { buildWorkspaceUrl, parseWorkspacePathFromUrl } from '@/utils/url-params'
+import { buildDocumentUrl, buildWorkspaceUrl, parseWorkspacePathFromUrl } from '@/utils/url-params'
 import { M2Header } from '@/components/menu/shared/M2Header'
 import { DEFAULT_WORKSPACE_ICON } from '@/lib/layer-style'
 import { MenuTreeView } from '@/components/menu/shared/MenuTreeView'
@@ -24,7 +24,8 @@ import { useCanvasRow } from '@/components/shell/strip/use-canvas-row'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { workspaceResumeUrl } from '@/lib/last-path'
 import { getWorkspace, getCachedWorkspaceTreeByName, invalidateWorkspaceTreeCache, listWorkspaceLayers, lockWorkspaceLayer, unlockWorkspaceLayer, renameWorkspaceLayer, destroyWorkspaceLayer, createPublicCanvasShare, listBackends, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, reorderWorkspacePins, workspacePinKey as pinKey, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
-import type { Layer, WorkspacePin, Backend } from '@/services/workspace'
+import { isDocumentPin } from '@/services/workspace'
+import type { Layer, WorkspacePin, WorkspacePathPin, Backend } from '@/services/workspace'
 import { getWebuiConfig, putWebuiConfig } from '@/services/user-config'
 import { WorkspacePinsTab } from './WorkspacePinsTab'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
@@ -437,17 +438,19 @@ function WorkspaceM2Content() {
   }, [wsName, activeTab, selectedPath, ops])
 
   // ── Pins ──
-  const pinnedKeys = new Set(pins.map(p => pinKey(p.tree, p.path)))
+  const pathPins = pins.filter((p): p is WorkspacePathPin => !isDocumentPin(p))
+  const pinnedKeys = new Set(pathPins.map(p => pinKey(p.tree, p.path)))
   const activeTreeName = treeNameForTab(activeTab)
   const isPathPinned = useCallback((path: string) => pinnedKeys.has(pinKey(activeTreeName, path)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pins, activeTreeName])
   const handleTogglePin = useCallback(async (path: string) => {
     if (!wsName) return
-    const existing = pins.find(p => pinKey(p.tree, p.path) === pinKey(activeTreeName, path))
+    const existing = pathPins.find(p => pinKey(p.tree, p.path) === pinKey(activeTreeName, path))
     if (existing) await unpinWorkspacePin(wsName, existing.id)
     else await pinWorkspacePath(wsName, path, activeTreeName)
     await loadPins(wsName)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wsName, pins, activeTreeName, loadPins])
   const handleUnpin = useCallback(async (pin: WorkspacePin) => {
     if (!wsName) return
@@ -470,6 +473,7 @@ function WorkspaceM2Content() {
   const handleOpenPin = useCallback((pin: WorkspacePin) => {
     if (!wsName) return
     setStayOnPins(true)
+    if (isDocumentPin(pin)) { navigateFromMenu(buildDocumentUrl(wsName, pin.document)); return }
     setSelectedPath(pin.path)
     setContentPath(null)
     const url = buildWorkspaceUrl(wsName, pin.path, pin.tree)
@@ -478,7 +482,7 @@ function WorkspaceM2Content() {
     navigateFromMenu(url)
   }, [wsName, navigateFromMenu, canvasRow])
 
-  const handleShowPinInTree = useCallback((pin: WorkspacePin) => {
+  const handleShowPinInTree = useCallback((pin: WorkspacePathPin) => {
     if (!wsName || pin.resolvable === false) return
     const tab = tabForTree(pin.tree)
     const tree = tab === 'context' ? contextTree : tab === 'directory' ? directoryTree : tab === 'backends' ? backendsTree : null
@@ -688,7 +692,9 @@ function WorkspaceM2Content() {
             pins={pins}
             isLoading={isLoadingPins}
             searchQuery={searchQuery}
-            activeKey={pinKey(urlTree, urlPath)}
+            isActive={pin => isDocumentPin(pin)
+              ? location.pathname === buildDocumentUrl(wsName ?? '', pin.document)
+              : pinKey(pin.tree, pin.path) === pinKey(urlTree, urlPath)}
             onOpen={handleOpenPin}
             onShowInTree={handleShowPinInTree}
             onUnpin={handleUnpin}

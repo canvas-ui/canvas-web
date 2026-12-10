@@ -939,28 +939,45 @@ export interface Layer {
 }
 
 // ─── Pins ────────────────────────────────────────────────────────────────────
-// Per-workspace pinned tree paths (task containers), server-persisted in
-// workspace.json and shared by every client. Resolved on read: label / color /
-// icon come from the live layer; `resolvable` is false when the folder is gone
-// (null on a stopped workspace).
+// Per-workspace pinned tree paths (task containers) and documents,
+// server-persisted in workspace.json and shared by every client. Resolved on
+// read: a path pin's label / color / icon come from the live layer, a document
+// pin's from the document; `resolvable` is false when the folder or document
+// is gone (null on a stopped workspace).
 
-export interface WorkspacePin {
+interface WorkspacePinBase {
   id: string
+  label?: string | null
+  createdAt?: string
+  /** Folder name or document title (always present). */
+  name?: string
+  resolvable?: boolean | null
+}
+
+export interface WorkspaceDocumentPin extends WorkspacePinBase {
+  document: number
+  tree?: undefined
+  path?: undefined
+  schema?: string | null
+  url?: string | null
+}
+
+export interface WorkspacePathPin extends WorkspacePinBase {
+  document?: undefined
   tree: string
   path: string
   layerId?: string | null
-  label?: string | null
-  createdAt?: string
-  /** Last path segment (always present). */
-  name?: string
   description?: string | null
   type?: string | null
   color?: string | null
   icon?: string | null
   metadata?: LayerMetadata
   locked?: boolean
-  resolvable?: boolean | null
 }
+
+export type WorkspacePin = WorkspacePathPin | WorkspaceDocumentPin
+
+export const isDocumentPin = (pin: WorkspacePin): pin is WorkspaceDocumentPin => typeof pin.document === 'number'
 
 const pinsBase = (workspaceId: string) => `${API_ROUTES.workspaces}/${workspaceId}/pins`
 
@@ -974,6 +991,10 @@ export async function listWorkspacePins(workspaceId: string): Promise<WorkspaceP
 
 export async function pinWorkspacePath(workspaceId: string, path: string, treeName = DEFAULT_WORKSPACE_TREE_NAME): Promise<WorkspacePin> {
   return api.post<WorkspacePin>(pinsBase(workspaceId), { path, tree: treeName })
+}
+
+export async function pinWorkspaceDocument(workspaceId: string, documentId: number): Promise<WorkspacePin> {
+  return api.post<WorkspacePin>(pinsBase(workspaceId), { document: documentId })
 }
 
 export async function unpinWorkspacePin(workspaceId: string, pinId: string): Promise<void> {

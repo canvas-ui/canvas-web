@@ -16,12 +16,14 @@ import { useLayoutMode } from '@/lib/layout-mode'
 import { CanvasRowProvider } from './strip/canvas-row-context'
 import { StripShell } from './strip/StripShell'
 import { StoragePolicyHost } from '@/components/workspace/storage-policy-host'
+import { useNewWindowShortcut } from '@/hooks/use-new-window-shortcut'
 
 export function AppShell() {
   // Settings > Appearance > Layout. 'strip' is the experimental column strip
   // (components/shell/strip); everything below the providers is swapped, the
   // providers and routes are shared.
   const layout = useLayoutMode()
+  useNewWindowShortcut()
   return (
     <MenuProvider>
       <AgentSessionProvider>

@@ -4,12 +4,13 @@ import { Icon } from '@iconify/react'
 import { Pin, RefreshCw, AlertTriangle } from 'lucide-react'
 import { registerWidget } from '../widget-registry'
 import type { WidgetProps } from '../widget-types'
-import { getWorkspace, listWorkspacePins, type WorkspacePin } from '@/services/workspace'
+import { getWorkspace, isDocumentPin, listWorkspacePins, type WorkspacePin } from '@/services/workspace'
 import { isAuthenticated } from '@/services/auth'
 import { usePublicShareCode } from '@/components/renderers/public-share'
-import { buildWorkspaceUrl } from '@/utils/url-params'
+import { buildDocumentUrl, buildWorkspaceUrl } from '@/utils/url-params'
 import { visibleAccentColor } from '@/utils/color'
 import { DEFAULT_CANVAS_ICON, DEFAULT_FOLDER_ICON } from '@/lib/layer-style'
+import { schemaIcon } from '@/lib/schema-meta'
 import socketService from '@/lib/socket'
 
 export function WorkspacePinsWidget({ canvas }: WidgetProps) {
@@ -73,25 +74,33 @@ function WorkspacePinsList({ workspaceId }: { workspaceId: string }) {
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto p-1">
       {error ? <p role="alert" className="p-2 text-sm text-muted-foreground">{error}</p>
-        : !pins.length ? <p className="p-2 text-sm text-muted-foreground">{loading ? 'Loading pins…' : 'No workspace pins yet. Pin a folder from the workspace tree menu.'}</p>
+        : !pins.length ? <p className="p-2 text-sm text-muted-foreground">{loading ? 'Loading pins…' : 'No workspace pins yet. Pin a folder from the tree menu or a document from its actions.'}</p>
           : <ul className="space-y-2">
             {pins.map(pin => {
               const missing = pin.resolvable === false
-              const color = visibleAccentColor(pin.color)
+              const doc = isDocumentPin(pin)
+              const color = doc ? undefined : visibleAccentColor(pin.color)
+              const DocIcon = doc ? schemaIcon(pin.schema || '') : null
+              const title = pin.label || pin.name || (doc ? `#${pin.document}` : pin.path)
+              const subtitle = doc ? `${pin.schema?.split('/').pop() || 'document'} · #${pin.document}` : `${pin.tree}:${pin.path}`
+              const description = doc ? pin.url : pin.description
+              const href = doc ? buildDocumentUrl(workspaceId, pin.document) : buildWorkspaceUrl(workspaceId, pin.path, pin.tree)
               const content = <>
-                {missing ? <AlertTriangle className="h-5 w-5 shrink-0 text-warning" /> : <Icon icon={pin.icon || (pin.type === 'canvas' ? DEFAULT_CANVAS_ICON : DEFAULT_FOLDER_ICON)} width={22} height={22} color={color} className="shrink-0" />}
+                {missing ? <AlertTriangle className="h-5 w-5 shrink-0 text-warning" />
+                  : DocIcon ? <DocIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  : !doc && <Icon icon={pin.icon || (pin.type === 'canvas' ? DEFAULT_CANVAS_ICON : DEFAULT_FOLDER_ICON)} width={22} height={22} color={color} className="shrink-0" />}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{pin.label || pin.name || pin.path}</p>
-                  <p className="truncate text-xs text-muted-foreground">{pin.tree}:{pin.path}</p>
-                  {pin.description && <p className="line-clamp-2 text-xs text-muted-foreground">{pin.description}</p>}
-                  {missing && <p className="text-xs text-warning">Folder no longer exists</p>}
+                  <p className="truncate text-sm font-medium">{title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+                  {description && <p className="line-clamp-2 text-xs text-muted-foreground">{description}</p>}
+                  {missing && <p className="text-xs text-warning">{doc ? 'Document no longer exists' : 'Folder no longer exists'}</p>}
                 </div>
               </>
               const className = 'flex items-center gap-3 rounded-(--card-radius) border border-l-4 bg-card p-3'
               const style = { borderLeftColor: color || 'transparent' }
               return <li key={pin.id}>{missing
                 ? <div className={`${className} opacity-60`} style={style}>{content}</div>
-                : <Link to={buildWorkspaceUrl(workspaceId, pin.path, pin.tree)} title={`Open ${pin.tree}:${pin.path}`} className={`${className} transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`} style={style}>{content}</Link>}
+                : <Link to={href} title={`Open ${subtitle}`} className={`${className} transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`} style={style}>{content}</Link>}
               </li>
             })}
           </ul>}

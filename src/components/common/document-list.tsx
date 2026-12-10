@@ -21,14 +21,14 @@ import { DocumentSelectionArea } from './document-selection-area'
 import { CopyToWorkspacePanel } from '@/components/menu/shared/CopyToWorkspacePanel'
 import { BulkEditDialog } from './BulkEditDialog'
 import { Document, TreeNode } from '@/types/workspace'
-import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2 } from 'lucide-react'
+import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2, Pin, PinOff } from 'lucide-react'
 import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
 import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { DocumentActionDialog } from './document-action-dialog'
 import { isSameDocumentFolder, type DocumentDragPayload } from '@/lib/document-drag'
 import { BackendActionCard, type BackendTransferConfirmOptions } from '@/components/menu/shared/BackendActionCard'
 import { PickDocumentsCard } from '@/components/menu/shared/PickDocumentsCard'
-import { transferDocumentsToBackends, createDocumentRelations, backendFolderTarget, treeTypeForName, type BackendTransferMode } from '@/services/workspace'
+import { transferDocumentsToBackends, createDocumentRelations, backendFolderTarget, treeTypeForName, listWorkspacePins, isDocumentPin, pinWorkspaceDocument, unpinWorkspacePin, type BackendTransferMode } from '@/services/workspace'
 import { publishDocumentSequence } from '@/lib/document-sequence'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
 import { useToast } from '@/components/ui/use-toast'
@@ -1134,6 +1134,20 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
       .catch(() => { /* no accounts to offer (a public share, or offline) */ })
     return () => { cancelled = true }
   }, [workspaceId, menuHasDocuments])
+  // Pin / Unpin: the workspace's document pins, asked for when a document
+  // menu opens (a public share has none to offer).
+  const [documentPins, setDocumentPins] = useState<{ workspaceId: string; pins: Map<number, string> } | null>(null)
+  useEffect(() => {
+    if (!workspaceId || !menuHasDocuments) return
+    let cancelled = false
+    listWorkspacePins(workspaceId)
+      .then(pins => {
+        if (cancelled) return
+        setDocumentPins({ workspaceId, pins: new Map(pins.filter(isDocumentPin).map(pin => [pin.document, pin.id])) })
+      })
+      .catch(() => { /* not signed in to this workspace */ })
+    return () => { cancelled = true }
+  }, [workspaceId, menuHasDocuments])
   // "Add related document…": opens the add panel with the selection as the
   // relation targets of whatever gets created (see toolbox add/RelationFields).
   // Optional provider: the list also renders on public shares without a shell.
@@ -1669,6 +1683,18 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     add(onCutDocuments && { id: 'cut', group: 'clipboard', label: `Cut${count}`, icon: Scissors, shortcut: 'Mod+X', run: () => onCutDocuments(ids) })
     add(single && { id: 'copy-id', group: 'clipboard', label: 'Copy ID', icon: Link, run: () => copyText(String(single.id)) })
 
+    const pinIds = documentPins && documentPins.workspaceId === workspaceId ? documentPins.pins : null
+    const pinId = single && pinIds ? pinIds.get(single.id) : undefined
+    add(single && workspaceId && pinIds && {
+      id: 'pin', group: 'organize', label: pinId ? 'Unpin' : 'Pin', icon: pinId ? PinOff : Pin,
+      hint: pinId ? undefined : 'Show it in the workspace Pins tab',
+      run: async () => {
+        try {
+          if (pinId) await unpinWorkspacePin(workspaceId, pinId)
+          else await pinWorkspaceDocument(workspaceId, single.id)
+        } catch (err) { alert(err instanceof Error ? err.message : String(err)) }
+      },
+    })
     add(single && bulkEditAllowed && { id: 'create-rule', group: 'organize', label: 'Create rule…', icon: Sparkles, run: () => setRuleDocument(single) })
     add(canLink && { id: 'link-to', group: 'organize', label: `Link to…${count}`, icon: Link2, run: () => { setLinkPanelRelations(false); setLinkPanelIds(ids) } })
     add(canAddRelated && { id: 'relate-existing', group: 'organize', label: `Relate to existing…${count}`, icon: Share2, run: () => { setLinkPanelRelations(true); setLinkPanelIds(ids) } })

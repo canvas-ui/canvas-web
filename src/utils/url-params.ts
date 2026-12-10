@@ -111,6 +111,11 @@ export function buildWorkspaceUrl(workspaceName: string, path: string, treeName?
   return `/workspaces/${workspaceName}${tree}${pathSegment}`;
 }
 
+/** The page of one document: /workspaces/:ws/documents/:id */
+export function buildDocumentUrl(workspaceName: string, documentId: number): string {
+  return `/workspaces/${encodeURIComponent(workspaceName)}/documents/${documentId}`;
+}
+
 /**
  * Extract workspace path from URL pathname (legacy helper).
  * e.g., /workspaces/myworkspace/path/foo/bar -> /foo/bar

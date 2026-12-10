@@ -1,7 +1,8 @@
 /**
  * WorkspacePinsTab — the M2 "Pins" tab: the workspace's pinned tree paths
- * (task containers) as prominent tiles. Title = folder label, subtitle = the
- * full tree path; the layer's own color and icon are shown when present.
+ * (task containers) and documents as prominent tiles. A folder tile shows the
+ * folder label over the full tree path, with the layer's own color and icon
+ * when present; a document tile shows its title over its schema and id.
  * Tiles are drag-sortable; the order is the workspace's (server-persisted).
  */
 import { useState } from 'react'
@@ -10,16 +11,18 @@ import { GripVertical, PinOff, FolderTree, Lock, AlertTriangle } from 'lucide-re
 import { cn } from '@/lib/utils'
 import { DEFAULT_FOLDER_ICON, DEFAULT_CANVAS_ICON } from '@/lib/layer-style'
 import { visibleAccentColor } from '@/utils/color'
-import { workspacePinKey as pinKey, type WorkspacePin } from '@/services/workspace'
+import { isDocumentPin, type WorkspacePin, type WorkspacePathPin } from '@/services/workspace'
 import { matchesSearch } from '@/lib/search-text'
+import { schemaIcon } from '@/lib/schema-meta'
 
 interface WorkspacePinsTabProps {
   pins: WorkspacePin[]
   isLoading: boolean
   searchQuery?: string
-  activeKey?: string | null
+  /** Whether a pin is what the page currently shows. */
+  isActive: (pin: WorkspacePin) => boolean
   onOpen: (pin: WorkspacePin) => void
-  onShowInTree: (pin: WorkspacePin) => void
+  onShowInTree: (pin: WorkspacePathPin) => void
   onUnpin: (pin: WorkspacePin) => Promise<void>
   /** Move pin `id` before `beforeId` (null = to the end). */
   onMove: (id: string, beforeId: string | null) => Promise<void>
@@ -27,12 +30,43 @@ interface WorkspacePinsTabProps {
 
 const PIN_DRAG_TYPE = 'application/x-canvas-workspace-pin'
 
-export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey, onOpen, onShowInTree, onUnpin, onMove }: WorkspacePinsTabProps) {
+// What a tile shows; folder and document pins differ only here.
+function pinView(pin: WorkspacePin) {
+  if (isDocumentPin(pin)) {
+    const kind = pin.schema?.split('/').pop() || 'document'
+    return {
+      title: pin.label || pin.name || `#${pin.document}`,
+      subtitle: `${kind} · #${pin.document}`,
+      description: pin.url ?? null,
+      accent: undefined,
+      DocIcon: schemaIcon(pin.schema || ''),
+      icon: null,
+      isCanvas: false,
+      locked: false,
+      missing: 'Document no longer exists',
+      tooltip: `Open document #${pin.document}`,
+    }
+  }
+  return {
+    title: pin.label || pin.name || pin.path.split('/').pop(),
+    subtitle: `${pin.tree}:${pin.path}`,
+    description: pin.description ?? null,
+    accent: visibleAccentColor(pin.color),
+    DocIcon: null,
+    icon: pin.icon || (pin.type === 'canvas' ? DEFAULT_CANVAS_ICON : DEFAULT_FOLDER_ICON),
+    isCanvas: pin.type === 'canvas',
+    locked: !!pin.locked,
+    missing: 'Folder no longer exists',
+    tooltip: `Open ${pin.tree}:${pin.path}`,
+  }
+}
+
+export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', isActive: isPinActive, onOpen, onShowInTree, onUnpin, onMove }: WorkspacePinsTabProps) {
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string | null; before: boolean } | null>(null)
 
   const searching = searchQuery.trim() !== ''
-  const visible = pins.filter(p => matchesSearch(searchQuery, p.label || p.name, p.path, p.description))
+  const visible = pins.filter(p => { const v = pinView(p); return matchesSearch(searchQuery, v.title, v.subtitle, v.description) })
 
   const endDrag = () => { setDragId(null); setDropTarget(null) }
 
@@ -55,8 +89,8 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
   if (!pins.length) {
     return (
       <div className="px-3 py-6 text-xs text-muted-foreground text-center space-y-1">
-        <p>No pinned folders yet.</p>
-        <p className="text-muted-foreground/70">Right-click a folder in the context, directory or backends tree and choose <span className="font-medium">Pin</span>.</p>
+        <p>Nothing pinned yet.</p>
+        <p className="text-muted-foreground/70">Right-click a folder in a tree, or a document in a list, and choose <span className="font-medium">Pin</span>.</p>
       </div>
     )
   }
@@ -71,9 +105,9 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
     >
       {visible.map(pin => {
         const unresolved = pin.resolvable === false
-        const accent = visibleAccentColor(pin.color)
-        const icon = pin.icon || (pin.type === 'canvas' ? DEFAULT_CANVAS_ICON : DEFAULT_FOLDER_ICON)
-        const isActive = activeKey === pinKey(pin.tree, pin.path)
+        const view = pinView(pin)
+        const accent = view.accent
+        const isActive = isPinActive(pin)
         const isDropBefore = dropTarget?.id === pin.id && dropTarget.before
         const isDropAfter = dropTarget?.id === pin.id && !dropTarget.before
         return (
@@ -85,7 +119,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
             draggable={!searching}
             onDragStart={e => {
               e.dataTransfer.setData(PIN_DRAG_TYPE, pin.id)
-              e.dataTransfer.setData('text/plain', pin.path)
+              e.dataTransfer.setData('text/plain', view.subtitle)
               e.dataTransfer.effectAllowed = 'move'
               setDragId(pin.id)
             }}
@@ -102,7 +136,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
             onDrop={e => { e.preventDefault(); e.stopPropagation(); void handleDrop() }}
             onClick={() => { if (!unresolved) onOpen(pin) }}
             onKeyDown={e => { if (e.target !== e.currentTarget) return; if ((e.key === 'Enter' || e.key === ' ') && !unresolved) { e.preventDefault(); onOpen(pin) } }}
-            title={unresolved ? `${pin.path} — folder no longer exists` : `Open ${pin.tree}:${pin.path}`}
+            title={unresolved ? `${view.subtitle}: ${view.missing.toLowerCase()}` : view.tooltip}
             className={cn(
               'group relative flex items-stretch gap-2.5 rounded-(--card-radius) border bg-card shadow-elevation-1 text-left transition-colors',
               unresolved ? 'opacity-70 cursor-default' : 'cursor-pointer hover:bg-accent/40',
@@ -120,28 +154,29 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
             >
               {unresolved
                 ? <AlertTriangle className="w-5 h-5 text-warning" />
-                : <Icon icon={icon} width={22} height={22} color={accent} className={cn(!accent && (pin.type === 'canvas' ? 'text-primary' : 'text-muted-foreground'))} />}
+                : view.DocIcon ? <view.DocIcon className="w-5 h-5 text-muted-foreground" />
+                : <Icon icon={view.icon!} width={22} height={22} color={accent} className={cn(!accent && (view.isCanvas ? 'text-primary' : 'text-muted-foreground'))} />}
             </div>
 
             <div className="flex flex-col min-w-0 flex-1 py-2 pr-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-sm font-semibold leading-tight truncate">{pin.label || pin.name || pin.path.split('/').pop()}</span>
-                {pin.locked && <Lock className="w-3 h-3 shrink-0 text-warning" />}
+                <span className="text-sm font-semibold leading-tight truncate">{view.title}</span>
+                {view.locked && <Lock className="w-3 h-3 shrink-0 text-warning" />}
               </div>
               <span className="text-[11px] text-muted-foreground truncate leading-tight font-mono mt-0.5">
-                {pin.tree}:{pin.path}
+                {view.subtitle}
               </span>
-              {pin.description && (
-                <span className="text-[11px] text-muted-foreground/80 truncate leading-tight mt-1">{pin.description}</span>
+              {view.description && (
+                <span className="text-[11px] text-muted-foreground/80 truncate leading-tight mt-1">{view.description}</span>
               )}
               {unresolved && (
-                <span className="text-[11px] text-warning leading-tight mt-1">Folder no longer exists</span>
+                <span className="text-[11px] text-warning leading-tight mt-1">{view.missing}</span>
               )}
             </div>
 
             <div className="flex flex-col items-center justify-between py-1.5 pr-1.5 shrink-0">
               <div className="flex items-center gap-0.5">
-                <button
+                {!isDocumentPin(pin) && <button
                   type="button"
                   disabled={unresolved}
                   onClick={e => { e.stopPropagation(); onShowInTree(pin) }}
@@ -150,7 +185,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', activeKey,
                   className="flex items-center justify-center w-6 h-6 rounded text-muted-foreground reveal-on-hover focus-visible:opacity-100 hover:bg-accent hover:text-foreground transition-colors disabled:opacity-40 disabled:cursor-default touch-target"
                 >
                   <FolderTree className="w-3.5 h-3.5" />
-                </button>
+                </button>}
                 <button
                   type="button"
                   onClick={async e => {

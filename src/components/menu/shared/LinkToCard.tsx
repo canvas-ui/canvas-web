@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { ActionMenu } from '@/components/common/action-menu'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
 import {
-  listWorkspaces, listWorkspacePins, type WorkspacePin,
+  listWorkspaces, listWorkspacePins, isDocumentPin, type WorkspacePathPin,
   listBackends, addBackendContainers, backendFolderTarget, type Backend,
   getCachedWorkspaceTreeByName,
   invalidateWorkspaceTreeCache,
@@ -130,14 +130,15 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
   const predicate = predicates.includes(selectedPredicate) ? selectedPredicate : predicates[0] ?? ''
   const [direction, setDirection] = useState<RelationDirection>('out')
   const [selectedDocIds, setSelectedDocIds] = useState<Set<number>>(new Set())
-  const [pins, setPins] = useState<WorkspacePin[] | null>(null)
+  const [pins, setPins] = useState<WorkspacePathPin[] | null>(null)
   const [pinTree, setPinTree] = useState<string>(VIRTUAL_TREE_TABS[0])
   const [pinsError, setPinsError] = useState(false)
   const destinationTab = activeTab === 'pins' ? pinTree : activeTab
   useEffect(() => {
     if (!workspaceName) return
     let cancelled = false
-    listWorkspacePins(workspaceName).then(rows => { if (!cancelled) setPins(rows) }).catch(() => { if (!cancelled) setPinsError(true) })
+    // Only folder pins are destinations; a pinned document is not a place.
+    listWorkspacePins(workspaceName).then(rows => { if (!cancelled) setPins(rows.filter((pin): pin is WorkspacePathPin => !isDocumentPin(pin))) }).catch(() => { if (!cancelled) setPinsError(true) })
     return () => { cancelled = true }
   }, [workspaceName])
   const isRelations = activeTab === 'relations'
@@ -328,13 +329,13 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
   }
 
   // The tab a pin's path is picked in; null when this picker cannot take it.
-  const pinTab = (pin: WorkspacePin): TreeTab | null => {
+  const pinTab = (pin: WorkspacePathPin): TreeTab | null => {
     const tab = (pin.tree === DEFAULT_WORKSPACE_TREE_NAME ? 'context' : pin.tree) as TreeTab
     if (!visibleTabs.includes(tab)) return null
     return tab === 'backends' && uploadRoots && !isBackendUploadPath(pin.path, uploadRoots) ? null : tab
   }
   // Open a pin's folder in its tree, to pick a path below it instead.
-  const showPinInTree = (pin: WorkspacePin, tab: TreeTab) => {
+  const showPinInTree = (pin: WorkspacePathPin, tab: TreeTab) => {
     switchTab(tab)
     setQuery('')
     setReveal({ path: pin.path })
