@@ -185,7 +185,7 @@ function Pane({ canvas, connected }: { canvas: SideCanvas; connected: boolean })
             {resolved.state === 'ready' && (
               <CanvasGrid
                 // Remounts on a remote change so the grid never keeps showing widgets that were replaced.
-                key={JSON.stringify([resolved.node.id, resolved.node.metadata?.ui ?? null, resolved.node.querySpec ?? null])}
+                key={JSON.stringify([resolved.node.id, resolved.node.querySpec ?? null])}
                 workspaceId={canvas.workspace}
                 treeName={canvas.tree}
                 path={canvas.path}

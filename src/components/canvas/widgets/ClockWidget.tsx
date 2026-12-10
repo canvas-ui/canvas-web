@@ -33,11 +33,4 @@ export function ClockWidget({ config, setConfig, canvas }: WidgetProps) {
   )
 }
 
-registerWidget({
-  type: 'clock',
-  name: 'Clock',
-  icon: Clock,
-  defaultSize: { w: 3, h: 2, minW: 2, minH: 2 },
-  defaultConfig: { format: '24' },
-  component: ClockWidget,
-})
+registerWidget({ type: 'clock', icon: Clock, component: ClockWidget })

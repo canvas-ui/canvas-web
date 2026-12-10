@@ -12,8 +12,8 @@ importers:
         specifier: ^0.3.0
         version: 0.3.0
       '@augmentd-labs/canvas-protocol':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.6.0
+        version: 0.6.0
       '@augmentd-labs/canvas-wallpapers':
         specifier: ^0.1.1
         version: 0.1.1
@@ -216,6 +216,10 @@ packages:
 
   '@augmentd-labs/canvas-protocol@0.4.0':
     resolution: {integrity: sha512-cmPU1k8qcSR9H0klQIbq1hmI22rhbC+1n7XXUkn2ctwjAmk7qDuc9ao3P/nH3XlaUoMJkiTsHgHfMwU+aMad/Q==}
+    engines: {node: '>=20'}
+
+  '@augmentd-labs/canvas-protocol@0.6.0':
+    resolution: {integrity: sha512-sc0CCP5iAAvFuFn/xSk9flLwEwW1tdoiwUtoVi0GECsEDpffQuQKvMJVsYzoRJY4Js3OJL5JMW8IQ6g9Wb3w8w==}
     engines: {node: '>=20'}
 
   '@augmentd-labs/canvas-wallpapers@0.1.1':
@@ -4920,6 +4924,8 @@ snapshots:
       '@augmentd-labs/canvas-protocol': 0.4.0
 
   '@augmentd-labs/canvas-protocol@0.4.0': {}
+
+  '@augmentd-labs/canvas-protocol@0.6.0': {}
 
   '@augmentd-labs/canvas-wallpapers@0.1.1': {}
 

@@ -289,15 +289,19 @@ export function CanvasGrid({
     setIsDirty(false)
   }, [path, layerId])
 
-  // Public/read-only views reload metadata over the socket; keep in sync without remounting.
+  // The saved canvas changed elsewhere (another screen, an agent): take it in
+  // place, so widgets keep their state instead of remounting. Unsaved edits
+  // here win until they are saved.
+  const dirtyRef = useRef(false)
+  useEffect(() => { dirtyRef.current = isDirty }, [isDirty])
   useEffect(() => {
-    if (!readOnly) return
-    const next = readUi(metadata)
+    if (!readOnly && dirtyRef.current) return
+    const next = readUi({ ui: JSON.parse(savedUiKey) ?? undefined })
     setLayout(next.layout)
     setWidgets(next.widgets)
     applyFills(next.fills)
     latest.current = next
-  }, [readOnly, savedUiKey, metadata, applyFills])
+  }, [readOnly, savedUiKey, applyFills])
 
   // Track the narrow (stacked) breakpoint and how many rows fit the host, so a
   // fillH widget can stretch to the bottom. The row height itself is fixed.

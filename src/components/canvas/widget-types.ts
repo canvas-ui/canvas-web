@@ -78,8 +78,16 @@ export interface WidgetSize {
   maxH?: number
 }
 
-// A widget definition is the single registration unit. Adding a new widget =
-// one registerWidget({...}) call.
+// What a widget module registers: how this client renders one type of the
+// canvas-protocol widget catalog. Adding a widget = a catalog entry there and
+// one registerWidget({...}) call here.
+export interface WidgetRenderer {
+  type: string
+  icon: LucideIcon
+  component: ComponentType<WidgetProps>
+}
+
+// A registered widget: its renderer plus what the catalog says about the type.
 export interface WidgetDef {
   type: string
   name: string

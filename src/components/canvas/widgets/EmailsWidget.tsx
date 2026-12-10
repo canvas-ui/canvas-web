@@ -64,12 +64,4 @@ export function EmailsWidget({ config, canvas }: WidgetProps) {
   )
 }
 
-registerWidget({
-  type: 'emails',
-  name: 'E-mails',
-  icon: Mail,
-  defaultSize: { w: 5, h: 6, minW: 3, minH: 3 },
-  mobileHeight: 0.7,
-  defaultConfig: { limit: 20 },
-  component: EmailsWidget,
-})
+registerWidget({ type: 'emails', icon: Mail, component: EmailsWidget })

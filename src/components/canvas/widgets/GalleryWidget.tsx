@@ -103,13 +103,4 @@ export function GalleryWidget({ config, setConfig, canvas }: WidgetProps) {
   )
 }
 
-registerWidget({
-  type: 'gallery',
-  name: 'Gallery',
-  icon: Images,
-  defaultSize: { w: 8, h: 6, minW: 3, minH: 3 },
-  // A photo wall needs the screen; anything less shows one row of thumbs.
-  mobileHeight: 0.9,
-  defaultConfig: { pageSize: 60, showComments: true },
-  component: GalleryWidget,
-})
+registerWidget({ type: 'gallery', icon: Images, component: GalleryWidget })

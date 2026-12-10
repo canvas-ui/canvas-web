@@ -108,12 +108,4 @@ function WorkspacePinsList({ workspaceId }: { workspaceId: string }) {
   </div>
 }
 
-registerWidget({
-  type: 'workspace-pins',
-  name: 'Workspace pins',
-  icon: Pin,
-  defaultSize: { w: 4, h: 6, minW: 3, minH: 2 },
-  mobileHeight: 0.6,
-  defaultConfig: {},
-  component: WorkspacePinsWidget,
-})
+registerWidget({ type: 'workspace-pins', icon: Pin, component: WorkspacePinsWidget })

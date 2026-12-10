@@ -146,9 +146,15 @@ export function MediaPlayerWidget({ config, canvas }: WidgetProps) {
     [documents],
   )
   const autoplay = config.autoplay === true
-  const wanted = Number(config.documentId)
+  const wanted = Number.isInteger(config.documentId) ? config.documentId as number : null
   // The user's own choice; until they make one, the configured document plays.
   const [chosen, setChosen] = useState<number | null>(null)
+  // A newly configured document (an agent picked another one) wins again.
+  const [lastWanted, setLastWanted] = useState(wanted)
+  if (wanted !== lastWanted) {
+    setLastWanted(wanted)
+    setChosen(null)
+  }
   const index = Math.max(0, tracks.findIndex(t => t.doc.id === (chosen ?? wanted)))
   const current = tracks[index]
   const { positions, save } = usePlayback(canvas)
@@ -212,12 +218,4 @@ export function MediaPlayerWidget({ config, canvas }: WidgetProps) {
   )
 }
 
-registerWidget({
-  type: 'media-player',
-  name: 'Media player',
-  icon: Music,
-  defaultSize: { w: 5, h: 5, minW: 3, minH: 2 },
-  mobileHeight: 0.5,
-  defaultConfig: { autoplay: false },
-  component: MediaPlayerWidget,
-})
+registerWidget({ type: 'media-player', icon: Music, component: MediaPlayerWidget })

@@ -21,10 +21,10 @@ everything; only what has been thought through.
 - A widget maximized inside `CanvasSidePane` portals into `#content-area` and
   covers the main view. It should fill the pane.
 - The detached toolbox window does not register as a screen.
-- A change to a canvas remounts its grid (`CanvasSidePane` keys `CanvasGrid`
-  on the layer metadata), so updating any widget restarts the `media-player`.
-  Widgets should take new config without a remount, and play, pause and seek
-  should arrive as screen commands (server task 109052 step 4).
+- A canvas with unsaved local edits ignores changes saved elsewhere until it
+  is saved, and that save then overwrites them. Merge per widget instead.
+- `media-player`: play, pause and seek from another screen should arrive as
+  screen commands (server task 109052 step 4).
 - `media-player` keeps a resume position for audio and video files only. A
   YouTube embed needs the IFrame Player API to read and set its position.
 - Saving the canvas layout writes the whole layer metadata from the client's

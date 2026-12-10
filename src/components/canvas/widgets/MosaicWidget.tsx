@@ -116,12 +116,4 @@ export function MosaicWidget({ config, setConfig, canvas }: WidgetProps) {
   )
 }
 
-registerWidget({
-  type: 'mosaic',
-  name: 'Mosaic',
-  icon: LayoutDashboard,
-  defaultSize: { w: 8, h: 7, minW: 4, minH: 4 },
-  mobileHeight: 0.9,
-  defaultConfig: { pageSize: 60, showComments: true },
-  component: MosaicWidget,
-})
+registerWidget({ type: 'mosaic', icon: LayoutDashboard, component: MosaicWidget })

@@ -15,11 +15,4 @@ export function NoteWidget({ config, setConfig, canvas }: WidgetProps) {
   )
 }
 
-registerWidget({
-  type: 'note',
-  name: 'Note',
-  icon: StickyNote,
-  defaultSize: { w: 3, h: 3, minW: 2, minH: 2 },
-  defaultConfig: { text: '' },
-  component: NoteWidget,
-})
+registerWidget({ type: 'note', icon: StickyNote, component: NoteWidget })
