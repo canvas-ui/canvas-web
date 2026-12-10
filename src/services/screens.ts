@@ -80,3 +80,26 @@ export function placeCanvas(screen: string, canvas: { workspace: string; canvas:
 }
 
 export const releaseCanvas = (screen: string) => api.delete<ScreenCommand>(`${screenUrl(screen)}/canvas`)
+
+export interface PlaybackEntry {
+  position: number
+  duration: number | null
+  updatedAt: string
+}
+
+const playbackUrl = (workspace: string, canvas: string, tree: string) =>
+  `${API_URL}/workspaces/${encodeURIComponent(workspace)}/canvases/${encodeURIComponent(canvas)}`
+  + `?tree=${encodeURIComponent(tree)}`
+
+/** Where the user stopped in each file played on a canvas, by document id. */
+export async function getCanvasPlayback(workspace: string, canvas: string, tree: string): Promise<Record<string, PlaybackEntry>> {
+  const detail = await api.get<{ playback?: Record<string, PlaybackEntry> }>(playbackUrl(workspace, canvas, tree), { quiet: true })
+  return detail?.playback ?? {}
+}
+
+export async function saveCanvasPlayback(
+  workspace: string, canvas: string, tree: string, documentId: number, position: number, duration?: number,
+): Promise<void> {
+  const [base, query] = playbackUrl(workspace, canvas, tree).split('?')
+  await api.put(`${base}/playback/${documentId}?${query}`, { position, ...(duration && Number.isFinite(duration) ? { duration } : {}) }, { quiet: true })
+}

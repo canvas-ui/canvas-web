@@ -21,6 +21,17 @@ everything; only what has been thought through.
 - A widget maximized inside `CanvasSidePane` portals into `#content-area` and
   covers the main view. It should fill the pane.
 - The detached toolbox window does not register as a screen.
+- A change to a canvas remounts its grid (`CanvasSidePane` keys `CanvasGrid`
+  on the layer metadata), so updating any widget restarts the `media-player`.
+  Widgets should take new config without a remount, and play, pause and seek
+  should arrive as screen commands (server task 109052 step 4).
+- `media-player` keeps a resume position for audio and video files only. A
+  YouTube embed needs the IFrame Player API to read and set its position.
+- Saving the canvas layout writes the whole layer metadata from the client's
+  copy (`saveCanvasUi`), so it can put back a playback position up to one tree
+  refresh old. Layout saves should go through `PATCH …/canvases/:canvas`.
+- The `emails` and `media-player` widgets take `documentIds` only through the
+  API; the widget settings in the UI cannot pick documents yet.
 - `CanvasList` in the Workspaces menu has no search or grouping; fine for a
   handful of canvases, not for dozens.
 
