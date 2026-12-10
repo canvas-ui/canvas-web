@@ -11,6 +11,8 @@ export interface Device {
   createdAt?: string
   updatedAt?: string
   lastSeen?: string
+  /** One of its screens is connected right now. */
+  online?: boolean
 }
 
 export interface WorkspaceDevice {

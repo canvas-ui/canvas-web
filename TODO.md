@@ -10,6 +10,22 @@ everything; only what has been thought through.
 
 ---
 
+## Screens and placed canvases (server task 109052)
+
+- The strip layout does not render a placed canvas. `ScreenHost` answers a
+  placement with a failed state there; the strip needs a pinned column fed from
+  `useScreen()`.
+- The workspace page's own side pane (`SideWorkspaceCanvas`, opened from
+  `ContentViewTabs onOpenToSide`) lists a canvas node as a folder. It should call
+  `openCanvasToSide` like the tree menu does.
+- A widget maximized inside `CanvasSidePane` portals into `#content-area` and
+  covers the main view. It should fill the pane.
+- The detached toolbox window does not register as a screen.
+- `CanvasList` in the Workspaces menu has no search or grouping; fine for a
+  handful of canvases, not for dozens.
+
+---
+
 ## Creating on connected backends: open items (2026-11-18)
 
 The toolbox todo form and the Calendar event panel create on connected

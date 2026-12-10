@@ -165,6 +165,7 @@ export default function AgentSettingsPage() {
   const [bindContext, setBindContext] = useState('')
   const [permRead, setPermRead] = useState(true)
   const [permWrite, setPermWrite] = useState(false)
+  const [permScreens, setPermScreens] = useState(false)
   const [workspaceOptions, setWorkspaceOptions] = useState<Awaited<ReturnType<typeof listWorkspaces>>>([])
   const [contextOptions, setContextOptions] = useState<Awaited<ReturnType<typeof listContexts>>>([])
 
@@ -401,9 +402,10 @@ export default function AgentSettingsPage() {
   const handleBind = async () => {
     if (!agent || accessBusy) return
     const binding = buildBindingSpec()
-    const permissions: Array<'read' | 'write'> = []
+    const permissions: Array<'read' | 'write' | 'screens'> = []
     if (permRead) permissions.push('read')
     if (permWrite) permissions.push('write')
+    if (permScreens) permissions.push('screens')
     if (!binding || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(connectionId.trim()) || permissions.length === 0 || (!editingConnection && access?.grants.some(grant => grant.id === connectionId.trim()))) {
       showToast({ title: 'Invalid binding', description: 'Choose a unique connection name (letters, numbers, hyphens or underscores), scope and permissions', variant: 'destructive' })
       return
@@ -449,6 +451,7 @@ export default function AgentSettingsPage() {
     setBindContext(grant.binding.context || '')
     setPermRead(grant.permissions.includes('read'))
     setPermWrite(grant.permissions.includes('write'))
+    setPermScreens(grant.permissions.includes('screens'))
   }
 
   const removeConnection = async (grantId: string) => {
@@ -945,6 +948,9 @@ export default function AgentSettingsPage() {
                     </label>
                     <label className="flex items-center gap-2">
                       <input type="checkbox" checked={permWrite} onChange={e => setPermWrite(e.target.checked)} /> write
+                    </label>
+                    <label className="flex items-center gap-2" title="See your devices and screens, place canvases on them and open documents there">
+                      <input type="checkbox" checked={permScreens} onChange={e => setPermScreens(e.target.checked)} /> screens
                     </label>
                   </div>
                 </Field>

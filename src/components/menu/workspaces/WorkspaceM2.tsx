@@ -24,7 +24,8 @@ import { useCanvasRow } from '@/components/shell/strip/use-canvas-row'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { workspaceResumeUrl } from '@/lib/last-path'
 import { getWorkspace, getCachedWorkspaceTreeByName, invalidateWorkspaceTreeCache, listWorkspaceLayers, lockWorkspaceLayer, unlockWorkspaceLayer, renameWorkspaceLayer, destroyWorkspaceLayer, createPublicCanvasShare, listBackends, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, reorderWorkspacePins, workspacePinKey as pinKey, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
-import { isDocumentPin } from '@/services/workspace'
+import { isDocumentPin, findTreeNodeByPath } from '@/services/workspace'
+import { openCanvasToSide } from '@/lib/screen'
 import type { Layer, WorkspacePin, WorkspacePathPin, Backend } from '@/services/workspace'
 import { getWebuiConfig, putWebuiConfig } from '@/services/user-config'
 import { WorkspacePinsTab } from './WorkspacePinsTab'
@@ -571,10 +572,16 @@ function WorkspaceM2Content() {
   const handleOpenToSide = useCallback((path: string, treeName: string) => {
     if (!wsName) return
     if (canvasRow) { canvasRow.openCanvas({ kind: 'route', location: buildWorkspaceUrl(wsName, path, treeName) }); return }
+    // A canvas opens in the shell's canvas pane, where it can be pinned to stay
+    // while the trees are navigated; folders open beside the workspace page.
+    if (findTreeNodeByPath(activeTree, path)?.type === 'canvas') {
+      openCanvasToSide({ workspace: wsName, tree: treeName, path })
+      return
+    }
     window.dispatchEvent(new CustomEvent('workspace:open-to-side', {
       detail: { workspaceName: wsName, treeName, path },
     }))
-  }, [wsName, canvasRow])
+  }, [wsName, canvasRow, activeTree])
 
   const handleShareCanvas = useCallback(async (path: string) => {
     if (!wsName) return

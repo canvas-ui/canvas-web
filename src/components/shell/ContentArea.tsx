@@ -6,6 +6,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { useSideView } from './use-side-view'
 import { DocumentSideCard } from './DocumentSideCard'
+import { CanvasSidePane } from './CanvasSidePane'
 import { isBare, isFullBleed } from './route-chrome'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useMobileTreeSwipe } from '@/hooks/use-mobile-tree-swipe'
@@ -57,6 +58,7 @@ export function ContentArea() {
         >
           <Outlet />
         </main>
+        <CanvasSidePane />
         {/* Side panels sit beside the page on desktop; on mobile there's no
             room for a second column, so they become M1/M2-style drawers. */}
         {(entry || loading || error) && (

@@ -678,7 +678,7 @@ export interface AgentAccessGrant {
   id: string;
   label: string;
   binding: AgentBinding;
-  permissions: Array<'read' | 'write'>;
+  permissions: Array<'read' | 'write' | 'screens'>;
   tokenId?: string;
   boundAt?: string;
   rotatedAt?: string;
@@ -696,7 +696,7 @@ export async function getAgentAccess(agentId: string): Promise<AgentAccess | nul
 
 /** Save one connection; other grants and their tokens are unchanged. */
 export async function setAgentAccessGrant(agentId: string, grantId: string,
-  data: { label?: string; binding: AgentBinding; permissions: Array<'read' | 'write'> }): Promise<AgentAccessResult> {
+  data: { label?: string; binding: AgentBinding; permissions: Array<'read' | 'write' | 'screens'> }): Promise<AgentAccessResult> {
   return api.put<AgentAccessResult>(`${API_URL}/agents/${agentId}/access/grants/${encodeURIComponent(grantId)}`, data);
 }
 

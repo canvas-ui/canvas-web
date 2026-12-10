@@ -2,6 +2,7 @@ import { MenuProvider } from './menu-context'
 import { MenuBar, MobileMenuToggle } from './MenuBar'
 import { MenuPanelArea } from './MenuPanelArea'
 import { ContentArea } from './ContentArea'
+import { ScreenHost } from './ScreenHost'
 import { ToolboxFab } from './ToolboxFab'
 import { UploadTray } from '@/components/toolbox/add/UploadTray'
 import { AgentSessionProvider } from '@/components/agent/agent-session-context'
@@ -33,6 +34,7 @@ export function AppShell() {
               and on mobile closing it is the only way to see the results). */}
           <LensFeedProvider>
           <SideViewProvider>
+            <ScreenHost canvasPane={layout === 'classic'} />
             {layout === 'strip' ? (
               <CanvasRowProvider><DocumentModalProvider><StripShell /></DocumentModalProvider></CanvasRowProvider>
             ) : (<DocumentModalProvider>

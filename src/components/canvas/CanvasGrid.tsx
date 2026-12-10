@@ -439,6 +439,13 @@ export function CanvasGrid({
           h: fill?.h ? base.h : item.h,
         }
       })
+      // react-grid-layout also reports the layout it was just given (on mount,
+      // after a width change); only a real move or resize is an edit.
+      const unchanged = merged.length === prev.length && merged.every((item) => {
+        const base = prev.find((p) => p.i === item.i)
+        return !!base && base.x === item.x && base.y === item.y && base.w === item.w && base.h === item.h
+      })
+      if (unchanged) return prev
       markDirty(merged, widgets)
       return merged
     })

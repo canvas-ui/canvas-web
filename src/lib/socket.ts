@@ -188,7 +188,7 @@ class SocketService {
           settled = true
           clearTimeout(timer)
           if (response?.status === 'error') {
-            reject(new Error(response.message || `${event} failed`))
+            reject(Object.assign(new Error(response.message || `${event} failed`), { code: response.code }))
           } else {
             resolve((response?.payload ?? response) as T)
           }

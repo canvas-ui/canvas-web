@@ -1,0 +1,82 @@
+import { API_URL } from '@/config/api'
+import { api } from '@/lib/api'
+
+export type CanvasRegion = 'side' | 'full'
+
+/** A canvas as the hub placed it on a screen. */
+export interface PlacedCanvas {
+  workspaceId: string
+  workspaceName: string
+  tree: string
+  layerId: string
+  name: string
+  label?: string
+  color?: string | null
+  path: string
+  region: CanvasRegion
+  since?: string
+}
+
+export interface ViewArea {
+  width: number
+  height: number
+  pixelRatio: number
+  orientation: 'portrait' | 'landscape'
+  input: Array<'touch' | 'pointer' | 'keyboard' | 'voice'>
+  audio: boolean
+  visibility: 'foreground' | 'hidden'
+}
+
+export interface Screen {
+  id: string
+  name: string
+  /** device/screen, e.g. workstation/screen0 */
+  address: string
+  device: { id: string; name: string; type: string | null; platform: string | null }
+  online: boolean
+  lastSeen: string | null
+  viewArea: ViewArea | null
+  canvas: PlacedCanvas | null
+  revision: number
+}
+
+export interface CanvasSummary {
+  id: string
+  name: string
+  label: string
+  description: string
+  color: string | null
+  workspaceId: string
+  workspaceName: string
+  workspaceLabel: string
+  workspaceColor: string | null
+  tree: string
+  paths: string[]
+  widgetCount: number
+  /** name@workspace */
+  address: string
+  shownOn: Array<{ screen: string; online: boolean; path: string; region: CanvasRegion }>
+}
+
+export interface ScreenCommand {
+  id: string
+  type: string
+  state: 'requested' | 'delivered' | 'executed' | 'prepared' | 'failed' | 'expired'
+  reason: string | null
+}
+
+const screenUrl = (screen: string) => `${API_URL}/screens/${encodeURIComponent(screen)}`
+
+export const listScreens = async () => (await api.get<Screen[]>(`${API_URL}/screens`)) || []
+
+export const listCanvases = async () => (await api.get<CanvasSummary[]>(`${API_URL}/canvases`, { quiet: true })) || []
+
+export const renameScreen = (screen: string, name: string) => api.patch<Screen>(screenUrl(screen), { name })
+
+export const forgetScreen = (screen: string) => api.delete<unknown>(screenUrl(screen))
+
+export function placeCanvas(screen: string, canvas: { workspace: string; canvas: string; tree?: string; path?: string; region?: CanvasRegion }) {
+  return api.put<ScreenCommand>(`${screenUrl(screen)}/canvas`, canvas)
+}
+
+export const releaseCanvas = (screen: string) => api.delete<ScreenCommand>(`${screenUrl(screen)}/canvas`)

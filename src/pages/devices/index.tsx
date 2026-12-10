@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/common/page-header'
 import { useSettingsMenuBack } from '@/components/common/use-settings-back'
-import { useEffect, useState } from 'react'
-import { Monitor, RefreshCw, Pencil, Check, X as XIcon, Link2, ShieldOff } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Monitor, RefreshCw, Pencil, Check, X as XIcon, Link2, ShieldOff, LayoutDashboard, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/use-toast'
@@ -11,13 +11,73 @@ import {
   updateDevice,
   type Device,
 } from '@/services/devices'
+import { forgetScreen, listScreens, renameScreen, type Screen } from '@/services/screens'
+import { useScreen } from '@/lib/screen'
+import socketService from '@/lib/socket'
+
+// One place the device shows a canvas: a browser tab, an app window, a phone.
+function ScreenRow({ screen, current, onChanged }: { screen: Screen; current: boolean; onChanged: () => void }) {
+  const [name, setName] = useState<string | null>(null)
+  const { showToast } = useToast()
+  const act = (action: Promise<unknown>) => action
+    .then(onChanged)
+    .catch(err => showToast({ title: 'Error', description: err instanceof Error ? err.message : 'Request failed', variant: 'destructive' }))
+  const commit = () => {
+    const next = name?.trim()
+    setName(null)
+    if (next && next !== screen.name) void act(renameScreen(screen.id, next))
+  }
+  const area = screen.viewArea
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span className={`h-2 w-2 shrink-0 rounded-full ${screen.online ? 'bg-success' : 'bg-muted-foreground/40'}`} title={screen.online ? 'Online' : 'Offline'} />
+      {name === null ? (
+        <span className="whitespace-nowrap font-mono">{screen.address}</span>
+      ) : (
+        <Input
+          value={name}
+          onChange={e => setName(e.target.value)}
+          className="h-6 w-40 text-xs"
+          aria-label="Screen name"
+          autoFocus
+          onBlur={commit}
+          onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setName(null) }}
+        />
+      )}
+      {current && <span className="whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">this screen</span>}
+      {area && <span className="whitespace-nowrap text-muted-foreground">{area.width}×{area.height}{area.input.includes('touch') ? ' · touch' : ''}</span>}
+      {screen.canvas && (
+        <span className="flex min-w-0 items-center gap-1 text-muted-foreground" title={`${screen.canvas.workspaceName}:${screen.canvas.path}`}>
+          <LayoutDashboard className="h-3 w-3 shrink-0" />
+          <span className="truncate">{screen.canvas.name}@{screen.canvas.workspaceName}</span>
+        </span>
+      )}
+      <span className="ml-auto flex shrink-0 items-center">
+        <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5" title="Rename this screen" onClick={() => setName(screen.name)}>
+          <Pencil className="h-3 w-3" />
+        </Button>
+        {!screen.online && (
+          <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5" title="Forget this screen and what was placed on it" onClick={() => void act(forgetScreen(screen.id))}>
+            <Trash2 className="h-3 w-3" />
+          </Button>
+        )}
+      </span>
+    </li>
+  )
+}
 
 function DeviceCard({
   device,
+  screens,
+  currentScreenId,
+  onScreensChanged,
   onUpdated,
   onRemoved,
 }: {
   device: Device
+  screens: Screen[]
+  currentScreenId: string | null
+  onScreensChanged: () => void
   onUpdated: (updated: Device) => void
   onRemoved: (deviceId: string) => void
 }) {
@@ -104,6 +164,7 @@ function DeviceCard({
             ) : (
               <div className="mb-1">
                 <span className="text-sm font-medium">{device.name}</span>
+                {device.online && <span className="ml-2 inline-block h-2 w-2 rounded-full bg-success align-middle" title="Online" />}
                 {device.description && (
                   <p className="text-xs text-muted-foreground mt-0.5">{device.description}</p>
                 )}
@@ -124,6 +185,14 @@ function DeviceCard({
               )}
               {device.lastSeen && <span>seen {formatDate(device.lastSeen)}</span>}
             </div>
+
+            {screens.length > 0 && (
+              <ul className="mt-3 space-y-1.5 border-t pt-3" aria-label={`Screens of ${device.name}`}>
+                {screens.map(screen => (
+                  <ScreenRow key={screen.id} screen={screen} current={screen.id === currentScreenId} onChanged={onScreensChanged} />
+                ))}
+              </ul>
+            )}
 
           </div>
         </div>
@@ -165,11 +234,28 @@ function DeviceCard({
 
 export default function DevicesPage() {
   const [devices, setDevices] = useState<Device[]>([])
+  const [screens, setScreens] = useState<Screen[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const { showToast } = useToast()
+  const current = useScreen().screen
+
+  const loadScreens = useCallback(() => {
+    listScreens().then(setScreens).catch(() => { /* the device list still renders */ })
+  }, [])
+
+  // Screens come and go as tabs open and close, on this device and others.
+  useEffect(() => {
+    const refresh = () => {
+      loadScreens()
+      listDevices().then(setDevices).catch(() => { /* keep the last list */ })
+    }
+    loadScreens()
+    return socketService.on('screens.changed', refresh)
+  }, [loadScreens])
 
   const load = async () => {
     setIsLoading(true)
+    loadScreens()
     try {
       setDevices(await listDevices())
     } catch (err) {
@@ -194,8 +280,11 @@ export default function DevicesPage() {
     void run()
   }, [showToast])
 
-  const handleUpdated = (updated: Device) =>
+  const handleUpdated = (updated: Device) => {
     setDevices(prev => prev.map(d => d.deviceId === updated.deviceId ? updated : d))
+    // Screen addresses start with the device name.
+    loadScreens()
+  }
   const handleRemoved = (deviceId: string) =>
     setDevices(prev => prev.filter(d => d.deviceId !== deviceId))
 
@@ -206,7 +295,7 @@ export default function DevicesPage() {
           compact
           title="Devices"
           onBack={useSettingsMenuBack()}
-          description="All devices registered to your account. Link them to individual workspaces in Workspace &rsaquo; Settings &rsaquo; Devices."
+          description="All devices registered to your account, with their screens: each browser tab or app window that has Canvas open, and the canvas placed on it. Link devices to individual workspaces in Workspace &rsaquo; Settings &rsaquo; Devices."
           actions={
             <Button type="button" variant="outline" size="sm" onClick={load} disabled={isLoading}>
               <RefreshCw className={`mr-2 h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -225,14 +314,21 @@ export default function DevicesPage() {
             <Monitor className="h-8 w-8 mx-auto text-muted-foreground/40" />
             <p>No devices registered yet.</p>
             <p className="text-xs">
-              Devices register themselves automatically on first connection via{' '}
-              <span className="font-mono">POST /auth/devices/register</span>.
+              A device registers itself the first time it connects.
             </p>
           </div>
         ) : (
           <div className="space-y-2">
             {devices.map(device => (
-              <DeviceCard key={device.deviceId} device={device} onUpdated={handleUpdated} onRemoved={handleRemoved} />
+              <DeviceCard
+                key={device.deviceId}
+                device={device}
+                screens={screens.filter(screen => screen.device.id === device.deviceId)}
+                currentScreenId={current?.id ?? null}
+                onScreensChanged={loadScreens}
+                onUpdated={handleUpdated}
+                onRemoved={handleRemoved}
+              />
             ))}
           </div>
         )}

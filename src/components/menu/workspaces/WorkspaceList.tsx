@@ -18,6 +18,7 @@ import { LayerIconPicker } from '@/components/menu/shared/LayerIconPicker'
 import { DEFAULT_WORKSPACE_ICON, type LayerStyle } from '@/lib/layer-style'
 import { recallWorkspacePath, workspaceResumeUrl } from '@/lib/last-path'
 import { MenuBackButton } from '@/components/menu/shared/MenuBackButton'
+import { CanvasList } from './CanvasList'
 
 function StatusDot({ status }: { status: string }) {
   const color =
@@ -297,6 +298,7 @@ export function WorkspaceList() {
             })}
           </div>
         )}
+        <CanvasList active={state.activeSection === 'workspaces'} />
       </div>
 
       {picker && (() => {
