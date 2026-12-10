@@ -16,8 +16,10 @@
     "release": "bash scripts/release.sh"
   },
   "dependencies": {
+    "@a2ui/react": "^0.17.0",
+    "@a2ui/web_core": "^0.17.0",
     "@augmentd-labs/canvas-api-client": "^0.3.0",
-    "@augmentd-labs/canvas-protocol": "^0.6.1",
+    "@augmentd-labs/canvas-protocol": "^0.6.2",
     "@augmentd-labs/canvas-wallpapers": "^0.1.1",
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/lang-json": "^6.0.2",
@@ -58,7 +60,8 @@
     "react-router-dom": "^7.18.2",
     "socket.io-client": "^4.8.3",
     "tailwind-merge": "^3.6.0",
-    "tiptap-markdown": "^0.9.0"
+    "tiptap-markdown": "^0.9.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

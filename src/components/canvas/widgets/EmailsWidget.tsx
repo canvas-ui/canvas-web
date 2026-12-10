@@ -25,7 +25,7 @@ function shortDate(value: unknown): string {
     : date.toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
 
-function EmailRow({ doc, workspaceId }: { doc: Document; workspaceId: string }) {
+export function EmailRow({ doc, workspaceId }: { doc: Document; workspaceId: string }) {
   const display = getDocumentDisplayInfo(doc)
   const { activationProps } = useDocumentActivation(doc, workspaceId)
   return (

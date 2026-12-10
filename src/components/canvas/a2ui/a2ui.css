@@ -1,0 +1,28 @@
+/* A2UI basic components take their look from --a2ui-* variables; bind them to
+ * the active Canvas theme so a surface reads like the rest of the canvas. */
+.canvas-a2ui {
+  --a2ui-color-background: transparent;
+  --a2ui-color-on-background: var(--foreground);
+  --a2ui-text-color-text: var(--foreground);
+  --a2ui-text-caption-color: var(--muted-foreground);
+  --a2ui-color-surface: var(--card);
+  --a2ui-color-on-surface: var(--card-foreground, var(--foreground));
+  --a2ui-color-primary: var(--primary);
+  --a2ui-color-on-primary: var(--primary-foreground);
+  --a2ui-color-primary-hover: color-mix(in oklch, var(--primary) 88%, var(--foreground));
+  --a2ui-color-primary-dark: color-mix(in oklch, var(--primary) 80%, black);
+  --a2ui-color-primary-light: color-mix(in oklch, var(--primary) 20%, var(--background));
+  --a2ui-color-secondary: var(--secondary);
+  --a2ui-color-on-secondary: var(--secondary-foreground, var(--foreground));
+  --a2ui-color-secondary-hover: color-mix(in oklch, var(--secondary) 88%, var(--foreground));
+  --a2ui-color-input: var(--background);
+  --a2ui-color-on-input: var(--foreground);
+  --a2ui-color-border: var(--border);
+  --a2ui-textfield-color-border-focus: var(--ring, var(--primary));
+  --a2ui-textfield-color-error: var(--destructive);
+  --a2ui-checkbox-color-error: var(--destructive);
+  --a2ui-border-radius: var(--radius-md, 0.375rem);
+  --a2ui-font-family-title: inherit;
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
