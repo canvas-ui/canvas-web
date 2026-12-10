@@ -8,6 +8,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useMenu } from './use-menu'
 import { useMobileViewSlide } from '@/hooks/use-mobile-view-slide'
 import { ContextList } from '@/components/menu/contexts/ContextList'
+import { CanvasList } from '@/components/menu/canvases/CanvasList'
 import { ContextM2Detail } from '@/components/menu/contexts/ContextM2Detail'
 import { ContextM2Settings } from '@/components/menu/contexts/ContextM2Settings'
 import { WorkspaceList } from '@/components/menu/workspaces/WorkspaceList'
@@ -94,6 +95,7 @@ export function MenuPanelArea() {
           style={mobileOverlay ? undefined : { minWidth: width }}
         >
           {state.activeSection === 'contexts' && <ContextList />}
+          {state.activeSection === 'canvases' && <CanvasList />}
           {state.activeSection === 'workspaces' && <WorkspaceList />}
           {state.activeSection === 'agents' && <AgentList />}
           {state.activeSection === 'admin' && <AdminMenu />}

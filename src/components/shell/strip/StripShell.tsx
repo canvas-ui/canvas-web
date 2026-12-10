@@ -18,6 +18,7 @@ import { M2Content } from '../MenuPanelArea'
 import { useMenu } from '../use-menu'
 import { DocumentSideCard } from '../DocumentSideCard'
 import { ContextList } from '@/components/menu/contexts/ContextList'
+import { CanvasList } from '@/components/menu/canvases/CanvasList'
 import { WorkspaceList } from '@/components/menu/workspaces/WorkspaceList'
 import { AgentList } from '@/components/menu/agents/AgentList'
 import { AdminMenu } from '@/components/menu/admin/AdminMenu'
@@ -93,6 +94,7 @@ function targetScrollLeft(scroller: HTMLElement, col: HTMLElement): number {
 
 function M1List({ section }: { section: ReturnType<typeof useMenu>['state']['activeSection'] }) {
   if (section === 'contexts') return <ContextList />
+  if (section === 'canvases') return <CanvasList />
   if (section === 'workspaces') return <WorkspaceList />
   if (section === 'agents') return <AgentList />
   if (section === 'admin') return <AdminMenu />

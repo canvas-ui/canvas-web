@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, Pin } from 'lucide-react'
 import { useToast } from '@/components/ui/use-toast'
+import { MenuBackButton } from '@/components/menu/shared/MenuBackButton'
 import { openCanvasToSide, useScreen } from '@/lib/screen'
 import socketService from '@/lib/socket'
 import { cn } from '@/lib/utils'
@@ -8,11 +9,11 @@ import { listCanvases, placeCanvas, type CanvasSummary } from '@/services/screen
 import { visibleAccentColor } from '@/utils/color'
 
 /**
- * Every canvas of the user's running workspaces, with the screens showing it.
- * A click opens the canvas beside the page; the pin places it on this screen,
- * where it stays while the trees are navigated.
+ * The Canvases menu: every canvas of the user's running workspaces, with the
+ * screens showing it. A click opens the canvas beside the page; the pin places
+ * it on this screen, where it stays while the trees are navigated.
  */
-export function CanvasList({ active }: { active: boolean }) {
+export function CanvasList() {
   const [canvases, setCanvases] = useState<CanvasSummary[] | null>(null)
   const { screen } = useScreen()
   const { showToast } = useToast()
@@ -29,7 +30,6 @@ export function CanvasList({ active }: { active: boolean }) {
   // Placements, canvases created or renamed anywhere, and workspaces starting
   // or stopping all change this list.
   useEffect(() => {
-    if (!active) return
     load()
     const refresh = () => load()
     const offScreens = socketService.on('screens.changed', refresh)
@@ -40,9 +40,7 @@ export function CanvasList({ active }: { active: boolean }) {
       window.removeEventListener('workspace:tree:refresh', refresh)
       window.removeEventListener('workspaces:refresh', refresh)
     }
-  }, [active, load])
-
-  if (!canvases?.length) return null
+  }, [load])
 
   const pin = (canvas: CanvasSummary) => {
     if (!screen) return
@@ -51,8 +49,16 @@ export function CanvasList({ active }: { active: boolean }) {
   }
 
   return (
-    <section aria-label="Canvases" className="mt-4 px-2">
-      <h3 className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Canvases</h3>
+    <nav aria-label="Canvases" className="flex h-full flex-col">
+      <div className="flex h-12 shrink-0 items-center border-b border-border px-4">
+        <MenuBackButton /><span className="text-sm font-semibold">Canvases</span>
+      </div>
+      <div className="flex-1 overflow-y-auto px-2 py-2">
+      {canvases === null ? (
+        <div className="px-2 py-3 text-xs text-muted-foreground">Loading...</div>
+      ) : canvases.length === 0 ? (
+        <div className="px-2 py-3 text-xs text-muted-foreground">No canvases in your running workspaces. Create one with New canvas… in a workspace's folder menu.</div>
+      ) : (
       <ul className="space-y-0.5">
         {canvases.map((canvas) => {
           const swatch = visibleAccentColor(canvas.color ?? canvas.workspaceColor)
@@ -94,6 +100,8 @@ export function CanvasList({ active }: { active: boolean }) {
           )
         })}
       </ul>
-    </section>
+      )}
+      </div>
+    </nav>
   )
 }

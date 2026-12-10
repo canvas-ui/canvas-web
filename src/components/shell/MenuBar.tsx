@@ -5,6 +5,7 @@ import { useOfflineStatus } from '@/hooks/useOfflineStatus'
 import { useNavigate } from 'react-router-dom'
 import {
   Layers3,
+  LayoutDashboard,
   AppWindow,
   LayoutGrid,
   Brain,
@@ -198,6 +199,7 @@ export function MenuBar() {
             section (logout) never overlaps the rail toggle below the card. */}
         <nav className="flex flex-col items-center gap-1 py-2 flex-1 min-h-0 overflow-y-auto">
           {(!runtime.local || runtime.workspace !== false) && <MenuItem section="contexts" icon={<Layers3 className="w-5 h-5" />} label="Contexts" />}
+          {(!runtime.local || runtime.workspace !== false) && <MenuItem section="canvases" icon={<LayoutDashboard className="w-5 h-5" />} label="Canvases" />}
           {(!runtime.local || runtime.workspace !== false) && <MenuItem section="workspaces" icon={<LayoutGrid className="w-5 h-5" />} label="Workspaces" />}
           {(!runtime.local || runtime.agent) && <MenuItem section="agents" icon={<Brain className="w-5 h-5" />} label="Agents" />}
           <MenuItem section="apps" icon={<AppWindow className="w-5 h-5" />} label="Apps" />
