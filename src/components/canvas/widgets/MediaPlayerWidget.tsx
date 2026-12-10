@@ -4,6 +4,7 @@ import { registerWidget } from '../widget-registry'
 import type { WidgetProps } from '../widget-types'
 import { getDocumentDisplayInfo } from '@/lib/document-display'
 import { FILE_SCHEMA, LINK_SCHEMA, TAB_SCHEMA, youTubeVideoId } from '@/components/renderers/types'
+import { YouTubeFrame } from '@/components/renderers/YouTubeEmbed'
 import { useDocumentStreamSrc } from '@/components/renderers/useDocumentBlobUrl'
 import type { Document } from '@/types/workspace'
 import { cn } from '@/lib/utils'
@@ -125,17 +126,7 @@ function usePlayback(canvas: WidgetProps['canvas']) {
 
 function YouTubePlayer({ doc, autoplay }: { doc: Document; autoplay: boolean }) {
   const videoId = youTubeVideoId(String(doc.data?.url ?? doc.data?.uri ?? '')) || ''
-  return (
-    <div className="aspect-video w-full">
-      <iframe
-        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}${autoplay ? '?autoplay=1' : ''}`}
-        title={getDocumentDisplayInfo(doc).title}
-        className="h-full w-full rounded border"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowFullScreen
-      />
-    </div>
-  )
+  return <YouTubeFrame videoId={videoId} title={getDocumentDisplayInfo(doc).title} autoplay={autoplay} />
 }
 
 export function MediaPlayerWidget({ config, canvas }: WidgetProps) {
