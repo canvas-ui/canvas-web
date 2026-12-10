@@ -140,7 +140,7 @@ function Pane({ canvas, connected }: { canvas: SideCanvas; connected: boolean })
         style={{ '--canvas-pane-width': `${width}px` } as CSSProperties}
         className={cn(
           'z-10 flex shrink-0 items-stretch py-2 mr-2',
-          full ? 'absolute inset-0 z-20 mr-0 px-2' : 'relative md:w-[var(--canvas-pane-width)] md:max-w-[calc(100%_-_248px)]',
+          full ? 'relative min-w-0 flex-1 px-2' : 'relative md:w-[var(--canvas-pane-width)] md:max-w-[calc(100%_-_248px)]',
           'max-md:fixed max-md:left-2 max-md:right-2 max-md:top-2 max-md:bottom-2 max-md:z-side max-md:py-0 max-md:mr-0 max-md:animate-fade-in',
         )}
       >

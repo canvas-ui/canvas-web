@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { useSideView } from './use-side-view'
 import { DocumentSideCard } from './DocumentSideCard'
 import { CanvasSidePane } from './CanvasSidePane'
+import { useScreen } from '@/lib/screen'
 import { isBare, isFullBleed } from './route-chrome'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useMobileTreeSwipe } from '@/hooks/use-mobile-tree-swipe'
@@ -37,6 +38,10 @@ export function ContentArea() {
   const fullBleed = isFullBleed(pathname)
   const bare = isBare(pathname)
   const { entry, loading, error, close: closeSideView } = useSideView()
+  // A canvas that takes the whole screen replaces the page instead of covering
+  // it: translucent themes would show the page through it. The page stays
+  // mounted (hidden), so it comes back as it was.
+  const canvasFull = useScreen().canvas?.region === 'full' && !mobile
 
   return (
     <div className={cn('relative flex flex-col flex-1 min-w-0', !bare && 'surface-sheet')}>
@@ -54,7 +59,9 @@ export function ContentArea() {
           className={cn(
             'relative flex-1 min-h-0 min-w-0 overflow-auto',
             !fullBleed && !bare && 'p-page max-md:pb-rail-stack',
+            canvasFull && 'hidden',
           )}
+          aria-hidden={canvasFull || undefined}
         >
           <Outlet />
         </main>
