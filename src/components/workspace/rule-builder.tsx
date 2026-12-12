@@ -169,6 +169,8 @@ interface ActionRow {
   storeMode: 'move' | 'copy'
   storeConflict: 'rename' | 'error' | 'overwrite'
   attachmentMime: string
+  attachmentInclude: string
+  attachmentExclude: string
   attachmentName: string
   attachmentPath: string
   includeInline: boolean
@@ -191,7 +193,7 @@ interface ActionRow {
 const emptyAction = (kind: ActionKey): ActionRow => ({
   sendDriver: 'imap', sendSource: 'document', sendSubject: '{{file.name}}', sendMessage: '',
   kind, a: '', b: '', recursive: false, storeFrom: '', storeFolder: '', storeName: 'keep', storeMode: 'copy', storeConflict: 'rename',
-  attachmentMime: 'application/pdf', attachmentName: '', attachmentPath: '{{YYYY}}/{{MM}}', includeInline: false,
+  attachmentMime: 'application/pdf', attachmentName: '', attachmentInclude: '', attachmentExclude: '', attachmentPath: '{{YYYY}}/{{MM}}', includeInline: false,
   deleteSource: false, dlKind: 'auto', dlDepth: '2', dlTags: '', keepLast: true,
   notePath: '', noteTitle: '', filePath: '', fileBackend: 'home', fileInsert: '', notifyReply: false,
 })
@@ -419,11 +421,18 @@ function buildRule(form: RuleForm, backends: Backend[] = []): HookRule {
       const mime = splitList(row.attachmentMime)
       if (!mime.length || mime.some(pattern => !/^(\*|[a-z0-9!#$&^_.+-]+\/(\*|[a-z0-9!#$&^_.+-]+)|\*\/\*)$/i.test(pattern))) throw new Error('Enter attachment MIME types, such as application/pdf or image/*. Use * for all attachments.')
       if (!['rename', 'error'].includes(row.storeConflict)) throw new Error('Choose rename or skip for attachment filename conflicts.')
+      const { attachmentInclude: include, attachmentExclude: exclude } = row
+      for (const [label, pattern] of Object.entries({ include, exclude })) {
+        if (!pattern) continue
+        if (!pattern.trim()) throw new Error(`Enter a filename ${label} pattern or clear the field.`)
+        try { new RegExp(pattern, 'i') } catch { throw new Error(`Invalid filename ${label} regular expression.`) }
+      }
+      const filename = include || exclude ? { ...(include && { include }), ...(exclude && { exclude }) } : row.attachmentName.trim()
       then.push({
         action: 'extractAttachments', to: qualified(backends, a), mime: mime.length === 1 ? mime[0] : mime,
         ...(row.storeFolder.trim() ? { folder: row.storeFolder.trim() } : {}),
         ...(row.attachmentPath.trim() ? { subfolder: row.attachmentPath.trim() } : {}),
-        ...(row.attachmentName.trim() ? { filename: row.attachmentName.trim() } : {}),
+        ...(filename ? { filename } : {}),
         ...(row.includeInline ? { includeInline: true } : {}),
         onConflict: row.storeConflict,
       })
@@ -604,7 +613,11 @@ function parseRule(rule: HookRule): RuleForm | null {
     } else if (act.action === 'extractAttachments') {
       const known = new Set(['action', 'to', 'folder', 'subfolder', 'mime', 'filename', 'includeInline', 'onConflict'])
       if (Object.keys(act).some(key => !known.has(key)) || typeof act.to !== 'string') return null
-      if (['folder', 'subfolder', 'filename'].some(key => act[key] !== undefined && typeof act[key] !== 'string')) return null
+      const patterns = typeof act.filename === 'string' || act.filename === undefined ? {} : act.filename
+      if (!patterns || typeof patterns !== 'object' || Array.isArray(patterns)
+        || Object.entries(patterns).some(([k, v]) => !['include', 'exclude'].includes(k) || typeof v !== 'string' || !v.trim())
+        || (patterns === act.filename && !Object.keys(patterns).length)) return null
+      if (['folder', 'subfolder'].some(key => act[key] !== undefined && typeof act[key] !== 'string')) return null
       if (act.includeInline !== undefined && typeof act.includeInline !== 'boolean') return null
       if (act.onConflict !== undefined && act.onConflict !== 'rename' && act.onConflict !== 'error') return null
       const types = Array.isArray(act.mime) ? act.mime : [act.mime ?? '*']
@@ -613,6 +626,8 @@ function parseRule(rule: HookRule): RuleForm | null {
         ...emptyAction('extractAttachments'), a: act.to,
         storeFolder: typeof act.folder === 'string' ? act.folder : '',
         attachmentPath: typeof act.subfolder === 'string' ? act.subfolder : '',
+        attachmentInclude: 'include' in patterns ? String(patterns.include) : '',
+        attachmentExclude: 'exclude' in patterns ? String(patterns.exclude) : '',
         attachmentMime: types.join(', '), attachmentName: typeof act.filename === 'string' ? act.filename : '',
         includeInline: act.includeInline === true, storeConflict: act.onConflict === 'error' ? 'error' : 'rename',
       })
@@ -1469,7 +1484,13 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
                           <Input className={cn(inputClass, 'font-mono')} placeholder="application/pdf" value={row.attachmentMime} onChange={e => set({ attachmentMime: e.target.value })} />
                         </Field>
                         <Field label="Attachment filename contains" hint="Optional: invoice, faktura, or another literal filename fragment. Every selected attachment must also match its type.">
-                          <Input className={inputClass} placeholder="Any matching filename" value={row.attachmentName} onChange={e => set({ attachmentName: e.target.value })} />
+                          <Input className={inputClass} disabled={!!(row.attachmentInclude || row.attachmentExclude)} placeholder="Any matching filename" value={row.attachmentName} onChange={e => set({ attachmentName: e.target.value })} />
+                        </Field>
+                        <Field label="Include filename regex" hint="Optional, case-insensitive. Clear the literal filter to use patterns.">
+                          <Input className={inputClass} disabled={!!row.attachmentName.trim()} placeholder="\.(pdf|xml|isdoc)$" value={row.attachmentInclude} onChange={e => set({ attachmentInclude: e.target.value })} />
+                        </Field>
+                        <Field label="Exclude filename regex" hint="Matching names are skipped even when included above.">
+                          <Input className={inputClass} disabled={!!row.attachmentName.trim()} placeholder="podmienky|návod|predfakt" value={row.attachmentExclude} onChange={e => set({ attachmentExclude: e.target.value })} />
                         </Field>
                         <Field label="Storage backend" hint="Choose a writable backend that supports folder paths.">
                           {backendSelect(row.a, v => set({ a: v }), 'pick a backend…')}

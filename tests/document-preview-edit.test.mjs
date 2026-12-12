@@ -44,6 +44,7 @@ function setup(document, isPublic = false) {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/components/renderers/types': types,
     '@/lib/text-document': textDocument,
+    '@/lib/link-url': load('lib/link-url.ts', {}),
     './editable-schema': editable,
     '@/components/renderers/public-share': { usePublicShareCode: () => isPublic ? 'share' : null },
     '@/hooks/useToastHelpers': { useToastHelpers: () => ({}) },

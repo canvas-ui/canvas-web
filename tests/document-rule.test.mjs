@@ -103,6 +103,14 @@ test('PDF extraction and exact recipient survive edit/save/reopen', () => {
   assert.equal(saved.then[0].filename, 'invoice')
   assert.deepEqual(plain(buildRule(parseRule(saved), [pathBackend])), plain(saved))
   assert.throws(() => buildRule(form, []), /support for folder paths/)
+  form.actions[0].attachmentName = ''
+  form.actions[0].attachmentInclude = '\\.(xml|pdf)$'
+  form.actions[0].attachmentExclude = 'terms|proforma'
+  const filtered = buildRule(form, [pathBackend])
+  assert.deepEqual(plain(filtered.then[0].filename), { include: '\\.(xml|pdf)$', exclude: 'terms|proforma' })
+  assert.deepEqual(plain(buildRule(parseRule(filtered), [pathBackend])), plain(filtered))
+  form.actions[0].attachmentExclude = '['
+  assert.throws(() => buildRule(form, [pathBackend]), /Invalid filename exclude/)
   form.actions[0].attachmentMime = ''
   assert.throws(() => buildRule(form, [pathBackend]), /MIME types/)
   assert.equal(parseRule({ ...rule, then: [{ ...rule.then[0], unknown: true }] }), null, 'unknown settings stay JSON-only')

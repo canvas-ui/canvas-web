@@ -27,6 +27,7 @@ function harness(overrides = {}, baseline = null) {
       if (name === '@/lib/socket') return { default: { isConnected: () => true, on: (event, fn) => { listeners.set(event, fn); return () => listeners.delete(event) }, request: async (event, payload) => { requests.push({ event, payload }); return { liveQuery: payload.liveQuery } } } }
       if (name === 'react-router-dom') return { useLocation: () => location, useNavigate: () => () => {} }
       if (name === './use-toolbox') return { ToolboxCtx: { Provider: 'Provider' } }
+      if (name === './toolbox-window-link') return { HOST_ACTIONS: [], useToolboxWindowHost() {}, useToolboxWindowRemote: () => ({}) }
       if (name === '@/types/workspace') return workspace
       if (name === '@/services/workspace') return { DEFAULT_WORKSPACE_TREE_NAME: 'context' }
       if (name === '@/services/context') return { getContext: async () => ({ metadata: {} }), patchContext: async (id, body) => writes.push({ id, body }) }

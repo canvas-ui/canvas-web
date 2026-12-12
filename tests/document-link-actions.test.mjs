@@ -102,7 +102,7 @@ for (const treeName of ['context', 'backends']) {
     const calls = []
     const dependencies = {
       treeName, documents: [1, 2].map(id => ({ id, schema: 'data/schema/file', data: {}, locations: [{ url: `stored://home/${id}` }] })),
-      workspaceId: 'studio', bulkEditAllowed: false, canLink: false, canAddRelated: false, canUseBackends: true,
+      documentPins: null, workspaceId: 'studio', bulkEditAllowed: false, canLink: false, canAddRelated: false, canUseBackends: true,
       openToSide: undefined, onCopyDocuments: undefined, onCutDocuments: undefined,
       removeDocument: undefined, removeDocuments: undefined,
       onDeleteDocument: id => calls.push(['index', id]), onDeleteDocuments: ids => calls.push(['index-many', ...ids]),
