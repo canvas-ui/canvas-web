@@ -272,8 +272,8 @@ packages:
     resolution: {integrity: sha512-RgHBCvtjbOK2gXSNBNIkNoEc9qoVEtau3hj8gEqKQuL3HZAibKarWFEI3Lfm6EYKkLalOh8eSrj9b+ch9H/VBA==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/generator@7.29.17':
-    resolution: {integrity: sha512-xjNUVINWex7s4U0vESYwa8ChCBnmvhCQ6nkAdnhM8WYPlhXvU9D9fPurOSYQLV4FwcNXacDkN/MWIPNHsTI2OA==}
+  '@babel/generator@7.29.19':
+    resolution: {integrity: sha512-P2hbWVD3zUH/mqEj1AfNmyVcyWsSlTP1UyEIY9rd1fGjtapJR07DHIOvAGvDsgownmx/TUGK47MB1hbl3hIf7g==}
     engines: {node: '>=6.9.0'}
 
   '@babel/generator@7.29.8':
@@ -401,8 +401,8 @@ packages:
     resolution: {integrity: sha512-1k2lAGRMfHTcwuNYcCNUmaUffmQv8KWMfh2iJUUeRlwlwH4FdNG7mfPI10NPfLHJFThE4Tyr4mv7kTNZOiPuBg==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/parser@7.29.18':
-    resolution: {integrity: sha512-4FReFlhYgNWMP0TtJaRKdaaARKakI6Gy6j47eOX5fEqVDO3UyftaxM9vHWvGLgWcX88sYJ8w+3ofHuBTrrpXDA==}
+  '@babel/parser@7.29.19':
+    resolution: {integrity: sha512-zLFoY8ICIT25yZLAN+y6TwE6B2tCqS0N68EKlsIIaF+7l2uYt10aytozcrz8rd3NIyYSJmDPw1cGmsHj0ePprg==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -513,8 +513,8 @@ packages:
     peerDependencies:
       '@babel/core': ^7.12.0
 
-  '@babel/plugin-transform-classes@7.29.17':
-    resolution: {integrity: sha512-BJZSyh8x5BdNV4LM7gyU8i29vb18R9jpAw/hLPOWPRnmmHblFnlNeu/F+zq638/Bqt1/Gp7BEomQU+142ckbbQ==}
+  '@babel/plugin-transform-classes@7.29.19':
+    resolution: {integrity: sha512-ZgjdFrDOvaQLQT1xBdS6oZPsDXx/QIkBRE4w7bwfwhLmsbtDUPrQlRRKeVGn3XqywLIyaH/XYScx9zjMXt0y2g==}
     engines: {node: '>=6.9.0'}
     peerDependencies:
       '@babel/core': ^7.0.0-0
@@ -2711,8 +2711,8 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  acorn@8.19.0:
-    resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
     engines: {node: '>=0.4.0'}
     hasBin: true
 
@@ -2790,8 +2790,8 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  baseline-browser-mapping@2.11.43:
-    resolution: {integrity: sha512-eIcauK+vxL4+QPckplIkzxBlJtVec3UlcoOQJIDr43rq+SmUTdfw/qzGx7MqjBYoE5VbwyZU4QYP7qlm9wI+9w==}
+  baseline-browser-mapping@2.11.44:
+    resolution: {integrity: sha512-PLpJYAY52EQ4M5wQLvf3P4xUN5YkMKgvSj4blxNwUphH7AqgHzXSscLg1xGVHJp0Q7bWAONvTQ8NjUo3R5ERIw==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -2848,8 +2848,8 @@ packages:
   caniuse-lite@1.0.30001809:
     resolution: {integrity: sha512-xxWVywk6a6Arlk+hymeycyn/VgqEfLDxupvhH/xiY5SJ/18kmi9o6MiO320DCUzypORHLtvh0I4i04tUhCNHNQ==}
 
-  caniuse-lite@1.0.30001832:
-    resolution: {integrity: sha512-0KbDOsXFf/+Ix/qEevRwpAiXFlsOzDcLU0dJsM9uc8G4q+6lzuJ60mz0qZoRPmdXD4lrd6Vl5iC1fn1zw8Qgvw==}
+  caniuse-lite@1.0.30001833:
+    resolution: {integrity: sha512-XJcnnYFV24XmwtjzSWuL0kXxIzVT7o7V3FQevoF/jfMn4AYLhr3FGXAzUwyS82mXyVW6X9i9rb4SgB/jUPPYFA==}
 
   canvas-roundrect-polyfill@0.0.1:
     resolution: {integrity: sha512-yWq+R3U3jE+coOeEb3a3GgE2j/0MMiDKM/QpLb6h9ihf5fGY9UXtvK9o4vNqjWXoZz7/3EaSVU3IX53TvFFUOw==}
@@ -3176,8 +3176,8 @@ packages:
   electron-to-chromium@1.5.402:
     resolution: {integrity: sha512-/oOpMaPT6Yg+6/1XQhyIPlzgj7Ye9zf+nNM2Uh6OcE2G2oNptWazFa+qB2Pdqqbsc9KnIDzgAntoYN0dbwOXwA==}
 
-  electron-to-chromium@1.5.505:
-    resolution: {integrity: sha512-kxiBs+FZMQyYMRjM1JMxwC374KRfarCiFnNSlCkFPEUqFOn2oDc8l3Nq2fEEkCuZ/L67GLJiPlVJkcGQcmnCEQ==}
+  electron-to-chromium@1.5.506:
+    resolution: {integrity: sha512-JhFskueBono6E/zOUXtRaCigBZ/jMcHXk5xhm3yIoQxTTSjmtff89uj8JbI7xUxRYuTJ5FhArUlfqF1MkD+wjw==}
 
   engine.io-client@6.6.6:
     resolution: {integrity: sha512-iY6QdftLQ9pyiPoX082bpf/u1UewnOaJrtJIF9T0++QB34lZrj0uP+Q/bj8AlUsAxqhnkTV2BS8SBZSxOmoV5Q==}
@@ -5047,9 +5047,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@babel/generator@7.29.17':
+  '@babel/generator@7.29.19':
     dependencies:
-      '@babel/parser': 7.29.18
+      '@babel/parser': 7.29.19
       '@babel/types': 7.29.18
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
@@ -5216,7 +5216,7 @@ snapshots:
       '@babel/template': 7.29.7
       '@babel/types': 7.29.8
 
-  '@babel/parser@7.29.18':
+  '@babel/parser@7.29.19':
     dependencies:
       '@babel/types': 7.29.18
 
@@ -5336,7 +5336,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@babel/plugin-transform-classes@7.29.17(@babel/core@7.29.7)':
+  '@babel/plugin-transform-classes@7.29.19(@babel/core@7.29.7)':
     dependencies:
       '@babel/core': 7.29.7
       '@babel/helper-annotate-as-pure': 7.29.17
@@ -5657,7 +5657,7 @@ snapshots:
       '@babel/plugin-transform-block-scoping': 7.29.18(@babel/core@7.29.7)
       '@babel/plugin-transform-class-properties': 7.29.17(@babel/core@7.29.7)
       '@babel/plugin-transform-class-static-block': 7.29.17(@babel/core@7.29.7)
-      '@babel/plugin-transform-classes': 7.29.17(@babel/core@7.29.7)
+      '@babel/plugin-transform-classes': 7.29.19(@babel/core@7.29.7)
       '@babel/plugin-transform-computed-properties': 7.29.17(@babel/core@7.29.7)
       '@babel/plugin-transform-destructuring': 7.29.17(@babel/core@7.29.7)
       '@babel/plugin-transform-dotall-regex': 7.29.17(@babel/core@7.29.7)
@@ -5722,7 +5722,7 @@ snapshots:
   '@babel/template@7.29.17':
     dependencies:
       '@babel/code-frame': 7.29.17
-      '@babel/parser': 7.29.18
+      '@babel/parser': 7.29.19
       '@babel/types': 7.29.18
 
   '@babel/template@7.29.7':
@@ -5734,9 +5734,9 @@ snapshots:
   '@babel/traverse@7.29.18':
     dependencies:
       '@babel/code-frame': 7.29.17
-      '@babel/generator': 7.29.17
+      '@babel/generator': 7.29.19
       '@babel/helper-globals': 7.29.17
-      '@babel/parser': 7.29.18
+      '@babel/parser': 7.29.19
       '@babel/template': 7.29.17
       '@babel/types': 7.29.18
       debug: 4.4.3
@@ -7556,7 +7556,7 @@ snapshots:
 
   acorn@8.18.0: {}
 
-  acorn@8.19.0: {}
+  acorn@8.19.2: {}
 
   ajv@6.15.0:
     dependencies:
@@ -7644,7 +7644,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.13: {}
 
-  baseline-browser-mapping@2.11.43: {}
+  baseline-browser-mapping@2.11.44: {}
 
   binary-extensions@2.3.0: {}
 
@@ -7677,9 +7677,9 @@ snapshots:
 
   browserslist@4.29.6:
     dependencies:
-      baseline-browser-mapping: 2.11.43
-      caniuse-lite: 1.0.30001832
-      electron-to-chromium: 1.5.505
+      baseline-browser-mapping: 2.11.44
+      caniuse-lite: 1.0.30001833
+      electron-to-chromium: 1.5.506
       node-releases: 2.0.69
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
 
@@ -7706,7 +7706,7 @@ snapshots:
 
   caniuse-lite@1.0.30001809: {}
 
-  caniuse-lite@1.0.30001832: {}
+  caniuse-lite@1.0.30001833: {}
 
   canvas-roundrect-polyfill@0.0.1: {}
 
@@ -8067,7 +8067,7 @@ snapshots:
 
   electron-to-chromium@1.5.402: {}
 
-  electron-to-chromium@1.5.505: {}
+  electron-to-chromium@1.5.506: {}
 
   engine.io-client@6.6.6:
     dependencies:
@@ -9618,7 +9618,7 @@ snapshots:
   terser@5.51.4:
     dependencies:
       '@jridgewell/source-map': 0.3.11
-      acorn: 8.19.0
+      acorn: 8.19.2
       commander: 2.20.3
       source-map-support: 0.5.21
 

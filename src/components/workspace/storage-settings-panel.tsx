@@ -511,7 +511,7 @@ export function StorageSettingsPanel({ workspaceId, workspaceName, backends, onB
       </section>
 
       <section className="space-y-3">
-        <SectionHeading title="Cache" description="Derived data on this server. Safe to verify, compact or clear." />
+        <SectionHeading title="Cache" description="Derived data on this server. Safe to verify or clear." />
         <CacheMaintenancePanel key={workspaceId} workspaceId={workspaceId}>
           <ClearThumbnailsButton workspaceId={workspaceId} />
         </CacheMaintenancePanel>

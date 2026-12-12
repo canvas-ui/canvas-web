@@ -15,7 +15,7 @@ function load() {
 const can = (create, retire, directories = false) => ({ available: true, create, retire, directories, overwrite: retire })
 const backends = [
   { address: 'workspace:home', driver: 'file', enabled: true },
-  { address: 'workspace:data', driver: 'cacache', enabled: true },
+  { address: 'workspace:data', driver: 'cas', enabled: true },
   { address: 'Bucket', driver: 's3', enabled: true },
   { address: 'Archive', driver: 's3', enabled: true },
   { address: 'Photos', driver: 'gdrive', enabled: true },

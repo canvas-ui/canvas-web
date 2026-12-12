@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Archive, Database, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { Database, Eraser, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/use-toast'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -74,15 +74,17 @@ export function CacheMaintenancePanel({ workspaceId, children }: { workspaceId: 
           </select>
           <Button type="button" variant="ghost" size="icon" onClick={() => void refresh()} aria-label="Refresh cache maintenance status" className="ml-auto h-8 w-8"><RefreshCw className="h-3.5 w-3.5" /></Button>
         </div>
-        <p className="text-xs text-muted-foreground">{store === 'workspace:data' ? 'Managed document blobs. Referenced content is kept during collection.' : 'Working cache, including content awaiting transfer. Referenced content is kept during collection.'}</p>
+        <p className="text-xs text-muted-foreground">{store === 'workspace:data' ? 'The content store: one file per document blob.' : 'Working cache: thumbnails and content awaiting transfer.'}</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={busy || !selected?.canCollect || Boolean(error)} onClick={() => void run('collect')}><Trash2 className="mr-2 h-3.5 w-3.5" />Collect unused blobs</Button>
-          <Button type="button" variant="outline" size="sm" disabled={busy || !selected?.canCompact || Boolean(error)} onClick={() => void run('compact')}><Archive className="mr-2 h-3.5 w-3.5" />Compact index</Button>
+          <Button type="button" variant="outline" size="sm" disabled={busy || !selected?.canCollect || Boolean(error)} onClick={() => void run('collect')}><Trash2 className="mr-2 h-3.5 w-3.5" />Remove leftovers</Button>
           <Button type="button" variant="outline" size="sm" disabled={busy || !selected?.canVerify || Boolean(error)} onClick={() => setConfirmVerify(true)}><ShieldCheck className="mr-2 h-3.5 w-3.5" />Verify integrity</Button>
+          {store === 'workspace:data' && <Button type="button" variant="outline" size="sm" disabled={busy || !selected?.canCleanup || Boolean(error)} onClick={() => void run('cleanup')}><Eraser className="mr-2 h-3.5 w-3.5" />Deep cleanup</Button>}
         </div>
-        <p className="text-xs text-muted-foreground">Collection removes unreferenced blobs. Compaction trims index history. Verification reads every blob and may remove corrupted content. Storage writes may wait during maintenance.</p>
+        <p className="text-xs text-muted-foreground">{store === 'workspace:data'
+          ? 'Remove leftovers deletes what interrupted writes left behind. Deep cleanup compares every blob with the documents and deletes the ones no document uses. Verification reads every blob: a damaged one is taken out, its document is served from its other copies and gets this copy back from them, or goes to Trash when it has none.'
+          : 'Remove leftovers deletes what interrupted writes left behind. Verification reads every entry and removes damaged ones. Storage writes wait while either runs.'}</p>
         {!status && !error && <p className="text-xs text-muted-foreground" role="status">Loading maintenance status…</p>}
-        {selected && !selected.canCollect && !selected.canVerify && !selected.canCompact && <p className="text-xs text-muted-foreground">Update canvas-stored to enable maintenance for this store.</p>}
+        {selected && !selected.canCollect && !selected.canVerify && <p className="text-xs text-muted-foreground">Update canvas-stored to enable maintenance for this store.</p>}
         {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
         {latest && <div className="rounded-md bg-muted/50 p-3 text-xs" role="status" aria-live="polite">
           <div className="flex items-center gap-2 font-medium">{isCacheJobActive(latest) && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{CACHE_ACTION_LABELS[latest.action]} · {latest.store}</div>
@@ -93,9 +95,11 @@ export function CacheMaintenancePanel({ workspaceId, children }: { workspaceId: 
       <AlertDialog open={confirmVerify} onOpenChange={setConfirmVerify}>
         <AlertDialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-lg">
           <AlertDialogHeader><AlertDialogTitle>Verify {store}?</AlertDialogTitle>
-            <AlertDialogDescription>This reads all stored content and can take a long time. Corrupted blobs and their index entries may be removed. Keep a recovery backup before running it. Storage writes may wait until it finishes.</AlertDialogDescription>
+            <AlertDialogDescription>{store === 'workspace:data'
+              ? 'This reads all stored content and can take a long time. A blob that no longer matches its checksum is taken out of the store: kept in Trash when a document uses it, deleted otherwise. The workspace stays usable meanwhile.'
+              : 'This reads the whole cache and removes entries that no longer match their checksum. Storage writes wait until it finishes.'}</AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={() => void run('verify')}>Verify and repair</AlertDialogAction></AlertDialogFooter>
+          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={() => void run('verify')}>Verify</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </section>

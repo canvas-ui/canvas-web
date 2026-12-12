@@ -168,7 +168,7 @@ export function RecentlyDeleted({ workspaceName, canWrite }: { workspaceName: st
                     <div className="truncate text-sm">{item.name}</div>
                     <div className="truncate text-xs text-muted-foreground">
                       {item.from.length ? item.from.join(', ') : 'No folder recorded'}
-                      {item.reason === 'source-missing' ? ' · disappeared from its source' : ''}
+                      {item.reason === 'source-missing' ? ' · disappeared from its source' : item.reason === 'damaged' ? ' · damaged, cannot be restored' : ''}
                     </div>
                   </div>
                   <div className="hidden shrink-0 text-right text-xs text-muted-foreground sm:block">

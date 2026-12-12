@@ -4,20 +4,23 @@ import { formatBytes } from '@/services/workspace'
 import type { ToastContextType } from '@/components/ui/use-toast'
 
 export type CacheStore = 'workspace:cache' | 'workspace:data'
-export type CacheAction = 'collect' | 'verify' | 'compact'
+export type CacheAction = 'collect' | 'verify' | 'cleanup'
 export type CacheJob = {
   id: string; store: CacheStore; action: CacheAction
   status: 'queued' | 'running' | 'completed' | 'failed'
   createdAt: string; startedAt: string | null; finishedAt: string | null
-  result: { reclaimedCount?: number; reclaimedSize?: number; verifiedContent?: number; badContentCount?: number; compactedCount?: number } | null
+  result: {
+    reclaimedCount?: number; reclaimedSize?: number; trashedCount?: number; recentCount?: number; scannedCount?: number; failedCount?: number
+    verifiedCount?: number; verifiedSize?: number; damaged?: string[]; damagedCount?: number; removedCount?: number; documents?: number[]
+  } | null
   error: string | null
 }
 export type CacheMaintenanceStatus = {
-  stores: Array<{ id: CacheStore; label: string; canCollect: boolean; canVerify: boolean; canCompact: boolean }>
+  stores: Array<{ id: CacheStore; label: string; canCollect: boolean; canVerify: boolean; canCleanup: boolean }>
   jobs: CacheJob[]
 }
 export const CACHE_ACTION_LABELS: Record<CacheAction, string> = {
-  collect: 'Collect unused blobs', verify: 'Verify integrity', compact: 'Compact index',
+  collect: 'Remove leftovers', verify: 'Verify integrity', cleanup: 'Deep cleanup',
 }
 export const isCacheJobActive = (job: CacheJob) => job.status === 'queued' || job.status === 'running'
 const endpoint = (workspace: string) => `${API_ROUTES.workspaces}/${encodeURIComponent(workspace)}/cache/maintenance`
@@ -28,11 +31,23 @@ export const startCacheMaintenance = (workspace: string, store: CacheStore, acti
 export function cacheJobSummary(job: CacheJob): string {
   if (job.status === 'failed') return job.error || 'Maintenance failed'
   if (job.status === 'queued') return 'Waiting for active storage operations…'
-  if (job.status === 'running') return job.action === 'verify' ? 'Reading and checking stored content…' : 'Processing the cache index…'
+  if (job.status === 'running') return job.action === 'verify' ? 'Reading and checking stored content…' : job.action === 'cleanup' ? 'Comparing stored blobs with the documents…' : 'Looking for leftovers…'
   const result = job.result || {}
-  if (job.action === 'compact') return `${(result.compactedCount || 0).toLocaleString()} keys compacted`
-  if (job.action === 'verify') return `${(result.verifiedContent || 0).toLocaleString()} blobs verified · ${(result.badContentCount || 0).toLocaleString()} corrupted blobs removed · ${formatBytes(result.reclaimedSize || 0)} reclaimed`
-  return `${(result.reclaimedCount || 0).toLocaleString()} unused blobs removed · ${formatBytes(result.reclaimedSize || 0)} reclaimed`
+  const count = (n?: number) => (n || 0).toLocaleString()
+  if (job.action === 'verify') {
+    const damaged = result.damagedCount ?? result.damaged?.length ?? 0
+    const verified = `${count(result.verifiedCount)} blobs verified (${formatBytes(result.verifiedSize || 0)})`
+    if (!damaged) return `${verified} · none damaged`
+    if (job.store !== 'workspace:data') return `${verified} · ${count(damaged)} damaged, removed from the cache`
+    const affected = result.documents?.length ? ` · ${count(result.documents.length)} documents lost this copy` : ''
+    return `${verified} · ${count(damaged)} damaged: ${count(result.trashedCount)} moved to Trash, ${count(result.removedCount)} deleted${affected}`
+  }
+  if (job.action === 'cleanup') {
+    const waiting = result.recentCount ? ` · ${count(result.recentCount)} newer than a day left for the next run` : ''
+    if (!result.reclaimedCount) return `${count(result.scannedCount)} blobs checked · none unused${waiting}`
+    return `${count(result.scannedCount)} blobs checked · ${count(result.reclaimedCount)} unused deleted, ${formatBytes(result.reclaimedSize || 0)} freed${waiting}`
+  }
+  return `${(result.reclaimedCount || 0).toLocaleString()} leftover files removed · ${formatBytes(result.reclaimedSize || 0)} reclaimed`
 }
 
 const running = new Map<string, Promise<void>>()

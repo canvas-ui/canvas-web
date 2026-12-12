@@ -27,7 +27,7 @@ function harness(overrides = {}) {
     backends: [
       { driver: 'file', address: 'workspace:home', treePath: '/workspace/home' },
       { driver: 'file', address: 'disk', treePath: '/device/server/disk', config: { readOnly: true } },
-      { driver: 'cacache', address: 'cache', treePath: '/workspace/cache' },
+      { driver: 'cas', address: 'cache', treePath: '/workspace/cache' },
     ],
     isDisabled: b => b.config?.readOnly || b.enabled === false,
     addBackendContainers: async (...args) => writes.push(args),

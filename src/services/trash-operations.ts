@@ -38,7 +38,7 @@ export interface DeletedItem {
   schema?: string | null
   backend?: string
   from: string[]
-  reason: 'removed' | 'source-missing'
+  reason: 'removed' | 'source-missing' | 'damaged'
   deletedAt: string | null
   expiresAt: string | null
   size: number | null

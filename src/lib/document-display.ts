@@ -102,7 +102,7 @@ const ADDRESS_ONLY_SCHEME = /^(imaps?|pop3s?|mailto|graph|ews|news|nntp):/i
 
 // Basename of a location URL, for schemes where the path IS a name (file://
 // from `ws add`, https://, smb://). A `stored://` key is only sometimes one:
-// file-backed keys are the real workspace path, cacache/auto-generated keys are
+// file-backed keys are the real workspace path, content-store/auto-generated keys are
 // content hashes — so a stored key must look like a filename to count.
 function nameBearingBasename(url?: string): string {
   if (!url) return ''

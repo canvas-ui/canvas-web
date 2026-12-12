@@ -73,11 +73,11 @@ export function newStoragePolicyId(): string {
 // Backends a policy of this kind may place files on, by what the workspace
 // reports for each: a copy needs `create`, a mirror also `retire`, since it
 // removes what leaves the folder. The hash-keyed blob store (workspace:data,
-// cacache) keeps no folders and is left out.
+// cas) keeps no folders and is left out.
 export function policyTargetBackends(backends: Backend[], capabilities: StoragePoliciesResponse['capabilities'], kind: StoragePolicy['kind']): Backend[] {
   return backends.filter(b => {
     const can = capabilities[b.address]
-    return b.enabled && b.driver !== 'cacache' && !!can?.create && (kind === 'filing' || can.retire)
+    return b.enabled && b.driver !== 'cas' && !!can?.create && (kind === 'filing' || can.retire)
   })
 }
 

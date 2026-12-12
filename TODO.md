@@ -211,3 +211,11 @@ The folder menus of the sidebar tree (`MenuTreeView`) and of the content area
   drill-in list with a back row instead.
 - After Save the policy editor stays open and shows Done. Started from a menu, it
   could close and leave the progress to the folder's badge.
+
+## Failing tests at HEAD (2026-12-12)
+
+- [ ] `npm test` reports 16 failures on a clean checkout: the document menu
+  tests (`documentPins is not defined`), the preview editing tests
+  (`linkUrlOf is not a function`) and the camera filter tests
+  (`Unexpected module ./toolbox-window-link`). The test loaders have not
+  followed the pins, link and toolbox window changes.

@@ -60,7 +60,7 @@ const CONFLICT_OPTIONS: Array<{ value: BackendTransferConflict; label: string }>
 const selectClass = 'h-9 w-full rounded-md border bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
 
 function backendIcon(backend: Backend) {
-  if (backend.driver === 'cacache') return Database
+  if (backend.driver === 'cas') return Database
   if (backend.config?.remote === true) return Cloud
   return HardDrive
 }

@@ -1602,7 +1602,7 @@ export async function disableWorkspaceService(
 }
 
 // ─── Unified backend/connector API (/:id/backends) ──────────────────────────
-// One surface over storage backends (file/cacache/s3) and message connectors
+// One surface over storage backends (file/cas/s3) and message connectors
 // (imap accounts), mirroring the backends tree (/<anchor>/<address>). Supersedes
 // the data-backends + services/imap split; driver dispatch is server-side.
 
@@ -1933,7 +1933,7 @@ export function backendRemovalTarget(path: string, backends?: Backend[]): { driv
 export function isStaleBackendRoot(path: string, backends?: Backend[]): boolean {
   if (!backends) return false;
   const parts = path.split('/').filter(Boolean);
-  if (parts.length !== 2 || !['file', 'cacache', 'gdrive', 's3', 'share'].includes(parts[0])) return false;
+  if (parts.length !== 2 || !['file', 'cas', 'gdrive', 's3', 'share'].includes(parts[0])) return false;
   const clean = `/${parts.join('/')}`;
   return !backends.some(backend => backend.address === parts[1]
     || (backend.treePath && (backend.treePath === clean || backend.treePath.startsWith(clean + '/') || clean.startsWith(backend.treePath + '/'))));

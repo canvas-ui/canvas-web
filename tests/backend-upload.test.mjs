@@ -48,7 +48,7 @@ test('an upload picker lists the backends that take files, each with its own fol
   const bucket = { driver: 's3', address: 'archive', enabled: true, treePath: '/s3/archive', capabilities: { upload: true }, config: { label: 'Archive bucket' } }
   const roots = backendUploadRoots(tree, [
     home, mount, bucket,
-    { ...home, address: 'workspace:data', driver: 'cacache', treePath: '/workspace/data', capabilities: { upload: true, blobs: true } },
+    { ...home, address: 'workspace:data', driver: 'cas', treePath: '/workspace/data', capabilities: { upload: true, blobs: true } },
     { ...home, address: 'nas', treePath: '/device/nas/share', capabilities: { upload: false } },
     { driver: 'imap', address: 'me@example.com', enabled: true, treePath: '/imap/me@example.com', capabilities: {} },
   ])

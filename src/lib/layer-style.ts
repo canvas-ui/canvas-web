@@ -110,7 +110,7 @@ const BACKEND_ADDRESS_DEFAULTS: Record<string, LayerStyle> = {
 
 const BACKEND_DRIVER_DEFAULTS: Record<string, LayerStyle> = {
   file: { icon: 'ph:folder-fill', color: '#64748b' },
-  cacache: { icon: 'ph:database-fill', color: '#14b8a6' },
+  cas: { icon: 'ph:database-fill', color: '#14b8a6' },
   s3: { icon: 'ph:cloud-fill', color: '#0ea5e9' },
   gdrive: { icon: 'mdi:google-drive', color: '#fbbc04' },
   share: { icon: 'ph:hard-drives-fill', color: '#8b5cf6' },
