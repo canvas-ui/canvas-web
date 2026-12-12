@@ -6,7 +6,6 @@ import { restoreBackendTrashPath, discardBackendTrashPath } from '@/services/bac
 import { WorkspaceContentGate } from '@/components/workspace/workspace-content-gate'
 import { useTreeNavigation } from '@/hooks/useTreeNavigation'
 import { cycleTree } from '@/lib/key-bindings'
-import { LinkPlacementPanel } from '../shared/LinkPlacementPanel'
 import { FolderStorageMenu } from '@/components/workspace/folder-storage-menu'
 import { useStoragePolicies } from '@/hooks/useStoragePolicies'
 import { resumeRuleBackfills } from '@/services/rule-backfill'
@@ -31,7 +30,7 @@ import { getWebuiConfig, putWebuiConfig } from '@/services/user-config'
 import { WorkspacePinsTab } from './WorkspacePinsTab'
 import { EditFolderDialog } from '@/components/workspaces/EditFolderDialog'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
-import { downloadRuleLink, placementLink } from '@/lib/automation-links'
+import { downloadRuleLink, folderRuleLink, placementLink } from '@/lib/automation-links'
 import { useToast } from '@/components/ui/use-toast'
 import { useToolboxOptional } from '@/components/toolbox/use-toolbox'
 import { sketchEditor } from '@/components/editors/registry'
@@ -148,15 +147,13 @@ function WorkspaceM2Content() {
   const [contentPath, setContentPath] = useState<string | null>(urlIsLayer && urlPath !== '/' ? urlPath : null)
   const [searchQuery, setSearchQuery] = useState('')
   const docClipboard = useDocumentClipboard(wsName)
-  // Tree-qualified folder the "File into…" dialog is open for.
-  const [fileIntoSource, setFileIntoSource] = useState<string | null>(null)
   const treePrefix = activeTab === 'backends' ? 'backends' : activeTab === 'directory' ? 'dir' : 'ctx'
   const { policies: storagePolicies } = useStoragePolicies(wsName)
   const policyBadgeFor = useCallback((path: string): string | null => {
     if (activeTab !== 'context' && activeTab !== 'directory') return null
     if (!storagePolicies.length) return null
     const matches = policiesForPath(storagePolicies, activeTab, path)
-    return matches.length ? `Stored in ${describePolicyTargets(matches)}. Settings › Automation › Placement shows the copies in progress.` : null
+    return matches.length ? `Stored in ${describePolicyTargets(matches)}. Settings › Automation › Rules shows the copies in progress.` : null
   }, [activeTab, storagePolicies])
   const [pins, setPins] = useState<WorkspacePin[]>([])
   const [isLoadingPins, setIsLoadingPins] = useState(false)
@@ -777,7 +774,7 @@ function WorkspaceM2Content() {
             searchQuery={searchQuery}
             backends={backends}
             resyncingPaths={activeTab === 'backends' ? resyncingPaths : undefined}
-            onFileInto={wsName ? (path) => setFileIntoSource(`${treePrefix}:${path}`) : undefined}
+            onFileInto={wsName ? (path) => navigate(placementLink(wsName, `${treePrefix}:${path}`, 'virtual')) : undefined}
             // A backend folder is copied by a rule, in Automation. A tree
             // folder is kept on a backend by a storage policy, set up from
             // the menu's "Mirror to" and "Copy to".
@@ -785,6 +782,7 @@ function WorkspaceM2Content() {
             renderStorageMenu={wsName && (activeTab === 'context' || activeTab === 'directory')
               ? (path, close) => <FolderStorageMenu workspaceId={wsName} tree={activeTab} path={path} onClose={close} />
               : undefined}
+            onFolderRule={wsName ? (path) => navigate(folderRuleLink(wsName, `${treePrefix}:${path}`)) : undefined}
             onDownloadRule={wsName && activeTab !== 'backends' ? (path) => navigate(downloadRuleLink(wsName, `${treePrefix}:${path}`)) : undefined}
             policyBadgeFor={policyBadgeFor}
             pastedDocumentIds={docClipboard?.documentIds}
@@ -813,7 +811,6 @@ function WorkspaceM2Content() {
         )}
         </WorkspaceAreaMenu>
       </div>
-      {fileIntoSource && wsName && <LinkPlacementPanel workspaceId={wsName} source={fileIntoSource} onClose={() => setFileIntoSource(null)} />}
       {editFolder && wsName && <EditFolderDialog workspaceName={wsName} treeName={editFolder.treeName} path={editFolder.path} onClose={() => setEditFolder(null)} />}
     </div>
   )

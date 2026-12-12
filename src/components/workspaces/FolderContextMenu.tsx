@@ -8,7 +8,7 @@ import { MenuItem, MenuSeparator, SubMenu } from '@/components/common/context-me
 import { FolderStorageMenu } from '@/components/workspace/folder-storage-menu'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 import { backendFolderTarget, backendRemovalTarget, listBackends, treeTypeForName, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, type WorkspacePin, type Backend } from '@/services/workspace'
-import { downloadRuleLink, placementLink } from '@/lib/automation-links'
+import { downloadRuleLink, folderRuleLink, placementLink } from '@/lib/automation-links'
 
 // Right-click menu for the folder tiles/chips/rows in the content area of a
 // directory-type tree (directory + backends). The sidebar's tree menu is not
@@ -111,6 +111,7 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
               {item(<Download className="w-3 h-3" />, 'Download what links point at…', () => navigate(downloadRuleLink(workspaceName, folder)))}
             </>
           )}
+          {item(<FolderSymlink className="w-3 h-3" />, 'Other automation…', () => navigate(folderRuleLink(workspaceName, folder)))}
         </SubMenu>
       )}
       <MenuSeparator />

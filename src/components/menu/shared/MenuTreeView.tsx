@@ -83,6 +83,7 @@ export interface MenuTreeViewProps {
   // point at.
   onFileInto?: (path: string) => void
   onStoreOnBackend?: (path: string) => void
+  onFolderRule?: (path: string) => void
   onDownloadRule?: (path: string) => void
   // The "Mirror to" and "Copy to" rows of a tree folder (FolderStorageMenu),
   // for hosts that know the workspace. `close` closes the menu.
@@ -212,6 +213,7 @@ interface CtxMenuProps {
   onResyncBackend?: MenuTreeViewProps['onResyncBackend']
   onFileInto?: MenuTreeViewProps['onFileInto']
   onStoreOnBackend?: MenuTreeViewProps['onStoreOnBackend']
+  onFolderRule?: MenuTreeViewProps['onFolderRule']
   onDownloadRule?: MenuTreeViewProps['onDownloadRule']
   renderStorageMenu?: MenuTreeViewProps['renderStorageMenu']
   onRenameBackendFolder?: MenuTreeViewProps['onRenameBackendFolder']
@@ -234,7 +236,7 @@ function CtxMenu({
   onStartInlineCreate, onChangeIcon, onNewCanvas, onAddDocument, onShareCanvas, onRemove, onRename,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
   onLock, onUnlock, onDestroy, onMerge, onSubtract, onMergeDown, onSubtractDown, onResyncBackend, canResyncBackend,
-  onFileInto, onStoreOnBackend, onDownloadRule, renderStorageMenu,
+  onFileInto, onStoreOnBackend, onFolderRule, onDownloadRule, renderStorageMenu,
   onRenameBackendFolder, onDeleteBackendFolder, onRestoreTrash, onDiscardTrash,
   onCopy, onCut, onPaste,
   pastedDocumentIds, onPasteDocuments,
@@ -294,6 +296,9 @@ function CtxMenu({
         onStoreOnBackend && isFolder && !storageMenu && item(<FolderSync className={ICON} />, 'Store on a backend…', () => onStoreOnBackend(path)),
         onDownloadRule && item(<Download className={ICON} />, 'Download what links point at…', () => onDownloadRule(path)),
       ] : [])
+  if (onFolderRule && (isBackendsTree ? backendFolder : path !== '/')) {
+    automation.push(item(<FolderSync className={ICON} />, 'Other automation…', () => onFolderRule(path)))
+  }
   const automationRows = automation.filter(Boolean)
 
   const canRenameFolder = !!onRenameBackendFolder && !!fileBackendTarget(path, isBackendsTree)?.key
@@ -961,7 +966,7 @@ function CardNode({
 
 export function MenuTreeView({
   root, expansionState, workspaceId, treeName = 'context', isBackendsTree = false, onRestoreTrash, onDiscardTrash, selectedPath, pendingPath, onSelect, isLoading = false, readOnly = false,
-  onFileInto, onStoreOnBackend, onDownloadRule, renderStorageMenu, policyBadgeFor,
+  onFileInto, onStoreOnBackend, onFolderRule, onDownloadRule, renderStorageMenu, policyBadgeFor,
   rootLabel, contentPath, onShowContent, onOpenToSide, onAltSelect,
   onInsertPath, onNewCanvas, onAddDocument, onShareCanvas, onRemovePath, onRenamePath, onMovePath, onCopyPath,
   onExportSubtree, onImportSubtree, onImportDocuments, onExportDocuments,
@@ -1599,6 +1604,7 @@ export function MenuTreeView({
           onResyncBackend={onResyncBackend}
           onFileInto={readOnly ? undefined : onFileInto}
           onStoreOnBackend={readOnly ? undefined : onStoreOnBackend}
+          onFolderRule={readOnly ? undefined : onFolderRule}
           onDownloadRule={readOnly ? undefined : onDownloadRule}
           renderStorageMenu={readOnly ? undefined : renderStorageMenu}
           onRenameBackendFolder={onRenameBackendFolder}

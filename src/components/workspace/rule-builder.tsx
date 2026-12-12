@@ -1,6 +1,6 @@
 import { supportsBackendFolders } from '@/lib/backend-folders'
 import './rule-builder.css'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Plus, Pencil, Trash2, Save, X, Braces, PlayCircle, FolderTree, FolderSymlink, HardDrive, Mail, Bot,
   Sparkles, Tag, Bell, Terminal, Trash, ChevronDown, ArrowRight, Loader2, Download,
@@ -23,7 +23,7 @@ import { startRuleBackfill } from '@/services/rule-backfill'
 import { listScripts } from '@/services/scripts'
 import { messageAccounts, type MessageAccount } from '@/services/messages'
 import { listBackends, type Backend } from '@/services/workspace'
-import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from '@/components/menu/shared/LinkToSidePanel'
+import { DocumentActionDialog } from '@/components/common/document-action-dialog'
 import { LinkToCard, type LinkToTarget } from '@/components/menu/shared/LinkToCard'
 import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { PathPickerField } from '@/components/menu/shared/PathPickerField'
@@ -38,6 +38,7 @@ import { PathPickerField } from '@/components/menu/shared/PathPickerField'
 
 interface RuleBuilderProps {
   workspaceId: string
+  renderPlacements?: (state: { rules: HookRule[] | null; stats: Record<string, RunStat>; loadRules: () => void }, actions: ReactNode) => ReactNode
   /** The form alone, for a new rule; it is appended on save. */
   createOnly?: boolean
   /** The form alone, for this rule of the workspace. */
@@ -240,6 +241,11 @@ interface Recipe {
 }
 
 const RECIPES: Recipe[] = [
+  {
+    id: 'expenses', title: 'File invoices and receipts by month', icon: FolderTree, tone: 'text-blue-600 bg-blue-500/10',
+    blurb: 'File every PDF and image in a dedicated upload folder by document year and month. Keep the original in place.',
+    build: () => formFromPrefill({ kind: 'expenses', path: 'dir:/Upload/Doklady' }),
+  },
   {
     id: 'send-invoices', title: 'Send invoice PDFs to accounting', icon: Mail, tone: 'text-blue-600 dark:text-blue-400 bg-blue-500/10',
     blurb: 'Send matching PDF attachments to your accounting firm’s ingestion email, or to a Slack / WhatsApp conversation. Keep the original email and files.',
@@ -736,6 +742,16 @@ function preferredBackend(backends: Backend[]): string {
 function formFromPrefill(prefill: RulePrefill): RuleForm {
   if (prefill.kind === 'document') return { ...((prefill.rule && parseRule(prefill.rule)) || EMPTY_FORM), id: null }
   const path = prefill.path || ''
+  if (prefill.kind === 'folder') {
+    return { ...EMPTY_FORM, events: ['document.inserted', 'document.linked'], conditions: [{ field: 'path', value: path }] }
+  }
+  if (prefill.kind === 'expenses') {
+    return {
+      ...EMPTY_FORM, description: 'File invoices and receipts by month',
+      conditions: [{ field: 'pathExact', value: path }, { field: 'mime', value: 'application/pdf | image/*' }],
+      actions: [{ ...emptyAction('link'), a: 'dir:/Uctovne Doklady/{{YYYY}}/{{MM}}/Vydavky' }],
+    }
+  }
   if (prefill.kind === 'download') {
     return {
       ...EMPTY_FORM,
@@ -829,7 +845,7 @@ function IconBadge({ icon: Icon, tone, size = 'md' }: { icon: LucideIcon; tone: 
 
 // ── component ────────────────────────────────────────────────────────────────
 
-export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit, prefill, onPrefillConsumed, createOnly = false, editRuleId, onCreated, onCancel }: RuleBuilderProps) {
+export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowRuns, backfillLimit, prefill, onPrefillConsumed, createOnly = false, editRuleId, onCreated, onCancel }: RuleBuilderProps) {
   const formOnly = createOnly || editRuleId !== undefined
   const { showToast, showProgress } = useToast()
   const [rules, setRules] = useState<HookRule[]>([])
@@ -845,7 +861,6 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
   const [backends, setBackends] = useState<Backend[]>([])
   const [sendingAccounts, setSendingAccounts] = useState<MessageAccount[]>([])
   const [accountsError, setAccountsError] = useState('')
-  const formRef = useRef<HTMLDivElement>(null)
 
   const [prevWorkspaceId, setPrevWorkspaceId] = useState(workspaceId)
   if (workspaceId !== prevWorkspaceId) {
@@ -853,7 +868,7 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
     setIsLoading(true)
   }
 
-  useEffect(() => {
+  const loadRules = () => {
     void getRules(workspaceId)
       .then((r) => {
         setRules(r)
@@ -864,6 +879,9 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
       })
       .finally(() => setIsLoading(false))
     if (!formOnly) loadRunStats(workspaceId)
+  }
+  useEffect(() => {
+    loadRules()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, editRuleId])
 
@@ -1010,12 +1028,11 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
   const openRecipe = (recipe: Recipe) => {
     setForm(recipe.build({ backend: preferredBackend(backends) }))
     setChoosing(false)
-    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
   const editRule = (rule: HookRule) => {
     const parsed = parseRule(rule)
-    if (parsed) { setForm(parsed); setChoosing(false); requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }
+    if (parsed) { setForm(parsed); setChoosing(false) }
     else onOpenJson?.()
   }
 
@@ -1170,15 +1187,8 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
     </div>
   )
 
-  return (
-    <div className="rule-builder min-w-0 space-y-5">
-      {!formOnly && <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-[1_1_20rem]">
-          <p className="text-sm text-muted-foreground">
-            When something arrives or is filed and matches, do something with it: file mail from a sender, save attachments, notify, hand it to an agent.
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-2">
+  const actions = (
+    <div className="flex shrink-0 gap-2">
           {onOpenJson && (
             <Button variant="ghost" onClick={onOpenJson} title="Edit the rules file as JSON">
               <Braces className="mr-1.5 h-4 w-4" /> JSON
@@ -1188,17 +1198,19 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
             <Plus className="mr-1.5 h-4 w-4" /> New rule
           </Button>
         </div>
-      </div>}
-
-      {choosing && !form && gallery}
-
-      {form && (
-        <div ref={formRef} className="scroll-mt-4 space-y-6 rounded-xl border bg-card p-4 sm:p-6">
+  )
+  const editor = form && (
+        <div className="scroll-mt-4 space-y-6 rounded-xl border bg-card p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-semibold">{form.id ? 'Edit rule' : 'New rule'}</h3>
             <Button variant="ghost" size="sm" onClick={() => { setForm(null); onCancel?.() }}><X className="mr-1 h-4 w-4" /> Cancel</Button>
           </div>
 
+          {!form.id && !form.description && form.conditions.length === 1 && form.conditions[0].field === 'path' && !form.actions[0]?.a && (
+            <Button variant="outline" onClick={() => setForm(formFromPrefill({ kind: 'expenses', path: form.conditions[0].value }))}>
+              File PDFs and images by month
+            </Button>
+          )}
           <Field label="Name" hint="Shown in the list and the run log.">
             <Input className="h-11 text-base" placeholder="Keep UI designs in Projects/Canvas/UI" value={form.description} onChange={(e) => setField('description', e.target.value)} />
           </Field>
@@ -1333,7 +1345,7 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
 
                   {(row.kind === 'link' || row.kind === 'unlink') && (
                     <div className="space-y-3">
-                      <Field label={row.kind === 'link' ? 'Folder(s)' : 'Remove from folder(s)'} hint="A directory-tree folder; ctx:/path for the context tree. Comma-separate several.">
+                      <Field label={row.kind === 'link' ? 'Folder(s)' : 'Remove from folder(s)'} hint="Use dir:/ or ctx:/ and separate folders with commas. {{YYYY}}/{{MM}} adds the document year and month.">
                         <div className="flex gap-2">
                           <Input className={cn(inputClass, 'font-mono')} placeholder={row.kind === 'link' ? '/Archive/2026 or ctx:/work/urgent' : '/Staging or ctx:/inbox'} value={row.a} onChange={(e) => set({ a: e.target.value })} />
                           {browseButton('action', i)}
@@ -1680,12 +1692,22 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
             <Button className="h-10" variant="outline" onClick={() => { setForm(null); onCancel?.() }}>Cancel</Button>
           </div>
         </div>
+  )
+  return (
+    <div className="rule-builder min-w-0 space-y-5">
+      {!formOnly && (renderPlacements?.({ rules: isLoading ? null : rules, stats: runStats, loadRules }, actions) ?? actions)}
+      {formOnly ? editor : (form || choosing) && (
+        <DocumentActionDialog label={form?.id ? 'Edit rule' : 'New rule'} onClose={() => {
+          if (!isSaving) { setForm(null); setChoosing(false) }
+        }}>
+          <div className="rule-builder p-4">{editor ?? gallery}</div>
+        </DocumentActionDialog>
       )}
 
       {picker && (
-        <LinkToSidePanel onClose={() => setPicker(null)}>
+        <DocumentActionDialog label="Choose folder" onClose={() => setPicker(null)}>
           <LinkToCard
-            sizeClassName={LINK_TO_SIDE_SIZE}
+            sizeClassName="h-full w-full rounded-none border-0 shadow-none"
             fixedWorkspaceName={workspaceId}
             multiple={picker.target !== 'storeFolder' && !(picker.target === 'condition' && form?.actions.some(action => action.kind === 'store'))}
             tabs={picker.target === 'condition' ? [...VIRTUAL_TREE_TABS, 'backends'] : picker.target === 'storeFolder' ? ['backends'] : VIRTUAL_TREE_TABS}
@@ -1694,24 +1716,12 @@ export function RuleBuilder({ workspaceId, onOpenJson, onShowRuns, backfillLimit
             onConfirm={applyPicked}
             onClose={() => setPicker(null)}
           />
-        </LinkToSidePanel>
+        </DocumentActionDialog>
       )}
 
-      {!formOnly && (isLoading ? (
-        <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">Loading…</p>
-      ) : listed.length === 0 ? (
-        !choosing && !form && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-dashed p-6 text-center">
-              <p className="text-base font-medium">No rules yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Pick a starting point below. Filing or storing everything that arrives in a folder is a placement and is set up under Placement.</p>
-            </div>
-            {gallery}
-          </div>
-        )
-      ) : (
+      {!formOnly && !isLoading && listed.length > 0 && (
         <div className="space-y-3">{listed.map((rule) => <RuleCard key={rule.id} rule={rule} />)}</div>
-      ))}
+      )}
       {formOnly && !form && isLoading && <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">Loading…</p>}
     </div>
   )

@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, FolderSync, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from './LinkToSidePanel'
+import { DocumentActionDialog } from '@/components/common/document-action-dialog'
 import { listBackends, type Backend } from '@/services/workspace'
 import {
   applyStoragePolicyAll, defaultPolicyFolder, newStoragePolicyId, policyTargetBackends, upsertStoragePolicy, listStoragePolicies,
   type StoragePoliciesResponse, type StoragePolicy, type StoragePolicyFilter, type StoragePolicyTarget,
 } from '@/services/storage-policies'
-import { useEscapeClose } from '@/hooks/useEscapeClose'
 import { VERB_LABELS, describeEnd, endOfSelector, listPlacements, placementWarnings } from '@/lib/placement'
 
 type FilterKind = 'files' | 'images' | 'custom'
@@ -59,7 +58,6 @@ export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose
   const [processed, setProcessed] = useState(0)
   const [folders, setFolders] = useState(0)
   const [failed, setFailed] = useState(0)
-  useEscapeClose(onClose, !busy)
   const close = () => { if (!busy) onClose() }
 
   const folderDefault = useMemo(() => defaultPolicyFolder(path), [path])
@@ -176,8 +174,8 @@ export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose
   })()
 
   return (
-    <LinkToSidePanel onClose={close}>
-      <section role="dialog" aria-modal="true" aria-labelledby="storage-policy-title" className={`${LINK_TO_SIDE_SIZE} flex flex-col overflow-hidden rounded-(--panel-radius) border bg-card shadow-elevation-4`}>
+    <DocumentActionDialog label="Store on a backend" onClose={close}>
+      <div className="flex h-full flex-col overflow-hidden bg-card">
         <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
           <h2 id="storage-policy-title" className="flex items-center gap-2 text-sm font-medium"><FolderSync className="h-4 w-4" />Store on a backend</h2>
           <button type="button" onClick={close} disabled={busy} aria-label="Close" className="p-1 disabled:opacity-40"><X className="h-4 w-4" /></button>
@@ -264,18 +262,18 @@ export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose
           </div>
 
           {clashes.map(clash => <p key={clash} className="flex items-start gap-1.5 text-xs text-warning"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{clash}</p>)}
-          <p className="text-xs text-muted-foreground">Covers what is in the folder already and what arrives later. Files are copied in the background and stay available here until every backend has them. Settings › Automation › Placement lists the copies still in progress.</p>
+          <p className="text-xs text-muted-foreground">Covers what is in the folder already and what arrives later. Files are copied in the background and stay available here until every backend has them. Settings › Automation › Rules lists the copies still in progress.</p>
 
           {busy && <p role="status" className="text-sm">{saved ? `Going through what is there… ${processed} documents, ${folders} folders` : 'Saving…'}</p>}
           {done && <p role="status" className="text-sm">Saved. {processed} documents and {folders} folders are queued and copied in the background.</p>}
-          {failed > 0 && <p role="alert" className="text-sm text-destructive">{failed} could not be queued. See “Copies in progress” under Settings › Automation › Placement.</p>}
+          {failed > 0 && <p role="alert" className="text-sm text-destructive">{failed} could not be queued. See “Copies in progress” under Settings › Automation › Rules.</p>}
           {error && <p role="alert" className="text-sm text-destructive">{saved ? 'The placement is saved. ' : ''}{error}</p>}
         </div>
         <div className="flex shrink-0 justify-end gap-2 border-t p-3">
           <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
           {done ? <Button onClick={onClose}>Done</Button> : <Button disabled={busy || !canSave} onClick={save}>{busy ? 'Working…' : saved ? 'Try again' : 'Save'}</Button>}
         </div>
-      </section>
-    </LinkToSidePanel>
+      </div>
+    </DocumentActionDialog>
   )
 }

@@ -143,7 +143,7 @@ export interface HookRule {
  *  - `document`: a ready rule draft, e.g. built from a document.
  */
 export interface RulePrefill {
-  kind: 'store' | 'download' | 'document'
+  kind: 'store' | 'download' | 'document' | 'folder' | 'expenses'
   /** In-memory rule draft; never put message content in a URL. */
   rule?: HookRule
   /** Tree-qualified source folder, e.g. `backends:/workspace/home/foo` or `ctx:/projects/canvas/UI`. */
@@ -417,7 +417,7 @@ export interface BackfillResult {
 
 export async function backfillHook(
   workspaceId: string,
-  body: { ruleId?: string; hookFile?: string; event?: string; schema?: string; limit?: number; offset?: number; dryRun?: boolean },
+  body: { ruleId?: string; hookFile?: string; event?: string; schema?: string; filters?: string[]; ids?: number[]; path?: string; limit?: number; offset?: number; dryRun?: boolean },
 ): Promise<BackfillResult> {
   const res = await api.post<BackfillResult>(`${hooksBase(workspaceId)}/backfill`, body)
   return res

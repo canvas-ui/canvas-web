@@ -320,3 +320,13 @@ test('backend-reported path support controls rules regardless of address or driv
   }
   assert.equal(supportsBackendFolders({ capabilities: {} }), false)
 })
+
+test('folder automation and monthly expense preset retain the selected source', () => {
+  const path = 'dir:/Upload/Doklady'
+  assert.equal(formFromPrefill({ kind: 'folder', path }).conditions[0].value, path)
+  const rule = plain(buildRule(formFromPrefill({ kind: 'expenses', path }), []))
+  assert.equal(rule.when.pathExact, path)
+  assert.deepEqual(rule.when.mime, ['application/pdf', 'image/*'])
+  assert.deepEqual(rule.then, [{ action: 'link', paths: ['dir:/Uctovne Doklady/{{YYYY}}/{{MM}}/Vydavky'] }])
+  assert.deepEqual(plain(buildRule(parseRule(rule), [])), rule)
+})

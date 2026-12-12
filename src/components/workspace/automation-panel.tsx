@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FolderSync, History, Inbox, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react'
+import { History, Inbox, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react'
 import { TabBar } from '@/components/ui/tabs'
 import type { AutomationTab } from '@/lib/automation-links'
 import { getBackfillLimit, getHook, listPendingActions, saveHook, RULES_PATH, type RulePrefill } from '@/services/hooks'
@@ -10,12 +10,6 @@ import { PendingActionsPanel } from '@/components/workspace/pending-actions-pane
 import { PlacementPanel, type PlacementStart } from '@/components/workspace/placement-panel'
 import { RuleBuilder } from '@/components/workspace/rule-builder'
 
-/**
- * Everything a workspace does on its own, in one place: where what arrives is
- * filed and stored (Placement), what else happens to it (Rules), what waits
- * for a yes (Approvals), what was done (Activity), and the code and settings
- * behind it.
- */
 export function AutomationPanel({ workspaceId, initialTab, activityFocus, prefillRule, onPrefillConsumed, placeFrom, onPlaceConsumed }: {
   workspaceId: string
   /** Tab to open with (deep link: settings/automation?section=activity). */
@@ -29,7 +23,7 @@ export function AutomationPanel({ workspaceId, initialTab, activityFocus, prefil
   placeFrom?: PlacementStart | null
   onPlaceConsumed?: () => void
 }) {
-  const [tab, setTab] = useState<AutomationTab>(initialTab ?? (activityFocus ? 'activity' : 'placement'))
+  const [tab, setTab] = useState<AutomationTab>(initialTab ?? (activityFocus ? 'activity' : 'rules'))
   const [focus, setFocus] = useState<ActivityFocus | undefined>(activityFocus)
   const [pendingCount, setPendingCount] = useState(0)
   const [batchLimit, setBatchLimit] = useState(() => getBackfillLimit())
@@ -44,7 +38,7 @@ export function AutomationPanel({ workspaceId, initialTab, activityFocus, prefil
   const [prevPlace, setPrevPlace] = useState(placeFrom)
   if (placeFrom !== prevPlace) {
     setPrevPlace(placeFrom)
-    if (placeFrom) setTab('placement')
+    if (placeFrom) setTab('rules')
   }
 
   // The count on the Approvals tab; the panel keeps it current while it is open.
@@ -70,13 +64,11 @@ export function AutomationPanel({ workspaceId, initialTab, activityFocus, prefil
     // @container: the settings column is halved by docked panels, so the
     // panels below lay out against this width, not the viewport's.
     <div className="@container space-y-4">
-      {/* Six tabs do not fit a phone; they wrap so none is hidden off-screen. */}
       <TabBar<AutomationTab>
         className="flex-wrap"
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: 'placement', label: 'Placement', icon: FolderSync },
           { id: 'rules', label: 'Rules', icon: Sparkles },
           { id: 'approvals', label: pendingCount > 0 ? `Approvals (${pendingCount})` : 'Approvals', icon: Inbox },
           { id: 'activity', label: 'Activity', icon: History },
@@ -85,16 +77,16 @@ export function AutomationPanel({ workspaceId, initialTab, activityFocus, prefil
         ]}
       />
 
-      {tab === 'placement' && (
-        <PlacementPanel
-          workspaceId={workspaceId} batchLimit={batchLimit}
-          startFrom={placeFrom} onStartConsumed={onPlaceConsumed}
-          onShowActivity={showActivity} onOpenJson={() => void openRulesFile()}
-        />
-      )}
       {tab === 'rules' && (
         <RuleBuilder
           workspaceId={workspaceId} backfillLimit={batchLimit}
+          renderPlacements={(state, actions) => (
+            <PlacementPanel {...state} actions={actions}
+              workspaceId={workspaceId} batchLimit={batchLimit}
+              startFrom={placeFrom} onStartConsumed={onPlaceConsumed}
+              onShowActivity={showActivity} onOpenJson={() => void openRulesFile()}
+            />
+          )}
           prefill={prefillRule} onPrefillConsumed={onPrefillConsumed}
           onShowRuns={showActivity} onOpenJson={() => void openRulesFile()}
         />

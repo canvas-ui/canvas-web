@@ -263,12 +263,12 @@ test('a folder menu groups its rows into New, Automate, Import and export, and L
   assert.ok(entries.map(label).includes('Folder'))
   assert.ok(entries.map(label).includes('Canvas…'))
   Object.assign(ui.props, {
-    onFileInto: () => {}, onDownloadRule: () => {}, onImportDocuments: async () => {}, onExportSubtree: async () => {}, onLockLayer: async () => true,
+    onFileInto: () => {}, onFolderRule: () => {}, onDownloadRule: () => {}, onImportDocuments: async () => {}, onExportSubtree: async () => {}, onLockLayer: async () => true,
     renderStorageMenu: (path) => ({ type: 'button', props: { 'aria-expanded': false, children: [`Mirror ${path}`] } }),
   })
   assert.deepEqual(groups(), ['New', 'Mirror /mail', 'Automate', 'Import and export', 'Layer'])
   const labels = buttons(ui.open()).map(label)
-  for (const name of ['File into another folder…', 'Download what links point at…', 'Import documents…', 'Export subtree…', 'Lock']) assert.ok(labels.includes(name), name)
+  for (const name of ['File into another folder…', 'Download what links point at…', 'Other automation…', 'Import documents…', 'Export subtree…', 'Lock']) assert.ok(labels.includes(name), name)
   assert.ok(!labels.includes('Store on a backend…'), 'the storage submenus replace the single entry')
 })
 

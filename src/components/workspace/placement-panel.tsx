@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRight, FolderTree, HardDrive, Loader2, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -7,17 +7,16 @@ import { cn } from '@/lib/utils'
 import { DocumentActionDialog } from '@/components/common/document-action-dialog'
 import { LinkToCard } from '@/components/menu/shared/LinkToCard'
 import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
-import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from '@/components/menu/shared/LinkToSidePanel'
 import { LinkPlacementPanel } from '@/components/menu/shared/LinkPlacementPanel'
 import { StoragePolicyPanel } from '@/components/menu/shared/StoragePolicyPanel'
 import { RuleBuilder } from '@/components/workspace/rule-builder'
 import { invalidateStoragePolicies, useStoragePolicies } from '@/hooks/useStoragePolicies'
-import { aggregateRuns, relativeTime, type RunStat } from '@/lib/activity'
+import { relativeTime, type RunStat } from '@/lib/activity'
 import {
   PLACEMENT_KINDS, VERB_LABELS, describeEnd, endOfSelector, listPlacements, placementWarnings,
   type PlaceEnd, type Placement, type PlacementKind, type PlaceSpace,
 } from '@/lib/placement'
-import { backfillHook, getRules, listRuns, updateHookRules, type HookRule, type RulePrefill } from '@/services/hooks'
+import { backfillHook, updateHookRules, type HookRule, type RulePrefill } from '@/services/hooks'
 import { startRuleBackfill } from '@/services/rule-backfill'
 import {
   applyStoragePolicyAll, cancelBlockedStorageOperations, cancelStorageOperation, retryBlockedStorageOperations, retryStorageOperation,
@@ -61,8 +60,12 @@ type Editor =
  * files or stores, as one list of "from → to", grouped by which side is a
  * backend and which a tree.
  */
-export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartConsumed, onShowActivity, onOpenJson }: {
+export function PlacementPanel({ workspaceId, rules, stats, loadRules, actions, batchLimit, startFrom, onStartConsumed, onShowActivity, onOpenJson }: {
   workspaceId: string
+  actions: ReactNode
+  rules: HookRule[] | null
+  stats: Record<string, RunStat>
+  loadRules: () => void
   batchLimit: number
   startFrom?: PlacementStart | null
   onStartConsumed?: () => void
@@ -71,8 +74,6 @@ export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartCons
 }) {
   const { showToast, showProgress } = useToast()
   const { policies, revision, status, loading: policiesLoading, error: policiesError, refresh } = useStoragePolicies(workspaceId)
-  const [rules, setRules] = useState<HookRule[] | null>(null)
-  const [stats, setStats] = useState<Record<string, RunStat>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [progress, setProgress] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -85,12 +86,6 @@ export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartCons
     if (startFrom) setEditor(startFrom.to ? editorFor(`${endOfSelector(startFrom.from).space}-${startFrom.to}` as PlacementKind, startFrom.from) : { step: 'kind', from: startFrom.from })
   }
   useEffect(() => { if (startFrom) onStartConsumed?.() }, [startFrom, onStartConsumed])
-
-  const loadRules = useCallback(() => {
-    void getRules(workspaceId).then(setRules)
-    listRuns(workspaceId, { limit: 500 }).then((runs) => setStats(aggregateRuns(runs))).catch(() => setStats({}))
-  }, [workspaceId])
-  useEffect(() => { loadRules() }, [loadRules])
 
   const placements = useMemo(() => listPlacements(policies, rules ?? []), [policies, rules])
   const warnings = useMemo(() => placementWarnings(placements), [placements])
@@ -182,16 +177,18 @@ export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartCons
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 flex-[1_1_20rem] text-sm text-muted-foreground">
-          Where what arrives in a folder also goes. A tree folder is a place in the context or directory tree; a backend folder is real storage, a mailbox or another connected source.
+          Use a placement to file or store everything in a folder. Use a rule to add conditions or other actions.
         </p>
-        <Button onClick={() => setEditor({ step: 'kind' })} disabled={editor?.step === 'kind'}><Plus className="mr-1.5 h-4 w-4" />New placement</Button>
+        {actions}
+        <Button variant="outline" onClick={() => setEditor({ step: 'kind' })} disabled={editor?.step === 'kind'}><Plus className="mr-1.5 h-4 w-4" />New placement</Button>
       </div>
 
       {policiesError && <p role="alert" className="text-sm text-destructive">{policiesError}</p>}
       {status?.error && <p role="alert" className="text-sm text-destructive">{status.error.message}</p>}
 
       {editor?.step === 'kind' && (
-        <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
+        <DocumentActionDialog label="New placement" onClose={() => setEditor(null)}>
+        <section className="space-y-3 p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-base font-semibold">{editor.from ? 'Where should it go?' : 'What should go where?'}</h3>
@@ -201,20 +198,11 @@ export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartCons
           </div>
           {chooser(editor.from)}
         </section>
+        </DocumentActionDialog>
       )}
 
       {loading ? (
         <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">Loading…</p>
-      ) : placements.length === 0 ? (
-        editor?.step !== 'kind' && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-dashed p-6 text-center">
-              <p className="text-base font-medium">Nothing is placed automatically yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Pick a direction below, or right-click a folder in the tree.</p>
-            </div>
-            {chooser()}
-          </div>
-        )
       ) : (
         PLACEMENT_KINDS.map(({ kind, title, blurb }) => {
           const group = placements.filter((placement) => placement.kind === kind)
@@ -312,9 +300,9 @@ export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartCons
       )}
 
       {editor?.step === 'source' && (
-        <LinkToSidePanel onClose={() => setEditor(null)}>
+        <DocumentActionDialog label="Choose source folder" onClose={() => setEditor(null)}>
           <LinkToCard
-            sizeClassName={LINK_TO_SIDE_SIZE} fixedWorkspaceName={workspaceId} multiple={false}
+            sizeClassName="h-full w-full rounded-none border-0 shadow-none" fixedWorkspaceName={workspaceId} multiple={false}
             tabs={sourceSpace(editor.kind) === 'backend' ? ['backends'] : VIRTUAL_TREE_TABS}
             title={sourceSpace(editor.kind) === 'backend' ? 'From which backend folder?' : 'From which folder?'} confirmLabel="Use folder"
             onClose={() => setEditor(null)}
@@ -324,7 +312,7 @@ export function PlacementPanel({ workspaceId, batchLimit, startFrom, onStartCons
               begin(editor.kind, `${tree}:${paths[0]}`)
             }}
           />
-        </LinkToSidePanel>
+        </DocumentActionDialog>
       )}
 
       {editor?.step === 'link' && (
