@@ -21,7 +21,7 @@ import { DocumentSelectionArea } from './document-selection-area'
 import { CopyToWorkspacePanel } from '@/components/menu/shared/CopyToWorkspacePanel'
 import { BulkEditDialog } from './BulkEditDialog'
 import { Document, TreeNode } from '@/types/workspace'
-import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2, Pin, PinOff } from 'lucide-react'
+import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2, Pin, PinOff } from 'lucide-react'
 import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
 import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { DocumentActionDialog } from './document-action-dialog'
@@ -1225,6 +1225,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
   // drives the local fuse filter over the loaded page while you type.
   const [localSearchQuery, setSearchQuery] = useState('')
   const searchQuery = externalSearchQuery ?? localSearchQuery
+  const [viewOptionsOpen, setViewOptionsOpen] = useState(false)
   const externalSearch = externalSearchQuery !== undefined
   const [isDragOver, setIsDragOver] = useState(false)
   const hasServerSearch = backendSearchQueries.length > 0
@@ -1915,12 +1916,12 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
       // (paste, select all, Shift+F10) work without first focusing a row.
       tabIndex={-1}
       onKeyDown={handleListKeyDown}
-      className={`flex-1 flex flex-col min-h-0 min-w-0 p-4 rounded-(--card-radius) outline-none transition-colors ${isDragOver ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
+      className={`flex-1 flex flex-col min-h-0 min-w-0 p-4 max-md:p-2 max-md:overflow-y-auto rounded-(--card-radius) outline-none transition-colors ${isDragOver ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div className="border-b pb-3 mb-4 flex-shrink-0">
+      <div className="border-b pb-3 mb-4 max-md:pb-2 max-md:mb-0 flex-shrink-0">
         {/* Two lines, label left / figures right at every width — stacking
             these in one column ate four lines of vertical space on phones. */}
         <div className="min-w-0 space-y-0.5">
@@ -2065,8 +2066,14 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
           )}
         </div>}
 
-        <div className="document-toolbar mt-3">
-          <div className="document-toolbar-row">
+        <div className="document-toolbar mt-3 max-md:mt-1">
+          <div className="document-toolbar-row" data-view-open={viewOptionsOpen}>
+            {(allowViewToggle || showSort || (onPageChange && totalCount > 0)) && (
+              <Button variant="outline" size="sm" className="md:hidden touch-target" aria-expanded={viewOptionsOpen}
+                onClick={() => setViewOptionsOpen(open => !open)}>
+                View <ChevronDown className={viewOptionsOpen ? 'rotate-180' : ''} />
+              </Button>
+            )}
             <div className="document-toolbar-controls">
               <div className="flex shrink-0 items-center gap-2" role="group" aria-label="Document layout">
                 {allowViewToggle && (
@@ -2173,7 +2180,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         </div>
 
         {onPageChange && totalCount > pageSize && (
-          <div className="document-pagination mt-3 flex min-w-0 flex-wrap items-center justify-end gap-2 border-t pt-3 max-sm:gap-0.5">
+          <div className="document-pagination mt-3 max-md:mt-2 max-md:pt-2 flex min-w-0 flex-wrap items-center justify-end gap-2 border-t pt-3 max-sm:gap-0.5">
             {/* Redundant with "Page N of M" beside the arrows, so it is the
                 first thing to go when space is tight. */}
             <span className="text-sm text-muted-foreground max-md:hidden">

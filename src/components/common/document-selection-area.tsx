@@ -21,7 +21,7 @@ export function DocumentSelectionArea({ scope, selected, onSelectionChange, onCo
   }, [scope])
   return (
     <div ref={area} tabIndex={-1} data-document-selection-area="" onContextMenu={onContextMenu}
-      className="relative isolate min-h-0 min-w-0 flex-1 overflow-auto p-2 outline-none">
+      className="relative isolate min-h-0 min-w-0 flex-1 max-md:flex-[1_0_auto] overflow-auto p-2 outline-none">
       {children}
     </div>
   )

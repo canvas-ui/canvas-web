@@ -84,3 +84,14 @@
     padding-inline: .75rem;
   }
 }
+
+@media (max-width: 767px) {
+  .document-toolbar-row[data-view-open="false"] .document-toolbar-controls,
+  .document-toolbar-row[data-view-open="false"] .document-toolbar-sort {
+    display: none;
+  }
+
+  .document-toolbar-row[data-view-open="false"] .document-toolbar-secondary {
+    flex: 1 1 auto;
+  }
+}

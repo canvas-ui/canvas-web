@@ -58,6 +58,8 @@
 @media (min-width: 640px) { .canvas-address-row { gap: 6px; padding: 8px 10px; } }
 
 @media (max-width: 767px) {
+  .canvas-search-queries { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
+  .canvas-search-queries > * { flex-shrink: 0; }
   .canvas-address-row { padding: 4px 2px; gap: 2px; }
   .canvas-address-crumbs { touch-action: pan-x; }
   .canvas-address-crumbs .canvas-address-workspace { max-width: none; padding-left: 4px; }
