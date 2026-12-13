@@ -81,12 +81,13 @@ export default defineConfig({
         background_color: '#ffffff',
         display: 'standalone',
         icons: [
-          { src: '/images/logo_64x64.png', sizes: '64x64', type: 'image/png' },
-          { src: '/images/logo_128x128.png', sizes: '128x128', type: 'image/png' },
-          { src: '/images/logo_256x256.png', sizes: '256x256', type: 'image/png' },
-          { src: '/images/logo_512x512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/images/android-chrome-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-          { src: '/images/logo_1024x1024.png', sizes: '1024x1024', type: 'image/png' },
+          { src: '/images/pwa-64.png', sizes: '64x64', type: 'image/png' },
+          { src: '/images/pwa-128.png', sizes: '128x128', type: 'image/png' },
+          { src: '/images/pwa-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/images/pwa-256.png', sizes: '256x256', type: 'image/png' },
+          { src: '/images/pwa-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/images/pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/images/pwa-1024.png', sizes: '1024x1024', type: 'image/png' },
         ],
         // Receives OS-native "Share to Canvas" (text/link/photo/file). POST+multipart
         // covers files, which GET share targets can't receive — handled by the
@@ -94,10 +95,10 @@ export default defineConfig({
         // Launcher shortcuts (long-press the installed icon / right-click the
         // taskbar pin): keep capture and the general file picker separate.
         shortcuts: [
-          { name: 'Add Photo', short_name: 'Add Photo', description: 'Take a photo or video', url: '/apps/add/photo', icons: [{ src: '/images/logo_128x128.png', sizes: '128x128', type: 'image/png' }] },
-          { name: 'Add File', short_name: 'Add File', description: 'Upload files, including photos and videos', url: '/apps/add/file', icons: [{ src: '/images/logo_128x128.png', sizes: '128x128', type: 'image/png' }] },
-          { name: 'Add Note', short_name: 'Add Note', description: 'Write a note', url: '/apps/add/note', icons: [{ src: '/images/logo_128x128.png', sizes: '128x128', type: 'image/png' }] },
-          { name: 'Add Todo', short_name: 'Add Todo', description: 'Capture a todo', url: '/apps/add/todo', icons: [{ src: '/images/logo_128x128.png', sizes: '128x128', type: 'image/png' }] },
+          { name: 'Add Photo', short_name: 'Add Photo', description: 'Take a photo or video', url: '/apps/add/photo', icons: [{ src: '/images/pwa-128.png', sizes: '128x128', type: 'image/png' }] },
+          { name: 'Add File', short_name: 'Add File', description: 'Upload files, including photos and videos', url: '/apps/add/file', icons: [{ src: '/images/pwa-128.png', sizes: '128x128', type: 'image/png' }] },
+          { name: 'Add Note', short_name: 'Add Note', description: 'Write a note', url: '/apps/add/note', icons: [{ src: '/images/pwa-128.png', sizes: '128x128', type: 'image/png' }] },
+          { name: 'Add Todo', short_name: 'Add Todo', description: 'Capture a todo', url: '/apps/add/todo', icons: [{ src: '/images/pwa-128.png', sizes: '128x128', type: 'image/png' }] },
         ],
         share_target: {
           action: '/share-target',
