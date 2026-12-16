@@ -484,7 +484,9 @@ function WorkspaceContent() {
         scope.context = selectedPath;
       }
     }
-    return [{ label: 'scope', spec: scope }];
+    // The first acknowledgement must not hydrate the entire structural scope
+    // while the first frame is still waiting for its session ID.
+    return [{ label: 'lens', spec: { ids: [] } }, { label: 'scope', spec: scope }];
   // tbFiltersKeyNoLens encodes every tb* array above; the lens id-set is a
   // separate cue on purpose (changing it must not reopen the session).
   // eslint-disable-next-line react-hooks/exhaustive-deps

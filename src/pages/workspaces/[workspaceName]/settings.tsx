@@ -351,7 +351,7 @@ function SearchTuning({ workspaceName, current, weights, floorMode: initialFloor
     try {
       const trimmed = value.trim()
       const imageMaxDistance = trimmed === '' ? null : Number(trimmed)
-      if (imageMaxDistance !== null && !Number.isFinite(imageMaxDistance)) { setMessage('Enter a number (e.g. 0.95) or leave empty'); return }
+      if (imageMaxDistance !== null && !Number.isFinite(imageMaxDistance)) { setMessage('Enter a number (e.g. 0.74) or leave empty'); return }
       const parsedWeights = { fts: Number(wFts), dense: Number(wDense), image: Number(wImage) }
       if (Object.values(parsedWeights).some((v) => !Number.isFinite(v) || v < 0)) { setMessage('Weights must be numbers ≥ 0'); return }
       const parsedMargin = Number(margin.trim())
@@ -385,9 +385,9 @@ function SearchTuning({ workspaceName, current, weights, floorMode: initialFloor
           <option value="absolute">Absolute distance cutoff</option>
         </select>
         <p className="text-[11px] text-muted-foreground">
-          Photo-vs-text distances shift with every query and every model, so one fixed cutoff
-          travels badly: a value tuned for one model keeps everything (or nothing) on the next.
-          Relative anchors on the best match for THIS query and survives a re-embed.
+          Calibrate the ceiling for each model using both relevant and unrelated queries.
+          CLIP ViT-B/32 starts at 0.74 and SigLIP base at 0.945. A saved workspace override
+          stays in effect when you switch models.
         </p>
       </div>
       {floorMode === 'relative' && (
@@ -405,7 +405,7 @@ function SearchTuning({ workspaceName, current, weights, floorMode: initialFloor
         <label className="text-xs text-muted-foreground">
           {floorMode === 'relative' ? 'Hard ceiling (cosine distance, 0–2; blank = off)' : 'Image relevance floor (cosine distance, 0–2; blank = off)'}
         </label>
-        <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="0.95" className="h-8 w-28 font-mono text-xs" inputMode="decimal" />
+        <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="0.74" className="h-8 w-28 font-mono text-xs" inputMode="decimal" />
         <p className="text-[11px] text-muted-foreground">
           {floorMode === 'relative'
             ? 'Nothing beyond this counts as a match however close it is to the best one. This is what lets a search of something you have no photos of come back empty. Without it, a relative window always returns its nearest photo.'
