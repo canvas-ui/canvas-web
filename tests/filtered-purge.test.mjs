@@ -42,7 +42,7 @@ function setup() {
     invalidateDocumentCache: () => refreshes.push('invalidate'), fetchDocuments: async () => refreshes.push('refresh'),
     showProgress: toast => { notices.push(['start', toast]); return { done: toast => notices.push(['done', toast]), fail: toast => notices.push(['fail', toast]) } },
   }
-  for (const name of ['appendRel', 'appendQueries', 'buildWorkspaceDocumentSelection', 'getWorkspaceDocuments', 'purgeWorkspaceDocuments']) {
+  for (const name of ['appendRel', 'appendQueries', 'buildWorkspaceDocumentSelection', 'workspaceDocumentsUrl', 'getWorkspaceDocuments', 'purgeWorkspaceDocuments']) {
     const fn = service.statements.find(n => ts.isFunctionDeclaration(n) && n.name.text === name)
     assert.ok(fn, name); evaluate(fn.getText(service).replace(/^export /, ''), context)
   }

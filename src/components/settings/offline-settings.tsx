@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, HardDriveDownload, Pin, RefreshCw, Trash2, Loader2, X, Ban } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { LinkToCard, type LinkToTarget } from '@/components/menu/shared/LinkToCard'
+import { LinkToCard, type LinkToDestination } from '@/components/menu/shared/LinkToCard'
 import { LinkToSidePanel, LINK_TO_SIDE_SIZE } from '@/components/menu/shared/LinkToSidePanel'
 import { useToastHelpers } from '@/hooks/useToastHelpers'
 import {
@@ -20,7 +20,8 @@ import {
   type OfflineUsage,
 } from '@/lib/offline'
 import { warmPinScope, type PinProgress, type PinScopeTarget } from '@/services/offline'
-import { listWorkspaces, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
+import { ABSTRACTION_PREFIX, SCHEMA_META, schemaMeta } from '@/lib/schema-meta'
+import { listWorkspaceBitmaps, listWorkspaces, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
 
 const BUDGET_OPTIONS = [
   { label: '1 GB', bytes: 1 * GIB },
@@ -30,6 +31,7 @@ const BUDGET_OPTIONS = [
 ]
 
 function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   if (bytes < GIB) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   return `${(bytes / GIB).toFixed(2)} GB`
@@ -50,6 +52,22 @@ export function OfflineSettings() {
   const [warming, setWarming] = useState<Record<string, PinProgress>>({})
   const [clearing, setClearing] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+
+  const [picked, setPicked] = useState<(LinkToDestination & { wholeWorkspace?: boolean })[]>([])
+  const [schemas, setSchemas] = useState<string[]>([])
+  const [selected, setSelected] = useState<string[]>([])
+  const busy = clearing || Object.keys(warming).length > 0
+  const workspace = picked[0]?.workspaceName
+  useEffect(() => {
+    if (!workspace) return
+    setSchemas([])
+    let cancelled = false
+    listWorkspaceBitmaps(workspace).then(keys => {
+      const types = keys.filter(key => key.startsWith(ABSTRACTION_PREFIX))
+      if (!cancelled) setSchemas((types.length ? types : Object.keys(SCHEMA_META)).sort())
+    })
+    return () => { cancelled = true }
+  }, [workspace])
 
   const refresh = useCallback(() => {
     getOfflineSettings().then(setSettings).catch(() => {})
@@ -100,16 +118,16 @@ export function OfflineSettings() {
   }
 
   const handleWarm = async (target: PinScopeTarget) => {
-    const id = pinScopeId(target.workspaceRef, target.treeName, target.path)
+    const id = pinScopeId(target.workspaceRef, target.treeName, target.path, target.schema, target.wholeWorkspace)
     setWarming((w) => ({ ...w, [id]: { done: 0, total: 0, bytes: 0 } }))
     try {
       const scope = await warmPinScope(target, (p) =>
         setWarming((w) => ({ ...w, [id]: p })))
-      showSuccessToast(
-        scope.truncated
-          ? `Pinned ${formatBytes(scope.bytes)} — stopped at the size budget`
-          : `Pinned ${scope.workspaceRef}:/${scope.path} (${formatBytes(scope.bytes)})`,
-      )
+      if (scope.truncated || scope.failed) {
+        showErrorToast(`Partial pin (${formatBytes(scope.bytes)}). ${scope.truncated ? 'Size budget reached.' : ''} ${scope.failed || 0} documents incomplete.`)
+      } else {
+        showSuccessToast(`Pinned ${scope.workspaceRef}:${scope.path} (${formatBytes(scope.bytes)})`)
+      }
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Failed to pin')
     } finally {
@@ -121,23 +139,14 @@ export function OfflineSettings() {
     }
   }
 
-  // LinkToCard confirms with the picked path(s) + workspace/tree — the same
-  // picker every other path-choosing surface uses (rule builder, Link to…).
-  const handlePicked = (paths: string[], ctx: LinkToTarget) => {
-    setPickerOpen(false)
-    for (const path of paths) {
-      void handleWarm({ workspaceRef: ctx.workspaceName, path, treeName: ctx.treeName, treeType: ctx.treeType })
+  const pinSelection = async () => {
+    setPicked([])
+    for (const { workspaceName, treeName, treeType, path, wholeWorkspace } of picked) {
+      for (const schema of selected.length ? selected : [undefined]) {
+        await handleWarm({ workspaceRef: workspaceName, path, treeName, treeType, schema, wholeWorkspace })
+      }
     }
   }
-
-  // Scopes saved before trees were recorded (web ≤2.7.69) default to the
-  // context tree on re-warm.
-  const rewarmTarget = (scope: PinScope): PinScopeTarget => ({
-    workspaceRef: scope.workspaceRef,
-    path: scope.path,
-    treeName: scope.treeName || DEFAULT_WORKSPACE_TREE_NAME,
-    treeType: scope.treeType || 'context',
-  })
 
   const handleRemoveScope = async (id: string) => {
     await removePinScope(id)
@@ -154,7 +163,7 @@ export function OfflineSettings() {
           description="Keep documents you open (and scopes you pin) readable without a connection. Cached on this device only; least-recently-used files are evicted when the size budget fills. Video streaming is not cached."
         />
         <div className="flex flex-col gap-4">
-          <button
+          <button disabled={busy}
             type="button"
             onClick={() => apply({ ...settings, enabled: !settings.enabled })}
             aria-pressed={settings.enabled}
@@ -184,7 +193,7 @@ export function OfflineSettings() {
                 <div className="flex flex-wrap gap-2">
                   {BUDGET_OPTIONS.map((opt) => (
                     <Button
-                      key={opt.bytes}
+                      key={opt.bytes} disabled={busy}
                       variant={settings.budgetBytes === opt.bytes ? 'default' : 'outline'}
                       size="sm"
                       onClick={() => apply({ ...settings, budgetBytes: opt.bytes })}
@@ -202,7 +211,7 @@ export function OfflineSettings() {
                       {formatBytes(usage.contentBytes)} of {formatBytes(settings.budgetBytes)} used
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {usage.contentCount} file(s){usage.pinnedBytes > 0 ? `, ${formatBytes(usage.pinnedBytes)} pinned` : ''}
+                      {usage.contentCount} cached responses{usage.pinnedBytes > 0 ? `, ${formatBytes(usage.pinnedBytes)} pinned` : ''}
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -215,7 +224,7 @@ export function OfflineSettings() {
               )}
 
               <div>
-                <Button variant="outline" size="sm" onClick={handleClear} disabled={clearing}>
+                <Button variant="outline" size="sm" onClick={handleClear} disabled={busy}>
                   {clearing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Trash2 className="mr-1.5 h-3.5 w-3.5" />}
                   Clear offline cache
                 </Button>
@@ -230,13 +239,42 @@ export function OfflineSettings() {
           <section>
             <SectionHeading
               title="Pinned scopes"
-              description="A pinned scope — a workspace, or one of its tree paths — is downloaded up front and never evicted. Scopes resolve fresh on every re-warm, so moved contexts and reorganized trees are picked up; documents that left a scope return to normal eviction."
+              description="Pick paths and document types to download on this device. Refresh a pin to pick up changes. Overlapping pins share storage."
             />
-            <div className="mb-3">
-              <Button size="sm" onClick={() => setPickerOpen(true)} disabled={!!Object.keys(warming).length}>
+            <div className="mb-3 space-y-3">
+              <Button size="sm" onClick={() => setPickerOpen(true)} disabled={busy}>
                 <Pin className="mr-1.5 h-3.5 w-3.5" />
-                Pin a path…
+                {picked.length ? 'Change paths…' : 'Pin paths…'}
               </Button>
+              <select aria-label="Pin a whole workspace" className="ml-2 max-w-full rounded-md border bg-background p-2 text-sm"
+                disabled={busy} value="" onChange={event => {
+                  setPicked([{ workspaceName: event.target.value, treeName: DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context', path: '/', wholeWorkspace: true }])
+                  setSelected([])
+                }}>
+                <option disabled value="">Pin a whole workspace…</option>
+                {workspaces.filter(name => !settings.excludedWorkspaces.includes(name)).map(name => <option key={name}>{name}</option>)}
+              </select>
+              {picked.length > 0 && (
+                <fieldset className="space-y-3 rounded-md border p-3 text-sm">
+                  <legend className="px-1 font-medium">Document types</legend>
+                  {picked.map(p => <div key={JSON.stringify(p)} className="break-all font-mono text-xs">{p.workspaceName} · {p.wholeWorkspace ? 'Whole workspace' : `${p.treeName} · ${p.path}`}</div>)}
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant={!selected.length ? 'default' : 'outline'} aria-pressed={!selected.length} onClick={() => setSelected([])}>All types</Button>
+                    {schemas.map(key => (
+                      <Button key={key} size="sm" title={key} aria-pressed={selected.includes(key)}
+                        variant={selected.includes(key) ? 'default' : 'outline'}
+                        onClick={() => setSelected(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])}>
+                        {schemaMeta(key).label}
+                      </Button>
+                    ))}
+                  </div>
+                  <Button size="sm" disabled={busy} onClick={pinSelection}>Pin selection</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setPicked([])}>Cancel</Button>
+                </fieldset>
+              )}
+              {Object.entries(warming).filter(([id]) => !scopes.some(scope => scope.id === id)).map(([id, p]) => (
+                <p key={id} role="status" className="text-sm">Pinning {p.done}/{p.total} · {formatBytes(p.bytes)}</p>
+              ))}
             </div>
             <ul className="space-y-1">
               {scopes.map((scope) => {
@@ -247,7 +285,8 @@ export function OfflineSettings() {
                     className="flex items-center gap-3 rounded-md border border-input px-3 py-2 text-sm"
                   >
                     <span className="flex-1 truncate font-mono text-xs sm:text-sm">
-                      {scope.workspaceRef}://{scope.path.replace(/^\//, '')}
+                      {scope.schema && <strong>{schemaMeta(scope.schema).label} · </strong>}
+                      {scope.wholeWorkspace && 'Whole workspace · '}{scope.workspaceRef}://{scope.path.replace(/^\//, '')}
                       {scope.treeName && scope.treeName !== DEFAULT_WORKSPACE_TREE_NAME && (
                         <span className="ml-1.5 rounded bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground">{scope.treeName}</span>
                       )}
@@ -260,18 +299,18 @@ export function OfflineSettings() {
                     ) : (
                       <>
                         <span className="text-xs text-muted-foreground">
-                          {formatBytes(scope.bytes)}{scope.truncated ? ' (partial)' : ''}
+                          {scope.documents != null && `${scope.documents} docs · `}{formatBytes(scope.bytes)}{scope.truncated ? ' (budget reached)' : ''}{scope.failed ? ` (${scope.failed} incomplete)` : ''}
                         </span>
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleWarm(rewarmTarget(scope))}
+                          disabled={busy} onClick={() => handleWarm(scope)}
                           aria-label={`Re-warm ${scope.id}`}
                           title="Re-warm: re-resolve the scope and download anything new"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleRemoveScope(scope.id)} aria-label={`Unpin ${scope.id}`}>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => handleRemoveScope(scope.id)} aria-label={`Unpin ${scope.id}`}>
                           <X className="h-3.5 w-3.5" />
                         </Button>
                       </>
@@ -305,7 +344,7 @@ export function OfflineSettings() {
                     <Button
                       variant={excluded ? 'outline' : 'ghost'}
                       size="sm"
-                      onClick={() => toggleWorkspaceExcluded(name)}
+                      disabled={busy} onClick={() => toggleWorkspaceExcluded(name)}
                     >
                       {excluded ? 'Include' : 'Exclude'}
                     </Button>
@@ -321,10 +360,9 @@ export function OfflineSettings() {
         <LinkToSidePanel onClose={() => setPickerOpen(false)}>
           <LinkToCard
             sizeClassName={LINK_TO_SIDE_SIZE}
-            multiple={false}
             title="Pin for offline…"
-            confirmLabel="Pin path"
-            onConfirm={handlePicked}
+            confirmLabel="Choose types…"
+            onConfirmAll={paths => { setPicked(paths); setSelected([]); setPickerOpen(false) }}
             onClose={() => setPickerOpen(false)}
           />
         </LinkToSidePanel>

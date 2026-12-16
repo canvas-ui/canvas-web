@@ -30,7 +30,7 @@ export interface OfflineSettings {
 }
 
 export const GIB = 1024 * 1024 * 1024
-export const DEFAULT_OFFLINE_SETTINGS: OfflineSettings = { enabled: false, budgetBytes: 4 * GIB, excludedWorkspaces: [] }
+const DEFAULT_OFFLINE_SETTINGS: OfflineSettings = { enabled: false, budgetBytes: 4 * GIB, excludedWorkspaces: [] }
 
 // The workspace ref out of an API pathname, for the exclusion check. Null for
 // non-workspace routes (contexts, users, …) — exclusions don't apply there.
@@ -38,12 +38,12 @@ export function workspaceRefFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/rest\/v2\/workspaces\/([^/?#]+)/)
   return match ? decodeURIComponent(match[1]) : null
 }
-// Keep API JSON from silently crowding out blobs: entry-capped, not byte-capped.
-export const API_CACHE_MAX_ENTRIES = 1000
+// Browsing JSON is entry-capped. Explicitly pinned JSON shares the byte budget.
+const API_CACHE_MAX_ENTRIES = 1000
 
 export type EntryKind = 'content' | 'api'
 
-export interface CacheEntry {
+interface CacheEntry {
   url: string
   kind: EntryKind
   size: number
@@ -59,7 +59,10 @@ export interface CacheEntry {
 // previous warm un-pins documents that left the subtree, so a dissolved
 // /projects/foo tree stops holding bytes hostage on the next warm.
 export interface PinScope {
-  /** `${workspaceRef}:${treeName}:${path}` — stable id for the scope definition. */
+  wholeWorkspace?: boolean
+  schema?: string
+  failed?: number
+  documents: number
   id: string
   workspaceRef: string
   /** Which of the workspace's virtual trees the path lives in ('context' default). */
@@ -79,8 +82,10 @@ export function normalizePinPath(path: string): string {
   return normalized.replace(/\/+$/, '') || '/'
 }
 
-export function pinScopeId(workspaceRef: string, treeName: string, path: string): string {
-  return `${workspaceRef}:${treeName}:${normalizePinPath(path)}`
+export function pinScopeId(workspaceRef: string, treeName: string, path: string, schema?: string, wholeWorkspace = false): string {
+  const tree = wholeWorkspace ? '*' : treeName
+  const filter = schema ? `:${encodeURIComponent(schema)}` : ''
+  return `${workspaceRef}:${tree}${filter}:${normalizePinPath(path)}`
 }
 
 // ─── Minimal promisified IndexedDB ──────────────────────────────────────────
@@ -189,13 +194,27 @@ export async function setOfflineSettings(settings: OfflineSettings): Promise<voi
 
 // ─── Entry bookkeeping (called from the SW) ─────────────────────────────────
 
-export async function recordEntry(url: string, kind: EntryKind, size: number): Promise<void> {
-  const prev = await idbGet<CacheEntry>('entries', url)
-  await idbPut('entries', {
-    url, kind, size,
-    lastAccess: Date.now(),
-    pinned: prev?.pinned ?? false,
-  } satisfies CacheEntry)
+async function updateEntry(url: string, update: (entry?: CacheEntry) => CacheEntry | undefined) {
+  const db = await openDb()
+  const tx = db.transaction('entries', 'readwrite')
+  const store = tx.objectStore('entries')
+  const req = store.get(url)
+  req.onsuccess = () => {
+    const next = update(req.result)
+    if (next) store.put(next)
+  }
+  return txDone(tx)
+}
+
+export function recordEntry(url: string, kind: EntryKind, size: number, pinned?: boolean) {
+  return updateEntry(url, prev => ({
+    url, kind, size, lastAccess: Date.now(), pinned: pinned ?? prev?.pinned ?? false,
+  }))
+}
+
+export async function pinnedSizes() {
+  const entries = await idbGetAll<CacheEntry>('entries')
+  return new Map(entries.filter(e => e.pinned).map(e => [e.url, e.size]))
 }
 
 // Serving a cached response should refresh its LRU position, but not at one
@@ -209,22 +228,17 @@ export async function touchEntry(url: string): Promise<void> {
   if (last && now - last < TOUCH_INTERVAL_MS) return
   recentTouches.set(url, now)
   if (recentTouches.size > 4096) recentTouches.clear()
-  const entry = await idbGet<CacheEntry>('entries', url)
-  if (entry) await idbPut('entries', { ...entry, lastAccess: now })
+  await updateEntry(url, entry => entry && { ...entry, lastAccess: now })
 }
 
-export async function setPinned(urls: string[], pinned: boolean): Promise<void> {
+async function releasePins(urls: string[]) {
   const db = await openDb()
   const tx = db.transaction('entries', 'readwrite')
   const store = tx.objectStore('entries')
   for (const url of urls) {
-    const req = store.get(url) as IDBRequest<CacheEntry | undefined>
+    const req = store.get(url)
     req.onsuccess = () => {
-      const entry = req.result
-      if (entry) store.put({ ...entry, pinned })
-      // A pin for bytes not yet cached: record a placeholder so the flag
-      // survives until the warmer's fetch lands and recordEntry merges it.
-      else if (pinned) store.put({ url, kind: 'content', size: 0, lastAccess: Date.now(), pinned } satisfies CacheEntry)
+      if (req.result) store.put({ ...req.result, pinned: false })
     }
   }
   return txDone(tx)
@@ -238,10 +252,10 @@ export async function setPinned(urls: string[], pinned: boolean): Promise<void> 
 export async function evictToBudget(budgetBytes: number): Promise<void> {
   const entries = await idbGetAll<CacheEntry>('entries')
 
-  const api = entries.filter((e) => e.kind === 'api').sort((a, b) => a.lastAccess - b.lastAccess)
+  const api = entries.filter((e) => e.kind === 'api' && !e.pinned).sort((a, b) => a.lastAccess - b.lastAccess)
   const apiOverflow = api.slice(0, Math.max(0, api.length - API_CACHE_MAX_ENTRIES))
 
-  const content = entries.filter((e) => e.kind === 'content')
+  const content = entries.filter((e) => e.kind === 'content' || e.pinned)
   let total = content.reduce((sum, e) => sum + e.size, 0)
   const evictable = content.filter((e) => !e.pinned).sort((a, b) => a.lastAccess - b.lastAccess)
   const contentOverflow: CacheEntry[] = []
@@ -271,7 +285,7 @@ export interface OfflineUsage {
 
 export async function getOfflineUsage(): Promise<OfflineUsage> {
   const entries = await idbGetAll<CacheEntry>('entries')
-  const content = entries.filter((e) => e.kind === 'content')
+  const content = entries.filter((e) => e.kind === 'content' || e.pinned)
   return {
     contentBytes: content.reduce((sum, e) => sum + e.size, 0),
     contentCount: content.length,
@@ -313,5 +327,5 @@ export async function unpinExcept(urls: string[]): Promise<void> {
   const scopes = await idbGetAll<PinScope>('scopes')
   const stillClaimed = new Set(scopes.flatMap((s) => s.urls))
   const toUnpin = urls.filter((u) => !stillClaimed.has(u))
-  if (toUnpin.length) await setPinned(toUnpin, false)
+  if (toUnpin.length) await releasePins(toUnpin)
 }

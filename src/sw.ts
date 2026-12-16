@@ -48,8 +48,8 @@ const SHARE_INBOX_TTL_MS = 24 * 60 * 60 * 1000
 // Video/audio streaming (Range + cookie-ticket) is deliberately passed
 // through uncached — see the header comment in lib/offline.ts.
 
-// Document bytes and server thumbnails. `download=1` is a user-initiated save
-// (don't burn cache on it); a Range header means a media element is streaming.
+// Downloads can reuse pinned bodies but never populate the cache.
+// A Range header means a media element is streaming.
 const CONTENT_RE = /^\/rest\/v2\/workspaces\/[^/]+\/documents\/[^/]+\/(content|thumbnail)$/
 // Downloads to the user's disk (a document as a file, a zip of a selection)
 // go straight to the network: they are not offline reads and a zip is large.
@@ -84,6 +84,8 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event
+  // The pin worker awaits and accounts for its own writes.
+  if (request.headers.has('X-Canvas-Pin')) return
   const url = new URL(request.url)
   if (request.method === 'POST' && url.pathname === '/share-target') {
     event.respondWith(handleShareTarget(event))
@@ -92,7 +94,6 @@ self.addEventListener('fetch', (event) => {
   if (request.method === 'GET' && url.origin === self.location.origin && url.pathname.startsWith('/rest/v2/')) {
     if (
       CONTENT_RE.test(url.pathname) &&
-      !url.searchParams.has('download') &&
       !request.headers.has('range')
     ) {
       event.respondWith(handleContent(event, request))
@@ -124,12 +125,16 @@ async function handleContent(event: FetchEvent, request: Request): Promise<Respo
   if (!settings.enabled || isExcluded(settings, new URL(request.url).pathname)) return fetch(request)
 
   const cache = await caches.open(CONTENT_CACHE)
-  const hit = await cache.match(request.url, { ignoreVary: true })
+  const key = new URL(request.url)
+  const download = key.searchParams.has('download')
+  if (download) key.searchParams.delete('download')
+  const hit = await cache.match(key.href, { ignoreVary: true })
   if (hit) {
-    event.waitUntil(touchEntry(request.url).catch(() => {}))
+    event.waitUntil(touchEntry(key.href).catch(() => {}))
     return hit
   }
 
+  if (download) return fetch(request)
   const res = await fetch(request)
   if (res.ok && res.status === 200) {
     const clone = res.clone()
@@ -187,7 +192,9 @@ async function handleApi(event: FetchEvent, request: Request): Promise<Response>
         try {
           const cache = await caches.open(API_CACHE)
           await cache.put(request.url, clone)
-          await recordEntry(request.url, 'api', Number(res.headers.get('content-length')) || 0)
+          const size = Number(res.headers.get('content-length')) ||
+            (await (await cache.match(request.url, { ignoreVary: true }))?.blob())?.size || 0
+          await recordEntry(request.url, 'api', size)
         } catch (err) {
           console.warn('[sw] offline api cache put failed', err)
         }

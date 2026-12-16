@@ -604,6 +604,35 @@ export function buildWorkspaceDocumentSelection(
   };
 }
 
+export function workspaceDocumentsUrl(
+  id: string,
+  contextSpec: string = '/',
+  featureArray: string[] = [],
+  options: WorkspaceDocumentSelectionOptions & { limit?: number; offset?: number; page?: number; sortBy?: string; order?: 'asc' | 'desc'; debug?: boolean; debugLimit?: number } = {}
+): string {
+  const params = new URLSearchParams();
+  const selection = buildWorkspaceDocumentSelection(contextSpec, featureArray, options);
+  for (const [key, value] of Object.entries(selection)) {
+    if (Array.isArray(value)) value.forEach(item => params.append(key, String(item)));
+    else params.append(key, String(value));
+  }
+  if (options.limit !== undefined) params.append('limit', options.limit.toString());
+  if (options.offset !== undefined) params.append('offset', options.offset.toString());
+  if (options.page !== undefined) params.append('page', options.page.toString());
+  // Timeline sort: server sorts the candidate set by the named timeline
+  // (crud:created/crud:updated/content/…) then paginates. Default (no sortBy)
+  // is id-desc ≈ newest-first.
+  // Calibration aid: asks the server to attach raw (unfloored) image kNN
+  // distances so the relevance floor can be picked from real numbers.
+  if (options.debug) params.append('debug', 'true');
+  if (options.debug && options.debugLimit) params.append('debugLimit', String(options.debugLimit));
+  if (options.sortBy) params.append('sortBy', options.sortBy);
+  if (options.order) params.append('order', options.order);
+
+  const queryString = params.toString();
+  return `${API_ROUTES.workspaces}/${id}/documents${queryString ? '?' + queryString : ''}`;
+}
+
 export async function getWorkspaceDocuments(
   id: string,
   contextSpec: string = '/',
@@ -616,28 +645,7 @@ export async function getWorkspaceDocuments(
     }));
   }
   try {
-    const params = new URLSearchParams();
-    const selection = buildWorkspaceDocumentSelection(contextSpec, featureArray, options);
-    for (const [key, value] of Object.entries(selection)) {
-      if (Array.isArray(value)) value.forEach(item => params.append(key, String(item)));
-      else params.append(key, String(value));
-    }
-    if (options.limit !== undefined) params.append('limit', options.limit.toString());
-    if (options.offset !== undefined) params.append('offset', options.offset.toString());
-    if (options.page !== undefined) params.append('page', options.page.toString());
-    // Timeline sort: server sorts the candidate set by the named timeline
-    // (crud:created/crud:updated/content/…) then paginates. Default (no sortBy)
-    // is id-desc ≈ newest-first.
-    // Calibration aid: asks the server to attach raw (unfloored) image kNN
-    // distances so the relevance floor can be picked from real numbers.
-    if (options.debug) params.append('debug', 'true');
-    if (options.debug && options.debugLimit) params.append('debugLimit', String(options.debugLimit));
-    if (options.sortBy) params.append('sortBy', options.sortBy);
-    if (options.order) params.append('order', options.order);
-
-    const queryString = params.toString();
-    const url = `${API_ROUTES.workspaces}/${id}/documents${queryString ? '?' + queryString : ''}`;
-
+    const url = workspaceDocumentsUrl(id, contextSpec, featureArray, options);
     return await api.getEnvelope<CanvasDocument[]>(url) as DocumentsEnvelopeWithDebug;
   } catch (error) {
     console.error(`Failed to get workspace documents ${id}:`, error);
@@ -1422,7 +1430,7 @@ export async function removeDocumentRelation(
   return true
 }
 
-function buildContentApiPath(workspaceId: string, documentId: number | string, opts: { download?: boolean; url?: string; version?: string | null; format?: 'email' } = {}): string {
+export function buildContentApiPath(workspaceId: string, documentId: number | string, opts: { download?: boolean; url?: string; version?: string | null; format?: 'email' } = {}): string {
   const params = new URLSearchParams()
   // Cache identity for mutable-content docs (drawings): the offline SW keys
   // its content cache on the full URL, so the checksum in the URL rolls it.
@@ -1435,14 +1443,18 @@ function buildContentApiPath(workspaceId: string, documentId: number | string, o
   return `${API_ROUTES.workspaces}/${workspaceId}/documents/${documentId}/content${qs ? `?${qs}` : ''}`
 }
 
+export function thumbnailUrl(workspaceId: string, documentId: number | string, size: number, version?: string | null) {
+  const v = version ? `&v=${encodeURIComponent(version)}` : ''
+  return `${API_ROUTES.workspaces}/${workspaceId}/documents/${documentId}/thumbnail?size=${size}${v}`
+}
+
 /** Authed fetch of the on-demand server thumbnail (image and PDF docs).
  * `version` (the doc's content checksum) goes into the URL so mutable-content
  * documents (drawings) get a fresh cache identity per edit — the offline SW
  * caches content URLs cache-first, keyed on the full URL. */
 export async function fetchDocumentThumbnail(workspaceId: string, documentId: number | string, size = 256, version?: string | null): Promise<{ blob: Blob; mime: string }> {
   const token = localStorage.getItem('authToken')
-  const v = version ? `&v=${encodeURIComponent(version)}` : ''
-  const res = await fetch(`${API_ROUTES.workspaces}/${workspaceId}/documents/${documentId}/thumbnail?size=${size}${v}`, {
+  const res = await fetch(thumbnailUrl(workspaceId, documentId, size, version), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
