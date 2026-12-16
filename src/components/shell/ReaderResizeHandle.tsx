@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useReaderWidth, setWidth } from '@/lib/reader-width'
-import { DEFAULT_SIDE_PANEL_WIDTH } from '@/lib/panel-size'
+import { DEFAULT_SIDE_PANEL_WIDTH, dockedPaneLimit } from '@/lib/panel-size'
 
 const MIN = 320
 const MAX = 1600
@@ -26,7 +26,7 @@ export function ReaderResizeHandle({ edge }: { edge: 'left' | 'right' }) {
         event.preventDefault()
         event.stopPropagation()
         const pane = event.currentTarget.closest<HTMLElement>('[data-reader-pane]')!
-        const max = edge === 'left' ? (pane.parentElement?.clientWidth ?? window.innerWidth) - 248 : window.innerWidth
+        const max = edge === 'left' ? dockedPaneLimit(pane) : window.innerWidth
         drag.current = { x: event.clientX, width: pane.getBoundingClientRect().width, max: Math.max(MIN, max) }
         event.currentTarget.setPointerCapture(event.pointerId)
       }}

@@ -7,6 +7,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useWorkspaceListData } from '@/hooks/useWorkspaceListData'
 import { CANVAS_PANE_MAX, CANVAS_PANE_MIN, setCanvasPaneWidth, useCanvasPaneWidth } from '@/lib/canvas-pane-width'
 import { closeSideCanvas, confirmPlacement, setSideCanvasPinned, setSideCanvasRegion, useScreen, type SideCanvas } from '@/lib/screen'
+import { dockedPaneLimit } from '@/lib/panel-size'
 import { cn } from '@/lib/utils'
 import { findTreeNodeByPath, getWorkspaceTreeByName } from '@/services/workspace'
 import { watchWorkspaceTreeChanges } from '@/services/workspace-tree-events'
@@ -75,7 +76,7 @@ function ResizeHandle() {
         if (event.button !== 0) return
         event.preventDefault()
         const pane = event.currentTarget.parentElement!
-        drag.current = { x: event.clientX, width: pane.getBoundingClientRect().width, max: Math.max(CANVAS_PANE_MIN, (pane.parentElement?.clientWidth ?? window.innerWidth) - 248) }
+        drag.current = { x: event.clientX, width: pane.getBoundingClientRect().width, max: Math.max(CANVAS_PANE_MIN, dockedPaneLimit(pane)) }
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={(event) => {
@@ -139,8 +140,8 @@ function Pane({ canvas, connected }: { canvas: SideCanvas; connected: boolean })
         aria-label={`Canvas ${label}`}
         style={{ '--canvas-pane-width': `${width}px` } as CSSProperties}
         className={cn(
-          'z-10 flex shrink-0 items-stretch py-2 mr-2',
-          full ? 'relative min-w-0 flex-1 px-2' : 'relative md:w-[var(--canvas-pane-width)] md:max-w-[calc(100%_-_248px)]',
+          'z-10 flex min-w-0 items-stretch py-2 mr-2',
+          full ? 'relative flex-1 px-2' : 'relative md:w-[var(--canvas-pane-width)]',
           'max-md:fixed max-md:left-2 max-md:right-2 max-md:top-2 max-md:bottom-2 max-md:z-side max-md:py-0 max-md:mr-0 max-md:animate-fade-in',
         )}
       >

@@ -21,6 +21,8 @@
   /* ── Shell geometry ──────────────────────────────────────────────────── */
   /* Named for role, not for the old m0/m1/t0/t1 shorthand, which required a
      lookup table to read. No aliases: every call site was migrated. */
+  /* Reserve the list before distributing remaining space to docked panes. */
+  --spacing-list-floor: min(var(--layout-list-width), 60%);
   --spacing-rail: var(--layout-rail-width);
   --spacing-menu-panel: var(--layout-menu-panel-width);
   --spacing-menu-subpanel: var(--layout-menu-subpanel-width);
@@ -80,6 +82,7 @@
  * moving anything.
  */
 :root {
+  --layout-list-width: 360px;
   --layout-rail-width: 3rem;
   --layout-menu-panel-width: 17.5rem;
   --layout-menu-subpanel-width: 20rem;

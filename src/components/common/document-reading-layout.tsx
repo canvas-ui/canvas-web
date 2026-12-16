@@ -1,5 +1,5 @@
 import { useContentWindow } from './content-window-context'
-import { useCallback, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useAlwaysOnReader } from '@/lib/always-on-reader'
 import { useReaderWidth } from '@/lib/reader-width'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -52,10 +52,10 @@ function ReadingLayout({ workspaceId, scope, documents, loading, children, autoO
   }), [document, workspaceId, open, maximized])
   return <SideViewContext.Provider value={value}>
     <div data-always-reader className="flex h-full min-h-0 min-w-0 flex-1 gap-shell">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</div>
+      <div className="flex min-h-0 min-w-list-floor flex-1 flex-col overflow-auto">{children}</div>
       {visible && <aside data-reader-pane aria-label="Document reading pane"
-        style={{ width: width ? `${width}px` : '50vw', maxWidth: 'calc(100% - 240px)' } as CSSProperties}
-        className="relative flex min-h-0 min-w-0 shrink-0 overflow-hidden border-l bg-card">
+        style={{ width: width ? `${width}px` : '50%' }}
+        className="relative flex min-h-0 min-w-0 overflow-hidden border-l bg-card">
         <ReaderResizeHandle edge="left" />
         {document ? <DocumentSideCard key={`${workspaceId}:${document.id}`} /> :
           <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground" role="status">

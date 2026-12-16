@@ -57,7 +57,7 @@ export function ContentArea() {
           ref={contentRef}
           id="content-area"
           className={cn(
-            'relative flex-1 min-h-0 min-w-0 overflow-auto',
+            'relative flex-1 min-h-0 min-w-0 md:min-w-list-floor overflow-auto',
             !fullBleed && !bare && 'p-page max-md:pb-rail-stack',
             canvasFull && 'hidden',
           )}
@@ -71,7 +71,7 @@ export function ContentArea() {
         {(entry || loading || error) && (
           <>
             <div className={MOBILE_SCRIM} onClick={closeSideView} aria-hidden />
-            <div data-reader-pane style={{ '--reader-width': `${width ?? DEFAULT_SIDE_PANEL_WIDTH}px` } as CSSProperties} className={cn('relative z-10 flex shrink-0 items-stretch py-2 mr-2 md:w-[var(--reader-width)] md:max-w-[calc(100%_-_248px)]', MOBILE_DRAWER)}>
+            <div data-reader-pane style={{ '--reader-width': `${width ?? DEFAULT_SIDE_PANEL_WIDTH}px` } as CSSProperties} className={cn('relative z-10 flex min-w-0 items-stretch py-2 mr-2 md:w-[var(--reader-width)]', MOBILE_DRAWER)}>
               <ReaderResizeHandle edge="left" />
               <DocumentSideCard key={entry ? `${entry.workspaceId}:${entry.document.id}` : 'loading'} />
             </div>
