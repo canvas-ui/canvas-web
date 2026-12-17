@@ -54,17 +54,17 @@ export function OfflineSettings() {
   const [pickerOpen, setPickerOpen] = useState(false)
 
   const [picked, setPicked] = useState<(LinkToDestination & { wholeWorkspace?: boolean })[]>([])
-  const [schemas, setSchemas] = useState<string[]>([])
+  const [schemaList, setSchemaList] = useState<{ workspace: string; keys: string[] } | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const busy = clearing || Object.keys(warming).length > 0
   const workspace = picked[0]?.workspaceName
+  const schemas = schemaList && schemaList.workspace === workspace ? schemaList.keys : []
   useEffect(() => {
     if (!workspace) return
-    setSchemas([])
     let cancelled = false
     listWorkspaceBitmaps(workspace).then(keys => {
       const types = keys.filter(key => key.startsWith(ABSTRACTION_PREFIX))
-      if (!cancelled) setSchemas((types.length ? types : Object.keys(SCHEMA_META)).sort())
+      if (!cancelled) setSchemaList({ workspace, keys: (types.length ? types : Object.keys(SCHEMA_META)).sort() })
     })
     return () => { cancelled = true }
   }, [workspace])
