@@ -31,3 +31,8 @@ export function schemaMeta(key: string): { label: string; icon: LucideIcon } {
 export function schemaIcon(schema: string): LucideIcon {
   return SCHEMA_META[schema]?.icon ?? TagIcon
 }
+
+export function documentTypeKeys(bitmaps: string[]) {
+  const keys = bitmaps.filter(key => key.startsWith(ABSTRACTION_PREFIX))
+  return (keys.length ? keys : Object.keys(SCHEMA_META)).sort()
+}

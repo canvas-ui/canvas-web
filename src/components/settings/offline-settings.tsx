@@ -20,7 +20,7 @@ import {
   type OfflineUsage,
 } from '@/lib/offline'
 import { warmPinScope, type PinProgress, type PinScopeTarget } from '@/services/offline'
-import { ABSTRACTION_PREFIX, SCHEMA_META, schemaMeta } from '@/lib/schema-meta'
+import { documentTypeKeys, schemaMeta } from '@/lib/schema-meta'
 import { listWorkspaceBitmaps, listWorkspaces, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
 
 const BUDGET_OPTIONS = [
@@ -63,8 +63,7 @@ export function OfflineSettings() {
     if (!workspace) return
     let cancelled = false
     listWorkspaceBitmaps(workspace).then(keys => {
-      const types = keys.filter(key => key.startsWith(ABSTRACTION_PREFIX))
-      if (!cancelled) setSchemaList({ workspace, keys: (types.length ? types : Object.keys(SCHEMA_META)).sort() })
+      if (!cancelled) setSchemaList({ workspace, keys: documentTypeKeys(keys) })
     })
     return () => { cancelled = true }
   }, [workspace])

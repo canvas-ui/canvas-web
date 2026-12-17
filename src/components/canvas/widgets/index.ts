@@ -2,6 +2,7 @@
 // Add a new widget by creating its file (with its own registerWidget call)
 // and importing it here.
 import './DocumentsTableWidget'
+import './CollectionWidget'
 import './ClockWidget'
 import './RecentDocumentsWidget'
 import './NoteWidget'
