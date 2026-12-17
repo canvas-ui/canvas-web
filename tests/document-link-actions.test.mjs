@@ -108,7 +108,7 @@ for (const treeName of ['context', 'backends']) {
       onDeleteDocument: id => calls.push(['index', id]), onDeleteDocuments: ids => calls.push(['index-many', ...ids]),
       onDestroyDocument: id => calls.push(['all', id]), onDestroyDocuments: ids => calls.push(['all-many', ...ids]),
       setBackendPanel: panel => calls.push(['backend', panel.mode, ...panel.ids]), setSelectedDocuments() {},
-      canSaveToFolder: () => true, saveToFolder: ids => calls.push(['folder', ...ids]), downloadToDisk: ids => calls.push(['download', ...ids]),
+      canSaveToFolder: () => true, downloadLocally: ids => calls.push(['download', ...ids]),
       sendAccounts: { workspaceId: 'studio', accounts: [
         { driver: 'imap', address: 'office', from: 'office@example.com', canSend: true },
         { driver: 'whatsapp', address: 'phone', canSend: true },
@@ -126,8 +126,8 @@ for (const treeName of ['context', 'backends']) {
       assert.deepEqual(Array.from(deletions, item => item.label), [
         `Delete from backend…${suffix}`, `Delete from index${suffix}`, `Delete from index and all backends${suffix}`,
       ])
-      const toDisk = menu.filter(item => ['save-to-folder', 'download'].includes(item.id))
-      assert.deepEqual(Array.from(toDisk, item => item.label), [`Save to folder…${suffix}`, ids.length > 1 ? 'Download as zip (2)' : 'Download'])
+      const toDisk = menu.filter(item => item.id === 'download')
+      assert.deepEqual(Array.from(toDisk, item => item.label), [`Download locally…${suffix}`])
       for (const action of [...toDisk, ...deletions]) await action.run()
       // Send to: one entry per sending account; WhatsApp carries a single file.
       const sendTo = menu.find(item => item.id === 'send-to')
@@ -138,8 +138,42 @@ for (const treeName of ['context', 'backends']) {
       await sendTo.children[0].run()
     }
     assert.deepEqual(calls, [
-      ['folder', 1], ['download', 1], ['backend', 'delete', 1], ['index', 1], ['all', 1], ['send', 'imap', 'invoice-1.pdf'],
-      ['folder', 1, 2], ['download', 1, 2], ['backend', 'delete', 1, 2], ['index-many', 1, 2], ['all-many', 1, 2], ['send', 'imap', 'invoice-1.pdf', 'invoice-2.pdf'],
+      ['download', 1], ['backend', 'delete', 1], ['index', 1], ['all', 1], ['send', 'imap', 'invoice-1.pdf'],
+      ['download', 1, 2], ['backend', 'delete', 1, 2], ['index-many', 1, 2], ['all-many', 1, 2], ['send', 'imap', 'invoice-1.pdf', 'invoice-2.pdf'],
     ])
   })
 }
+
+test('Actions saves only the selected URLs to the workspace', () => {
+  let request
+  const actions = loadHandler('../src/components/common/document-list.tsx', 'documentActions', {
+    workspaceId: 'team', documents: [{ id: 1, schema: 'link' }, { id: 2, schema: 'file' }],
+    bulkEditAllowed: true, FILE_SCHEMA: 'file', linkUrlOf: () => 'https://example.org',
+    setDownloadLinks: selection => { request = selection },
+    treeName: 'context', documentPins: null, sendAccounts: null, canSaveToFolder: () => false,
+    onCopyDocuments: null, onCutDocuments: null, canLink: false, canAddRelated: false,
+    removeDocument: null, removeDocuments: null, onDeleteDocument: null, onDeleteDocuments: null,
+    onDestroyDocument: null, onDestroyDocuments: null, getLocationFilename: () => 'test',
+    Download: null, Copy: null, Sparkles: null, Pencil: null,
+  })
+  const menu = actions([1, 2])
+  const children = menu.find(item => item.label === 'Actions').children
+  children.find(item => item.id === 'download-link').run()
+  assert.deepEqual(JSON.parse(JSON.stringify(request)), { links: [{ documentId: 1, url: 'https://example.org' }], skipped: 1 })
+})
+
+test('local download opens the folder picker when available and respects cancellation', async () => {
+  const calls = []
+  let picker = true
+  const download = loadHandler('../src/components/common/document-list.tsx', 'downloadLocally', {
+    workspaceId: 'studio', archiveName: 'Photos',
+    canSaveToFolder: () => picker,
+    saveDocumentsToFolder: async (workspace, ids) => { calls.push(['pick', workspace, ...ids]); return null },
+    downloadDocuments: async (workspace, ids, name) => calls.push(['browser', workspace, ...ids, name]),
+    showProgress: () => assert.fail('No progress toast on cancellation'),
+  })
+  await download([1])
+  picker = false
+  await download([1, 2])
+  assert.deepEqual(calls, [['pick', 'studio', 1], ['browser', 'studio', 1, 2, 'Photos']])
+})

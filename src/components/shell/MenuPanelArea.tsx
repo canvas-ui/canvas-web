@@ -43,18 +43,17 @@ export function M2Content() {
 }
 
 export function MenuPanelArea() {
-  const { state, closeM1, closeM2 } = useMenu()
-  const swipeMobile = useIsMobile()
-  const treeSwipe = useMobileTreeSwipe(swipeMobile && state.m1Open && state.m2Open && state.activeSection === 'workspaces' && state.m2View === 'detail', 'left', closeM1)
+  const { state, closeM1, closeM2, toggleM0 } = useMenu()
+  const isMobile = useIsMobile()
+  const treeSwipe = useMobileTreeSwipe(isMobile && state.m1Open && state.m2Open && state.activeSection === 'workspaces' && state.m2View === 'detail', 'left', state.m0Open ? toggleM0 : closeM1)
   // Esc closes the menu layers innermost-first: M2 drawer, then M1 panel.
   // Registration order (M1 hook first) keeps M2 topmost when both open at once.
   useEscapeClose(closeM1, state.m1Open && !state.m2Open)
   useEscapeClose(closeM2, state.m1Open && state.m2Open)
-  const isMobile = useIsMobile()
   const m1Ref = useRef<HTMLDivElement>(null)
   const m2Ref = useRef<HTMLDivElement>(null)
-  useMobileViewSlide(m1Ref, state.m1Open && !state.m2Open, state.activeSection ?? '')
-  useMobileViewSlide(m2Ref, state.m1Open && state.m2Open, `${state.activeSection}:${state.selectedEntityId}:${state.m2View}`)
+  useMobileViewSlide(m1Ref, 'list', state.activeSection ?? '')
+  useMobileViewSlide(m2Ref, 'detail', `${state.activeSection}:${state.selectedEntityId}:${state.m2View}`)
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const [isDragging, setIsDragging] = useState(false)
   const mobileOverlay = isMobile && state.m1Open
@@ -70,7 +69,7 @@ export function MenuPanelArea() {
         style={state.m1Open && !mobileOverlay ? { width } : undefined}
         className={cn(
           'flex-shrink-0 overflow-hidden bg-card surface-glass',
-          !isDragging && !mobileOverlay && 'transition-[width] duration-normal ease-out',
+          !isDragging && !mobileOverlay && 'transition-[width] duration-navigation ease-emphasized',
           state.m1Open ? 'rounded-[var(--panel-radius)] shadow-elevation-2' : 'w-0',
           mobileOverlay
             // Left offset is derived, not hardcoded: the rail is 2.75/3/3.5rem
@@ -110,7 +109,7 @@ export function MenuPanelArea() {
           data-menu-view="detail"
           inert={!state.m1Open || !state.m2Open}
           className={cn(
-            'absolute inset-0 z-10 bg-card flex flex-col md:transition-transform md:duration-normal md:ease-out',
+            'absolute inset-0 z-10 bg-card flex flex-col md:transition-transform md:duration-navigation md:ease-emphasized',
             state.m2Open ? 'translate-x-0' : 'translate-x-full max-md:invisible',
           )}
         >

@@ -17,6 +17,7 @@
   --duration-fast: calc(40ms * var(--motion-scale));
   --duration-normal: calc(70ms * var(--motion-scale));
   --duration-slow: calc(90ms * var(--motion-scale));
+  --duration-navigation: calc(240ms * var(--motion-scale));
   --duration-deliberate: calc(100ms * var(--motion-scale));
   --default-transition-duration: var(--duration-normal);
 
@@ -33,12 +34,22 @@
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* ── Keyframe animations ─────────────────────────────────────────────── */
+  --animate-enter-left: enter-left var(--duration-navigation) var(--ease-emphasized);
+  --animate-enter-right: enter-right var(--duration-navigation) var(--ease-emphasized);
   --animate-fade-in: fade-in var(--duration-normal) var(--ease-decelerate);
   --animate-fade-out: fade-out var(--duration-fast) var(--ease-accelerate);
   --animate-card-in: card-in var(--duration-slow) var(--ease-decelerate);
   --animate-slide-in-up: slide-in-up var(--duration-slow) var(--ease-decelerate);
   --animate-slide-in-down: slide-in-down var(--duration-slow) var(--ease-decelerate);
   --animate-scale-in: scale-in var(--duration-normal) var(--ease-decelerate);
+}
+
+@keyframes enter-left {
+  from { transform: translateX(-100%); }
+}
+
+@keyframes enter-right {
+  from { transform: translateX(100%); }
 }
 
 @keyframes fade-in {

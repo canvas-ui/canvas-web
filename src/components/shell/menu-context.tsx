@@ -156,7 +156,7 @@ export function MenuProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => { stateRef.current = state }, [state])
   useMenuUrlSync(state, dispatch)
 
-  const changeMenu = useCallback((action: MenuAction, replace = false, backwards = false) => {
+  const changeMenu = useCallback((action: MenuAction, replace = false) => {
     const next = menuReducer(stateRef.current, action)
     stateRef.current = next
     dispatch(action)
@@ -167,7 +167,6 @@ export function MenuProvider({ children }: { children: ReactNode }) {
       state: {
         ...location.state,
         canvasMenu: { activeSection, m0Open, m1Open, m2Open, m2View, selectedEntityId },
-        canvasMenuBack: backwards,
       },
     })
   }, [location, navigate])
@@ -179,7 +178,7 @@ export function MenuProvider({ children }: { children: ReactNode }) {
     if (isMobileNavigation() && stateRef.current.m1Open) {
       const { activeSection, m0Open, m1Open, m2Open, m2View, selectedEntityId } = stateRef.current
       navigate(to, { replace: true, state: { ...location.state,
-        canvasMenu: { activeSection, m0Open, m1Open, m2Open, m2View, selectedEntityId }, canvasMenuBack: false,
+        canvasMenu: { activeSection, m0Open, m1Open, m2Open, m2View, selectedEntityId },
       } })
     }
     navigate(to)
@@ -190,14 +189,14 @@ export function MenuProvider({ children }: { children: ReactNode }) {
     // link out of Canvas; give it the same menu ancestors as a normal visit.
     if (window.history.state?.idx > 0) { navigate(-1); return }
     const current = stateRef.current
-    if (current.m1Open && current.m2Open) changeMenu({ type: 'CLOSE_M2' }, true, true)
-    else if (current.m1Open) changeMenu({ type: 'CLOSE_M1' }, true, true)
-    else if (current.m0Open) changeMenu({ type: 'CLOSE_M0' }, true, true)
+    if (current.m1Open && current.m2Open) changeMenu({ type: 'CLOSE_M2' }, true)
+    else if (current.m1Open) changeMenu({ type: 'CLOSE_M1' }, true)
+    else if (current.m0Open) changeMenu({ type: 'CLOSE_M0' }, true)
     else {
       const { section, entityId, m2View } = sectionFromPath(location.pathname)
       if (!isMobileNavigation()) { navigate(section ? `/${section}` : '/'); return }
-      if (section && entityId) changeMenu({ type: 'OPEN_M2_DRAWER', section, view: m2View, entityId }, true, true)
-      else changeMenu({ type: 'TOGGLE_M0' }, true, true)
+      if (section && entityId) changeMenu({ type: 'OPEN_M2_DRAWER', section, view: m2View, entityId }, true)
+      else changeMenu({ type: 'TOGGLE_M0' }, true)
     }
   }, [changeMenu, location.pathname, navigate])
 

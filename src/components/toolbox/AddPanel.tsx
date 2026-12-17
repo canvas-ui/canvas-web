@@ -138,7 +138,7 @@ export function AddPanel() {
         // would otherwise cover the form's bottom controls). Desktop: a
         // resizable flex sibling that shrinks the main content.
         addModal ? 'fixed inset-0 z-dialog m-auto h-[86dvh] max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-5xl bg-popover shadow-elevation-4' : asDrawer
-          ? 'fixed bottom-2 left-2 right-2 top-2 z-panel shadow-elevation-5 animate-fade-in'
+          ? 'fixed bottom-2 left-2 right-2 top-2 z-panel shadow-elevation-5 animate-enter-right'
           : 'relative shrink-0 shadow-elevation-3',
       )}
     >

@@ -21,7 +21,7 @@ import { useMobileViewSlide } from '@/hooks/use-mobile-view-slide'
 // drawers fully cover the menu on mobile.
 const MOBILE_DRAWER =
   'max-md:fixed max-md:left-2 max-md:right-2 max-md:top-2 max-md:bottom-2 max-md:z-side ' +
-  'max-md:py-0 max-md:mr-0 max-md:rounded-(--panel-radius) max-md:shadow-elevation-5 max-md:animate-fade-in'
+  'max-md:py-0 max-md:mr-0 max-md:rounded-(--panel-radius) max-md:shadow-elevation-5 max-md:animate-enter-right'
 const MOBILE_SCRIM = 'fixed inset-0 z-side-scrim bg-scrim animate-fade-in md:hidden'
 
 export function ContentArea() {
@@ -34,7 +34,7 @@ export function ContentArea() {
     () => openM2Drawer('workspaces', 'detail', route.entityId ? decodeURIComponent(route.entityId) : null))
   const contentRef = useRef<HTMLElement>(null)
   // M0 is an anchor, not another sheet: toggling it must not move the canvas.
-  useMobileViewSlide(contentRef, !menu.m1Open, pathname + search, !menu.m0Open)
+  useMobileViewSlide(contentRef, 'content', pathname + search)
   const fullBleed = isFullBleed(pathname)
   const bare = isBare(pathname)
   const { entry, loading, error, close: closeSideView } = useSideView()

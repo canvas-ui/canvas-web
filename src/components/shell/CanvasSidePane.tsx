@@ -142,7 +142,7 @@ function Pane({ canvas, connected }: { canvas: SideCanvas; connected: boolean })
         className={cn(
           'z-10 flex min-w-0 items-stretch py-2 mr-2',
           full ? 'relative flex-1 px-2' : 'relative md:w-[var(--canvas-pane-width)]',
-          'max-md:fixed max-md:left-2 max-md:right-2 max-md:top-2 max-md:bottom-2 max-md:z-side max-md:py-0 max-md:mr-0 max-md:animate-fade-in',
+          'max-md:fixed max-md:left-2 max-md:right-2 max-md:top-2 max-md:bottom-2 max-md:z-side max-md:py-0 max-md:mr-0 max-md:animate-enter-right',
         )}
       >
         {!full && <ResizeHandle />}

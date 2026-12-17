@@ -114,7 +114,7 @@ export function ToolboxPanel({ detached = false }: { detached?: boolean }) {
         detached
           ? 'relative min-w-0 flex-1'
           : asDrawer
-          ? 'fixed bottom-2 left-2 right-2 top-2 z-panel shadow-elevation-5 animate-fade-in'
+          ? 'fixed bottom-2 left-2 right-2 top-2 z-panel shadow-elevation-5 animate-enter-right'
           : 'relative shrink-0 shadow-elevation-3',
       )}
     >

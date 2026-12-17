@@ -9,15 +9,15 @@ import type { Document } from '@/types/workspace'
 // as markdown, a link as .url, an e-mail as .eml).
 
 // The most documents one archive request names (the server's limit).
-export const ARCHIVE_MAX_DOCUMENTS = 1000
+const ARCHIVE_MAX_DOCUMENTS = 1000
 
 const absolute = (path: string) => new URL(path, window.location.origin).href
 
-export function documentFileUrl(workspaceId: string, documentId: number): string {
+function documentFileUrl(workspaceId: string, documentId: number): string {
   return absolute(`${API_ROUTES.workspaces}/${workspaceId}/documents/${documentId}/file`)
 }
 
-export function documentArchiveUrl(workspaceId: string, documentIds: number[], name: string): string {
+function documentArchiveUrl(workspaceId: string, documentIds: number[], name: string): string {
   const params = new URLSearchParams({ ids: documentIds.join(','), name })
   return absolute(`${API_ROUTES.workspaces}/${workspaceId}/documents/archive?${params}`)
 }
@@ -137,7 +137,7 @@ async function freeName(folder: DirectoryHandle, wanted: string, taken: Set<stri
   }
 }
 
-export interface SaveToFolderResult {
+interface SaveToFolderResult {
   folder: string
   saved: number
   failed: { documentId: number; error: string }[]

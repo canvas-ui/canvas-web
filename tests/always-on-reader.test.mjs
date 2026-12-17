@@ -18,6 +18,7 @@ function reader() {
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     './content-window-context': { useContentWindow: () => options.contentWindow },
+    '@/hooks/useEscapeClose': { useEscapeClose() {} },
     '@/lib/always-on-reader': { useAlwaysOnReader: () => options.enabled },
     '@/lib/reader-width': { useReaderWidth: () => null },
     '@/hooks/use-mobile': { useIsMobile: () => options.mobile },
@@ -26,11 +27,13 @@ function reader() {
   const exports = {}
   vm.runInNewContext(compile(read('components/common/document-reading-layout.tsx') + '\nexport { ReadingLayout };'), {
     exports, require: name => deps[name] ?? {},
+    ResizeObserver: class { constructor(cb) { options.resize = width => cb([{ contentRect: { width } }]) } observe() {} disconnect() {} },
     sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
   })
   return {
     options, storage,
     gate: props => exports.DocumentReadingLayout(props),
+    layout(props) { cursor = 0; return exports.ReadingLayout(props).props.children },
     render(props) { cursor = 0; return exports.ReadingLayout(props).props.value },
     remount() { slots.length = 0 },
   }
@@ -86,12 +89,23 @@ test('appearance preference defaults to on and persists explicit opt-out', () =>
   assert.equal(exports.useAlwaysOnReader(), true)
 })
 
-test('a narrow hosted window keeps a usable list instead of squeezing a reader alongside it', () => {
+test('a narrow window hides the reader until activation and restores the split when widened', () => {
   const ui = reader()
   ui.options.contentWindow = { compact: true }
-  assert.equal(ui.gate(props), 'list')
-  ui.options.contentWindow.compact = false
   assert.notEqual(ui.gate(props), 'list')
+  ui.layout(props).props.ref({ clientWidth: 1000 })
+  assert.equal(ui.render(props).entry.document.id, 1)
+  ui.options.resize(600)
+  assert.equal(ui.render(props).entry, null)
+  ui.render(props).preview(props.documents[1], 'home')
+  assert.equal(ui.render(props).entry.document.id, 2)
+  assert.equal(ui.layout(props).props.children[0].props.inert, true)
+  ui.render(props).close()
+  assert.equal(ui.render(props).entry, null)
+  ui.options.resize(900)
+  assert.equal(ui.render(props).entry.document.id, 2)
+  ui.options.resize(550)
+  assert.equal(ui.render(props).entry, null)
 })
 
  test('reader closes without disabling the preference and item activation reopens it', () => {

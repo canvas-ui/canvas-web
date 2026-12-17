@@ -15,7 +15,7 @@ export function LinkToSidePanel({ onClose, children }: { onClose: () => void; ch
       className="fixed inset-0 z-picker flex items-stretch justify-end bg-scrim animate-fade-in"
       onClick={onClose}
     >
-      <div className="h-full p-2 max-md:w-full max-md:p-1" onClick={(e) => e.stopPropagation()}>
+      <div className="h-full animate-enter-right p-2 max-md:w-full max-md:p-1" onClick={(e) => e.stopPropagation()}>
         {children}
       </div>
     </div>,

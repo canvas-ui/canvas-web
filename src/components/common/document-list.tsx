@@ -1297,35 +1297,30 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     return keepContentTicket(workspaceId, ticketDocumentId)
   }, [workspaceId, ticketDocumentId])
 
-  const saveToFolder = useCallback(async (ids: number[]) => {
+  const downloadLocally = useCallback(async (ids: number[]) => {
     if (!workspaceId) return
     // The folder picker must open inside the click, so the progress toast
     // starts with the first file rather than before the picker.
     const toast: { progress: ReturnType<typeof showProgress> | null } = { progress: null }
-    const progress = () => (toast.progress ??= showProgress({ title: 'Saving to folder…' }))
+    const progress = () => (toast.progress ??= showProgress({ title: 'Downloading…' }))
     try {
-      const result = await saveDocumentsToFolder(workspaceId, ids, (done, total) => {
-        progress().update({ title: 'Saving to folder…', description: `${done} / ${total} document(s)` })
-      })
-      if (!result) {
-        showSuccessToast('The browser does not let a site write straight into Downloads, Documents, Desktop or your home folder. Choose or create a folder inside one of them, or use Download.', 'No folder chosen')
+      if (!canSaveToFolder()) {
+        await downloadDocuments(workspaceId, ids, archiveName)
         return
       }
+      const result = await saveDocumentsToFolder(workspaceId, ids, (done, total) => {
+        progress().update({ title: 'Downloading…', description: `${done} / ${total} document(s)` })
+      })
+      if (!result) return
       const description = `${result.saved} file(s) saved to "${result.folder}"`
       if (result.failed.length === 0) { progress().done({ title: 'Saved to folder', description }); return }
       const titles = new Map(documents.map(doc => [doc.id, getDocumentDisplayInfo(doc).title]))
       const failures = result.failed.slice(0, 5).map(f => `${titles.get(f.documentId) || `#${f.documentId}`}: ${f.error}`).join('; ')
       progress().fail({ title: `${result.failed.length} document(s) not saved`, description: `${description}. ${failures}${result.failed.length > 5 ? '; …' : ''}`, variant: 'destructive' })
     } catch (error) {
-      progress().fail({ title: 'Save to folder failed', description: error instanceof Error ? error.message : String(error), variant: 'destructive' })
+      progress().fail({ title: 'Download failed', description: error instanceof Error ? error.message : String(error), variant: 'destructive' })
     }
-  }, [workspaceId, documents, showProgress, showSuccessToast])
-
-  const downloadToDisk = useCallback(async (ids: number[]) => {
-    if (!workspaceId) return
-    try { await downloadDocuments(workspaceId, ids, archiveName) }
-    catch (error) { showProgress({ title: 'Downloading…' }).fail({ title: 'Download failed', description: error instanceof Error ? error.message : String(error), variant: 'destructive' }) }
-  }, [workspaceId, archiveName, showProgress])
+  }, [workspaceId, documents, archiveName, showProgress])
 
       // Handle drag start for selected documents
   const handleMultiDragStart = useCallback((e: React.DragEvent, documentId: number) => {
@@ -1673,10 +1668,14 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
       const url = doc && doc.schema !== FILE_SCHEMA ? linkUrlOf(doc) : null
       return url ? [{ documentId: doc!.id, url }] : []
     })
-    add(bulkEditAllowed && workspaceId && links.length > 0 && {
-      id: 'download-link', group: 'open', label: `Download to workspace…${links.length > 1 ? ` (${links.length})` : ''}`, icon: Download,
+    const actions: ActionItem[] = []
+    if (bulkEditAllowed && workspaceId && links.length) actions.push({
+      id: 'download-link', label: `Download to workspace…${links.length > 1 ? ` (${links.length})` : ''}`, icon: Download,
       run: () => setDownloadLinks({ links, skipped: n - links.length }),
     })
+    if (bulkEditAllowed && single) actions.push({ id: 'create-rule', label: 'Create rule…', icon: Sparkles, run: () => setRuleDocument(single) })
+    if (bulkEditAllowed) actions.push({ id: 'bulk-edit', label: `Bulk edit…${count}`, icon: Pencil, run: () => setBulkEditIds(ids) })
+    add(actions.length > 0 && { id: 'actions', group: 'open', label: 'Actions', icon: Sparkles, children: actions })
 
     // Copy/cut keep the selection (Explorer/Finder): the user often acts on
     // the same set next, and the selection is the only visible clipboard cue.
@@ -1696,16 +1695,17 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         } catch (err) { alert(err instanceof Error ? err.message : String(err)) }
       },
     })
-    add(single && bulkEditAllowed && { id: 'create-rule', group: 'organize', label: 'Create rule…', icon: Sparkles, run: () => setRuleDocument(single) })
     add(canLink && { id: 'link-to', group: 'organize', label: `Link to…${count}`, icon: Link2, run: () => { setLinkPanelRelations(false); setLinkPanelIds(ids) } })
     add(canAddRelated && { id: 'relate-existing', group: 'organize', label: `Relate to existing…${count}`, icon: Share2, run: () => { setLinkPanelRelations(true); setLinkPanelIds(ids) } })
     add(canAddRelated && { id: 'add-related', group: 'organize', label: `Add related document…${count}`, icon: Plus, run: invocation => addRelated(ids, invocation?.shiftKey) })
-    add(bulkEditAllowed && { id: 'bulk-edit', group: 'organize', label: `Bulk edit…${count}`, icon: Pencil, run: () => setBulkEditIds(ids) })
     add(bulkEditAllowed && { id: 'copy-workspace', group: 'organize', label: 'Copy to workspace…', icon: Copy, run: invocation => { setCopyWorkspaceModal(!!invocation?.shiftKey); setCopyWorkspaceIds(ids) } })
+    add(workspaceId && {
+      id: 'download', group: 'organize', label: `Download locally…${count}`, icon: Download,
+      hint: canSaveToFolder() ? 'Choose a destination folder' : n > 1 ? 'Download a ZIP using browser settings' : 'Use browser download settings',
+      run: () => downloadLocally(ids),
+    })
     // The export modal exports the current selection, which opening this menu
     // has already narrowed to `ids`.
-    add(workspaceId && canSaveToFolder() && { id: 'save-to-folder', group: 'organize', label: `Save to folder…${count}`, icon: FolderOpen, run: () => saveToFolder(ids) })
-    add(workspaceId && { id: 'download', group: 'organize', label: n > 1 ? `Download as zip${count}` : 'Download', icon: Download, run: () => downloadToDisk(ids) })
     add({ id: 'export', group: 'organize', label: `Export…${count}`, icon: Download, run: () => setShowExportModal(true) })
 
     // Send to: files leave as attachments through an account that can send.
