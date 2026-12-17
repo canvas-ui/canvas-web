@@ -99,7 +99,11 @@ test('a narrow window hides the reader until activation and restores the split w
   assert.equal(ui.render(props).entry, null)
   ui.render(props).preview(props.documents[1], 'home')
   assert.equal(ui.render(props).entry.document.id, 2)
-  assert.equal(ui.layout(props).props.children[0].props.inert, true)
+  const [list, pane] = ui.layout(props).props.children
+  assert.equal(list.props.inert, true)
+  assert.match(pane.props.className, /\binset-0\b/)
+  assert.doesNotMatch(pane.props.className, /\bw-\[/)
+  assert.equal(pane.props.style, undefined)
   ui.render(props).close()
   assert.equal(ui.render(props).entry, null)
   ui.options.resize(900)

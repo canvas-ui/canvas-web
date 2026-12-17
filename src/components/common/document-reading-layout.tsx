@@ -93,12 +93,11 @@ function ReadingLayout({ workspaceId, scope, documents, loading, children, autoO
   return <SideViewContext.Provider value={value}>
     <div ref={measure} data-always-reader className="relative flex overflow-clip h-full min-h-0 min-w-0 flex-1 gap-shell">
       <div inert={compact && drawer} className="flex min-h-0 min-w-list-floor flex-1 flex-col overflow-auto">{children}</div>
-      {compact && drawer && <div aria-hidden className="absolute inset-0 z-10 bg-scrim animate-fade-in" onClick={close} />}
       {visible && <aside data-reader-pane aria-label="Document reading pane"
         ref={compact ? focusDrawer : undefined} tabIndex={compact ? -1 : undefined}
         style={compact ? undefined : { width: width ? `${width}px` : '50%' }}
         className={compact
-          ? 'absolute inset-y-0 right-0 z-20 flex w-[min(100%,max(420px,80%))] overflow-hidden border-l bg-card shadow-elevation-5 animate-enter-right'
+          ? 'absolute inset-0 z-20 flex overflow-hidden bg-card animate-enter-right'
           : 'relative flex min-h-0 min-w-0 overflow-hidden border-l bg-card'}>
         {!compact && <ReaderResizeHandle edge="left" />}
         {document ? <DocumentSideCard key={`${workspaceId}:${document.id}`} /> :
