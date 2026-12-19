@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ExternalLink, Globe, Pin } from 'lucide-react'
+import { DocumentIcon } from '@/components/common/DocumentIcon'
+import { ExternalLink, Pin } from 'lucide-react'
 import type { RendererProps } from './types'
 
 function hostOf(url: string): string {
@@ -14,10 +14,8 @@ export function LinkCardRenderer({ document: doc, className = '' }: RendererProp
   const data = (doc.data || {}) as Record<string, unknown>
   const url = String(data.url ?? data.uri ?? '')
   const title = String(data.title ?? data.label ?? '') || hostOf(url)
-  const favIconUrl = typeof data.favIconUrl === 'string' ? data.favIconUrl : ''
   const pinned = data.pinned === true
   const timestamp = typeof data.timestamp === 'string' ? data.timestamp : null
-  const [iconFailed, setIconFailed] = useState(false)
 
   return (
     <div className={`space-y-3 ${className}`}>
@@ -28,9 +26,7 @@ export function LinkCardRenderer({ document: doc, className = '' }: RendererProp
         className="group flex items-start gap-3 rounded-lg border bg-card p-3 transition-colors hover:bg-accent/40"
       >
         <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-muted">
-          {favIconUrl && !iconFailed
-            ? <img src={favIconUrl} alt="" className="h-5 w-5" onError={() => setIconFailed(true)} />
-            : <Globe className="h-4 w-4 text-muted-foreground" />}
+          <DocumentIcon document={doc} size={5} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
