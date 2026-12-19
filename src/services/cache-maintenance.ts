@@ -84,3 +84,13 @@ export function followCacheMaintenance(showProgress: ToastContextType['showProgr
   void task.finally(() => { if (running.get(key) === task) running.delete(key) }).catch(() => {})
   return task
 }
+
+export type ReadCacheSettings = {
+  readCacheBytes: number
+  backends: Array<{ address: string; label: string; readCache: boolean }>
+}
+export type ReadCacheChange = { readCacheBytes: number } | { backend: string; readCache: boolean }
+const readsEndpoint = (workspace: string) => `${API_ROUTES.workspaces}/${encodeURIComponent(workspace)}/cache/reads`
+export const getReadCache = (workspace: string) => api.get<ReadCacheSettings>(readsEndpoint(workspace))
+export const updateReadCache = (workspace: string, change: ReadCacheChange) =>
+  api.patch<ReadCacheSettings>(readsEndpoint(workspace), change)

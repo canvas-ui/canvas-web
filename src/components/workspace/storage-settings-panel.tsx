@@ -8,6 +8,7 @@ import { getBackendStyle } from '@/lib/layer-style'
 import { syncBackendWithProgress } from '@/services/backend-sync-progress'
 import type { RemovalPolicy } from '@/services/trash-operations'
 import { BackendRemovalSettings } from '@/components/workspace/backend-removal-settings'
+import { ReadCachePanel } from '@/components/workspace/read-cache-settings'
 import { CacheMaintenancePanel } from '@/components/workspace/cache-maintenance-panel'
 import { TrashPanel } from '@/components/workspace/trash-panel'
 import { OptionRow, StorageForm, type StorageKind } from '@/components/settings/storage-forms'
@@ -511,7 +512,8 @@ export function StorageSettingsPanel({ workspaceId, workspaceName, backends, onB
       </section>
 
       <section className="space-y-3">
-        <SectionHeading title="Cache" description="Derived data on this server. Safe to verify or clear." />
+        <SectionHeading title="Cache" />
+        <ReadCachePanel key={JSON.stringify([workspaceId, ...backends.map(b => [b.address, b.enabled, config(b).label])])} workspaceId={workspaceId} />
         <CacheMaintenancePanel key={workspaceId} workspaceId={workspaceId}>
           <ClearThumbnailsButton workspaceId={workspaceId} />
         </CacheMaintenancePanel>
