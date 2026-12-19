@@ -118,6 +118,7 @@ function Pane({ canvas, connected }: { canvas: SideCanvas; connected: boolean })
   const { showToast } = useToast()
   const { workspaces } = useWorkspaceListData(true)
   const workspace = workspaces.find(entry => entry.id === canvas.workspace || entry.name === canvas.workspace)
+  const workspaceColor = workspace?.color
   const swatch = visibleAccentColor((resolved.state === 'ready' ? resolved.node.color : null) ?? workspace?.color)
   const full = canvas.region === 'full' && !mobile
   const label = (resolved.state === 'ready' ? resolved.node.label : null) || canvas.label || canvas.name
@@ -146,7 +147,9 @@ function Pane({ canvas, connected }: { canvas: SideCanvas; connected: boolean })
         )}
       >
         {!full && <ResizeHandle />}
-        <section className="flex h-full w-full min-w-0 flex-col overflow-hidden rounded-(--card-radius) border bg-card shadow-elevation-2">
+        <section
+          style={workspaceColor ? { borderLeft: `12px solid ${workspaceColor}` } : undefined}
+          className="flex h-full w-full min-w-0 flex-col overflow-hidden rounded-(--card-radius) border bg-card shadow-elevation-2">
           <header className="flex h-[calc(3rem-1px)] shrink-0 items-center gap-2 border-b bg-muted pl-3 pr-2">
             {swatch
               ? <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: swatch }} aria-hidden />
@@ -160,7 +163,7 @@ function Pane({ canvas, connected }: { canvas: SideCanvas; connected: boolean })
               className={cn(HEADER_BUTTON, canvas.pinned && 'text-primary')}
               disabled={!connected}
               aria-pressed={canvas.pinned}
-              title={!connected ? 'Offline: pinning needs the server' : canvas.pinned ? 'Unpin: close when you navigate elsewhere' : 'Pin: keep this canvas open while you navigate'}
+              title={!connected ? 'Offline: pinning needs the server' : canvas.pinned ? 'Unpin: show only at this location' : 'Pin: keep this canvas open while you navigate'}
               onClick={() => run(() => setSideCanvasPinned(!canvas.pinned))}
             >
               {canvas.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}

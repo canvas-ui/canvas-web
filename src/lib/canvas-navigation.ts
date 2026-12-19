@@ -23,3 +23,16 @@ export function withSearchQueries(search: string, queries: string[]): string {
   if (!next.length) params.set('q', '')
   return `?${params.toString()}`
 }
+
+/** One open side canvas per tree location in this tab. The active location
+ * owns its preview until navigation, so closing it leaves nothing to restore. */
+export function createCanvasHistory<T>() {
+  const saved = new Map<string, T>()
+  const treePath = /^\/workspaces\/[^/]+(?:\/trees\/[^/]+)?(?:\/path\/.*)?\/?$/
+  return (from: string, to: string, open: T | null) => {
+    if (open && treePath.test(from)) saved.set(from, open)
+    const next = saved.get(to) ?? null
+    saved.delete(to)
+    return next
+  }
+}

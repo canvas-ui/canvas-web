@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { documentSideHash } from '@/lib/document-side-location'
-import { confirmPlacement, dismissSidePreview, setCommandExecutor, startScreen, useScreen, type IncomingCommand } from '@/lib/screen'
+import { createCanvasHistory } from '@/lib/canvas-navigation'
+import { confirmPlacement, navigateSidePreview, type SideCanvas, setCommandExecutor, startScreen, useScreen, type IncomingCommand } from '@/lib/screen'
 import { buildDocumentUrl } from '@/utils/url-params'
 
 /**
@@ -27,13 +28,13 @@ export function ScreenHost({ canvasPane }: { canvasPane: boolean }) {
     return () => setCommandExecutor(null)
   }, [navigate])
 
-  // A preview belongs to the page it was opened from; a pinned canvas stays.
   const lastPath = useRef(pathname)
-  useEffect(() => {
-    if (lastPath.current === pathname) return
+  const [visit] = useState(() => createCanvasHistory<SideCanvas>())
+  useLayoutEffect(() => {
+    const from = lastPath.current
     lastPath.current = pathname
-    dismissSidePreview()
-  }, [pathname])
+    if (from !== pathname && canvasPane) navigateSidePreview(open => visit(from, pathname, open))
+  }, [pathname, canvasPane, visit])
 
   useEffect(() => {
     if (!canvasPane && canvas?.pinned) confirmPlacement('This screen uses the strip layout, which cannot show a placed canvas yet')

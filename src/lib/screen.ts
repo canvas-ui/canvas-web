@@ -221,7 +221,7 @@ export function setCommandExecutor(next: CommandExecutor | null) {
   executor = next
 }
 
-/** Open a canvas beside the page as a preview; it closes when the user moves on unless pinned. */
+/** Open a preview for this location, or replace this screen’s pinned canvas. */
 export function openCanvasToSide(canvas: { workspace: string; workspaceName?: string; tree: string; path: string; label?: string }) {
   const name = canvas.path.split('/').filter(Boolean).pop() ?? canvas.path
   if (placed && [placed.workspaceId, placed.workspaceName].includes(canvas.workspace) && placed.tree === canvas.tree && placed.path === canvas.path) return
@@ -266,10 +266,12 @@ export async function closeSideCanvas() {
   else publish()
 }
 
-/** The user moved on in the main view: a preview goes, a pinned canvas stays. */
-export function dismissSidePreview() {
-  if (!preview || placed) return
-  preview = null
+/** A screen placement takes precedence over previews remembered by the tree. */
+export function navigateSidePreview(visit: (open: SideCanvas | null) => SideCanvas | null) {
+  if (placed) return
+  const next = visit(preview)
+  if (preview === next) return
+  preview = next
   publish()
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parentCanvasPath, readSearchQueries, withSearchQueries } from '../src/lib/canvas-navigation.ts'
+import { createCanvasHistory, parentCanvasPath, readSearchQueries, withSearchQueries } from '../src/lib/canvas-navigation.ts'
 import { buildWorkspaceUrl, parseWorkspacePathFromUrl } from '../src/utils/url-params.ts'
 
 test('back walks the tree without decoding names or leaving the selected tree', () => {
@@ -25,4 +25,19 @@ test('portable search preserves its binding and scope and explicitly clears save
   assert.equal(new URLSearchParams(withSearchQueries(search, [])).has('q'), true)
   assert.deepEqual(readSearchQueries('?q=&search=old'), [])
   assert.deepEqual(readSearchQueries('?search=legacy'), ['legacy'])
+})
+
+test('returning to a tree restores only its open side canvas until explicitly closed', () => {
+  const visit = createCanvasHistory()
+  const a = buildWorkspaceUrl('clients', '/Alpha', 'directory')
+  const b = buildWorkspaceUrl('clients', '/Beta', 'directory')
+  const other = buildWorkspaceUrl('clients', '/Alpha', 'context')
+  const dashboard = { name: 'Invoices' }
+  assert.equal(visit(a, b, dashboard), null)
+  assert.equal(visit(b, other, { name: 'Brief' }), null)
+  assert.equal(visit(other, a, null), dashboard)
+  assert.deepEqual(visit(a, b, null), { name: 'Brief' })
+  assert.equal(visit(b, a, null), null)
+  assert.equal(visit('/workspaces/clients/documents/44', a, dashboard), null)
+  assert.equal(visit(a, '/workspaces/clients/documents/44', null), null)
 })
