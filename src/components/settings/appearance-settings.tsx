@@ -1,3 +1,4 @@
+import { useEmailFavicons, setEmailFavicons } from '@/lib/email-favicons'
 import { TILE_STYLES, setTileStyle, useTileStyle } from '@/lib/tile-style'
 import { setAlwaysOnReader, useAlwaysOnReader } from '@/lib/always-on-reader'
 import { setDocumentOpenMode, useDocumentOpenMode } from '@/lib/document-open-mode'
@@ -46,6 +47,7 @@ export function AppearanceSettings() {
   const alwaysOnReader = useAlwaysOnReader()
   const documentOpenMode = useDocumentOpenMode()
   const layout = useLayoutMode()
+  const favicons = useEmailFavicons()
   const tileStyle = useTileStyle()
   const treeStyle = useTreeStyle()
   const layoutNav = useLayoutNavModifier()
@@ -213,12 +215,18 @@ export function AppearanceSettings() {
         <SegmentedControl options={TILE_STYLES} value={tileStyle} onChange={setTileStyle} />
       </section>
 
+      <section>
+        <SectionHeading title="Email sender icons" description="Favicons send sender domains to DuckDuckGo’s icon service. Initials stay on this device." />
+        <SegmentedControl options={[{ id: 'off', label: 'Initials' }, { id: 'on', label: 'Favicons' }]}
+          value={favicons ? 'on' : 'off'} onChange={value => setEmailFavicons(value === 'on')} />
+      </section>
+
       <WallpaperSection />
 
       <section>
         <button
           type="button"
-          onClick={() => { reset(); setDocumentOpenMode('modal') }}
+          onClick={() => { reset(); setDocumentOpenMode('modal'); setEmailFavicons(false) }}
           className="focus-ring rounded-md text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           Reset to defaults

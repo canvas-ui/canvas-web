@@ -1,3 +1,5 @@
+import { EMAIL_SCHEMA } from '@/components/renderers/types'
+import { EmailSummary } from './email-summary'
 import { DownloadLinkDialog, type LinkToDownload } from './DownloadLinkDialog'
 import { linkUrlOf } from '@/lib/link-url'
 import { canSaveToFolder, downloadDocuments, keepContentTicket, saveDocumentsToFolder, setDragOutData } from '@/services/document-files'
@@ -543,16 +545,18 @@ function DocumentTableRow({ document, isSelected, workspaceId, onSelect, onRight
             only: from md up the other columns reappear and the old auto layout
             (max-w-xs) is what keeps them all readable. */}
         <TableCell className="font-medium w-full max-w-0 md:w-auto md:max-w-xs">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="truncate" title={display.title}>{display.title}</span>
-              <ExternalDocumentLink document={document} />
-              <ReplicatingBadge document={document} />
+          {document.schema === EMAIL_SCHEMA ? <EmailSummary data={document.data} display={display} /> : (
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="truncate" title={display.title}>{display.title}</span>
+                <ExternalDocumentLink document={document} />
+                <ReplicatingBadge document={document} />
+              </div>
+              {display.subtitle && (
+                <div className="truncate text-xs text-muted-foreground" title={display.subtitle}>{display.subtitle}</div>
+              )}
             </div>
-            {display.subtitle && (
-              <div className="truncate text-xs text-muted-foreground" title={display.subtitle}>{display.subtitle}</div>
-            )}
-          </div>
+          )}
         </TableCell>
         <TableCell className="hidden md:table-cell"><span className="px-2 py-1 text-xs bg-muted rounded border">{display.schemaLabel}</span></TableCell>
         <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">{document.id}</TableCell>
@@ -625,39 +629,47 @@ function DocumentRow({ document, isSelected, workspaceId, onSelect, onRightClick
         onDragStart={handleDragStart}
       >
         <div className="flex items-start justify-between gap-4">
-          {hasThumb && (
-            <div className="relative h-32 w-40 max-w-[40%] sm:h-40 sm:w-56 shrink-0 overflow-hidden rounded-md border bg-muted/40">
-              {rowThumbUrl ? (
-                <img src={rowThumbUrl} alt={display.title} loading="lazy" className="h-full w-full object-cover" />
-              ) : isVideo && workspaceId && !rowThumbLoading ? (
-                <TileVideoPreview workspaceId={workspaceId} documentId={document.id} fallback={<DocumentIcon document={document} />} />
-              ) : rowThumbLoading ? (
-                <div className="h-full w-full animate-pulse bg-muted/60" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center"><DocumentIcon document={document} /></div>
-              )}
-              {isVideo && <Play className="pointer-events-none absolute bottom-2 right-2 h-5 w-5 rounded bg-scrim text-scrim-foreground" />}
-            </div>
-          )}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2 overflow-hidden">
+          {document.schema === EMAIL_SCHEMA ? (
+            <>
               <DocumentIcon document={document} chip />
-              <h4 className="font-medium truncate min-w-0 flex-1 max-w-[640px]" title={display.title}>{display.title}</h4>
-              <ExternalDocumentLink document={document} />
-              <span className="ml-auto px-2 py-0.5 text-xs bg-muted text-muted-foreground rounded border flex-shrink-0">{display.schemaLabel}</span>
+              <EmailSummary data={document.data} display={display} />
               <ReplicatingBadge document={document} />
+            </>
+          ) : <>
+            {hasThumb && (
+              <div className="relative h-32 w-40 max-w-[40%] sm:h-40 sm:w-56 shrink-0 overflow-hidden rounded-md border bg-muted/40">
+                {rowThumbUrl ? (
+                  <img src={rowThumbUrl} alt={display.title} loading="lazy" className="h-full w-full object-cover" />
+                ) : isVideo && workspaceId && !rowThumbLoading ? (
+                  <TileVideoPreview workspaceId={workspaceId} documentId={document.id} fallback={<DocumentIcon document={document} />} />
+                ) : rowThumbLoading ? (
+                  <div className="h-full w-full animate-pulse bg-muted/60" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center"><DocumentIcon document={document} /></div>
+                )}
+                {isVideo && <Play className="pointer-events-none absolute bottom-2 right-2 h-5 w-5 rounded bg-scrim text-scrim-foreground" />}
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-2 overflow-hidden">
+                <DocumentIcon document={document} chip />
+                <h4 className="font-medium truncate min-w-0 flex-1 max-w-[640px]" title={display.title}>{display.title}</h4>
+                <ExternalDocumentLink document={document} />
+                <span className="ml-auto px-2 py-0.5 text-xs bg-muted text-muted-foreground rounded border flex-shrink-0">{display.schemaLabel}</span>
+                <ReplicatingBadge document={document} />
+              </div>
+
+              {display.subtitle && (<p className="text-xs text-muted-foreground mb-2 truncate" title={display.subtitle}>{display.subtitle}</p>)}
+
+              {display.preview && (<p className="text-sm text-muted-foreground mb-3 line-clamp-2 break-all overflow-hidden">{display.preview}</p>)}
+
+              <div className="flex items-center gap-4 text-xs text-muted-foreground overflow-hidden">
+                <div className="flex items-center gap-1 flex-shrink-0"><span className="font-medium">ID:</span><span className="font-mono truncate max-w-[60px]" title={`ID: ${document.id}`}>{document.id}</span></div>
+                {primaryChecksum && (<div className="flex items-center gap-1 flex-shrink-0"><Hash className="h-3 w-3" /><span className="font-mono" title={`${primaryChecksum.algo} checksum`}>{primaryChecksum.hash}</span></div>)}
+                <div className="flex items-center gap-1 flex-shrink-0"><Calendar className="h-3 w-3" /><span title={`Created: ${formatDate(document.createdAt)}`}>{formatDate(document.createdAt)}</span></div>
+              </div>
             </div>
-
-            {display.subtitle && (<p className="text-xs text-muted-foreground mb-2 truncate" title={display.subtitle}>{display.subtitle}</p>)}
-
-            {display.preview && (<p className="text-sm text-muted-foreground mb-3 line-clamp-2 break-all overflow-hidden">{display.preview}</p>)}
-
-            <div className="flex items-center gap-4 text-xs text-muted-foreground overflow-hidden">
-              <div className="flex items-center gap-1 flex-shrink-0"><span className="font-medium">ID:</span><span className="font-mono truncate max-w-[60px]" title={`ID: ${document.id}`}>{document.id}</span></div>
-              {primaryChecksum && (<div className="flex items-center gap-1 flex-shrink-0"><Hash className="h-3 w-3" /><span className="font-mono" title={`${primaryChecksum.algo} checksum`}>{primaryChecksum.hash}</span></div>)}
-              <div className="flex items-center gap-1 flex-shrink-0"><Calendar className="h-3 w-3" /><span title={`Created: ${formatDate(document.createdAt)}`}>{formatDate(document.createdAt)}</span></div>
-            </div>
-          </div>
+          </>}
           <RowActionsButton documentId={document.id} onOpenActions={onOpenActions} className="-mr-1 -mt-1 p-2" />
         </div>
       </div>

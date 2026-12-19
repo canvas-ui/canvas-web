@@ -1,3 +1,5 @@
+import { emailSender } from '@/lib/email-sender'
+import { DocumentIcon } from '@/components/common/DocumentIcon'
 import { useEffect, useState } from 'react'
 import DOMPurify from 'dompurify'
 import { Download, FileText, Code, Image, ImageOff } from 'lucide-react'
@@ -175,21 +177,24 @@ function EmailMessage({ workspaceId, document: doc, className = '' }: RendererPr
       <div className="shrink-0 rounded-md border bg-muted/30 p-2 text-sm sm:p-3">
         <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
           <div className="min-w-0 flex-1 basis-64 space-y-1">
-            <div className="truncate text-base font-semibold">{String(data.subject ?? '(no subject)')}</div>
+            <div className="flex items-center gap-2">
+              <DocumentIcon document={doc} chip />
+              <div className="truncate text-base font-semibold">{String(data.subject ?? '(no subject)')}</div>
+            </div>
             <details className="sm:hidden">
               <summary className="cursor-pointer text-xs">
-                <span className="inline-block max-w-[85%] truncate align-bottom">{typeof data.from === 'object' && data.from ? (data.from as EmailParty).name || (data.from as EmailParty).address : String(data.from || 'Unknown sender')}</span>
+                <span className="inline-block max-w-[85%] truncate align-bottom">{emailSender(data.from).label}</span>
                 <span className="ml-2 text-muted-foreground">Details</span>
               </summary>
               <div className="mt-2 space-y-1 break-words text-xs">
-            <div><span className="text-muted-foreground">From:</span> {partyLabel(data.from as string | EmailParty)}</div>
+            <div><span className="text-muted-foreground">From:</span> {partiesLabel(data.from)}</div>
             {partiesLabel(data.to) && <div><span className="text-muted-foreground">To:</span> {partiesLabel(data.to)}</div>}
             {partiesLabel(data.cc) && <div><span className="text-muted-foreground">Cc:</span> {partiesLabel(data.cc)}</div>}
             {date && <div className="text-xs text-muted-foreground">{date}</div>}
               </div>
             </details>
             <div className="hidden space-y-1 break-words sm:block">
-            <div><span className="text-muted-foreground">From:</span> {partyLabel(data.from as string | EmailParty)}</div>
+            <div><span className="text-muted-foreground">From:</span> {partiesLabel(data.from)}</div>
             {partiesLabel(data.to) && <div><span className="text-muted-foreground">To:</span> {partiesLabel(data.to)}</div>}
             {partiesLabel(data.cc) && <div><span className="text-muted-foreground">Cc:</span> {partiesLabel(data.cc)}</div>}
             {date && <div className="text-xs text-muted-foreground">{date}</div>}

@@ -1,3 +1,7 @@
+import { emailSender } from '@/lib/email-sender'
+import { useEmailFavicons } from '@/lib/email-favicons'
+import { EMAIL_SCHEMA } from '@/components/renderers/types'
+import { usePublicShareCode } from '@/components/renderers/public-share'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { Document } from '@/types/workspace'
@@ -46,6 +50,10 @@ export function DocumentIcon({ document, size = 4, chip = false, className }: Do
   const [candidateIdx, setCandidateIdx] = useState(0)
   const faviconUrl = candidates[candidateIdx] ?? null
 
+  if (document.schema === EMAIL_SCHEMA) {
+    return <SenderAvatar from={document.data?.from} size={size} chip={chip} className={className} />
+  }
+
   const glyph = faviconUrl ? (
     <img
       src={faviconUrl}
@@ -68,6 +76,28 @@ export function DocumentIcon({ document, size = 4, chip = false, className }: Do
       )}
     >
       {glyph}
+    </span>
+  )
+}
+
+const colors = ['bg-teal-500/15 text-teal-700 dark:text-teal-300', 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+  'bg-rose-500/15 text-rose-700 dark:text-rose-300', 'bg-amber-500/15 text-amber-800 dark:text-amber-300']
+
+function SenderAvatar({ from, size = 4, chip, className }: Omit<DocumentIconProps, 'document'> & { from: unknown }) {
+  const { address, label, initials, domain } = emailSender(from)
+  const enabled = useEmailFavicons()
+  const share = usePublicShareCode()
+  const [failed, setFailed] = useState<string | null>(null)
+  const hash = Array.from(address || label).reduce((n, c) => (31 * n + c.charCodeAt(0)) >>> 0, 0)
+  return (
+    <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-semibold',
+      chip ? size === 10 ? 'size-16 text-lg' : 'size-9 text-xs' : [SIZE_CLASS[size], 'text-[9px]'],
+      colors[hash % colors.length], className)}>
+      {enabled && !share && domain && failed !== domain ? (
+        <img key={domain} src={`https://icons.duckduckgo.com/ip3/${domain}.ico`} loading="lazy"
+          referrerPolicy="no-referrer" alt="" className="size-full rounded-full bg-white object-contain p-[18%]"
+          onError={() => setFailed(domain)} />
+      ) : initials}
     </span>
   )
 }

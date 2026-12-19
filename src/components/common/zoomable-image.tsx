@@ -38,11 +38,14 @@ export function ZoomableImage({
   alt,
   className = '',
   onZoomChange,
+  onOpenGallery,
 }: {
   src: string
   alt: string
   /** Applied to the <img>; sizing/fitting stays the caller's business. */
   className?: string
+  /** Inline previews open the gallery on double-tap. Inside it, double-tap zooms. */
+  onOpenGallery?: () => void
   /** Fires when the view leaves / returns to the fitted state. */
   onZoomChange?: (zoomed: boolean) => void
 }) {
@@ -55,8 +58,9 @@ export function ZoomableImage({
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ dist: number; scale: number; cx: number; cy: number } | null>(null)
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
+  const tapStart = useRef({ x: 0, y: 0 })
   const moved = useRef(false)
-  const lastPointerZoom = useRef<number | null>(null)
+  const lastPointerAction = useRef<number | null>(null)
   // A finger is currently driving the transform. State, not a ref, because the
   // rendered style depends on it: transitions are ON for a double-tap step and
   // OFF while dragging, where easing would trail the finger.
@@ -127,14 +131,16 @@ export function ZoomableImage({
     return Math.min(MAX_SCALE, Math.max(MIN_DOUBLE_TAP_SCALE, Math.min(target, natural)))
   }, [])
 
-  const toggleZoom = useCallback((clientX: number, clientY: number) => {
+  const doubleTap = (clientX: number, clientY: number) => {
+    if (onOpenGallery) return onOpenGallery()
     if (view.scale > 1.001) setView(FIT)
     else zoomTo(doubleTapScale(), clientX, clientY)
-  }, [view.scale, zoomTo, doubleTapScale])
+  }
 
   const onPointerDown = (e: React.PointerEvent) => {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    moved.current = false
+    tapStart.current = { x: e.clientX, y: e.clientY }
+    moved.current = pointers.current.size > 1
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()]
       gesture.current = {
@@ -163,9 +169,7 @@ export function ZoomableImage({
       return
     }
 
-    // Single pointer: pan, but only when there is something to pan to. At fit
-    // scale a drag is left alone so the surrounding overlay keeps its own
-    // gestures (tap-to-close, and any future swipe-to-next).
+    // At fit scale the surrounding viewer handles swipes.
     if (view.scale <= 1.001) return
     const dx = e.clientX - prev.x
     const dy = e.clientY - prev.y
@@ -174,6 +178,8 @@ export function ZoomableImage({
   }
 
   const endPointer = (e: React.PointerEvent) => {
+    const start = tapStart.current
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_SLOP_PX) moved.current = true
     pointers.current.delete(e.pointerId)
     if (pointers.current.size < 2) gesture.current = null
     if (pointers.current.size === 0) setInteracting(false)
@@ -187,8 +193,8 @@ export function ZoomableImage({
       && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < TAP_SLOP_PX
     ) {
       lastTap.current = null
-      lastPointerZoom.current = now
-      toggleZoom(e.clientX, e.clientY)
+      lastPointerAction.current = now
+      doubleTap(e.clientX, e.clientY)
       return
     }
     lastTap.current = { t: now, x: e.clientX, y: e.clientY }
@@ -228,8 +234,8 @@ export function ZoomableImage({
         e.stopPropagation()
         // Some browsers emit dblclick after the pointer pair. Suppress that
         // duplicate in BOTH directions, especially when returning to fit.
-        if (lastPointerZoom.current !== null && e.timeStamp - lastPointerZoom.current < DOUBLE_TAP_MS) return
-        toggleZoom(e.clientX, e.clientY)
+        if (lastPointerAction.current !== null && e.timeStamp - lastPointerAction.current < DOUBLE_TAP_MS) return
+        doubleTap(e.clientX, e.clientY)
       }}
     >
       <img

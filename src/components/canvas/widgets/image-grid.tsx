@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useIsMobile, useMediaQuery } from '@/hooks/use-mobile'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, MessageSquareText, Search, X, Play } from 'lucide-react'
 import { ZoomableImage } from '@/components/common/zoomable-image'
@@ -109,6 +110,8 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
   // arrows would sit on top of what the finger is panning, and a stray tap on
   // one would throw away the zoom the user just dialled in.
   const [zoomed, setZoomed] = useState(false)
+  const mobile = useIsMobile()
+  const touch = useMediaQuery('(pointer: coarse)')
   const hasPrev = index > 0
   const hasNext = index < docs.length - 1
   const onStep = (step: Step) => onNavigate(index + step)
@@ -128,14 +131,15 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
       // p-4 on desktop, edge-to-edge on a phone: a 16:9 shot fitted into a
       // 360px screen is already only ~200px tall, and 32px of gutter is a
       // sixth of the picture.
-      className="fixed inset-0 z-fullscreen flex flex-col bg-background/95 p-0 sm:p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-fullscreen flex flex-col bg-background p-0 sm:p-4"
+      role="dialog" aria-modal="true" aria-label="Gallery"
+      onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose() }}
       onMouseMove={wake}
     >
-      <button type="button" onClick={onClose} className="canvas-no-drag absolute right-2 top-2 z-10 rounded-full bg-foreground/10 p-2 text-foreground hover:bg-foreground/20 touch-target sm:right-4 sm:top-4" title="Close">
+      <button type="button" onClick={onClose} className="canvas-no-drag absolute right-2 top-[max(0.5rem,env(safe-area-inset-top))] z-10 rounded-full bg-black/55 p-3 text-white hover:bg-black/75 touch-target sm:right-4 sm:top-4" title="Close">
         <X className="h-5 w-5" />
       </button>
-      <StepArrows hasPrev={hasPrev} hasNext={hasNext} onStep={onStep} visible={visible} />
+      {!zoomed && <StepArrows hasPrev={hasPrev} hasNext={hasNext} onStep={onStep} visible={visible} persistent={mobile || touch} />}
       {/* The picture takes the whole surface and the caption sits under it, so
           the zoom viewport is the screen rather than whatever a shrink-wrapped
           <figure> happened to measure. */}
@@ -153,7 +157,7 @@ export function ImageLightbox({ workspaceId, docs, index, onClose, onNavigate }:
             />
           )}
         </div>
-        <figcaption className="shrink-0 px-4 py-2 text-center text-xs text-foreground/70">
+        <figcaption className="max-h-[25dvh] shrink-0 overflow-y-auto break-words px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center text-xs text-foreground/70">
           {/* The full comment lives HERE, whatever the tiles are set to: a tile
               caption is clamped to two lines over a thumbnail, and this is the
               one place the whole note can be read. It leads, because it is the

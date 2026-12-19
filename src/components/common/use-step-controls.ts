@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 // Previous / next for picture viewers, as photo apps do it: large side arrows
 // that show while the mouse moves and fade after a moment of stillness, the
-// arrow keys, and a horizontal swipe on touch. Touch devices never see the
-// arrows. A zoomed picture keeps every gesture for panning.
+// arrow keys, and a horizontal swipe on touch. A zoomed picture keeps every gesture for panning.
 
 const CONTROLS_IDLE_MS = 2500
 const SWIPE_MIN_PX = 50

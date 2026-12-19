@@ -6,7 +6,7 @@ import ts from 'typescript'
 
 // Exercise the component's event handlers across renders with a phone-sized
 // viewport and a fitted landscape image. No browser layout engine is needed.
-function viewer() {
+function viewer(onOpenGallery) {
   const slots = []
   let cursor = 0
   const react = {
@@ -34,7 +34,7 @@ function viewer() {
   let tree
   function render() {
     cursor = 0
-    tree = exports.ZoomableImage({ src: 'photo', alt: 'Photo' })
+    tree = exports.ZoomableImage({ src: 'photo', alt: "Photo", onOpenGallery })
     tree.props.ref.current = host
     tree.props.children.props.ref.current = { offsetWidth: 360, offsetHeight: 180, naturalWidth: 1600, naturalHeight: 800 }
   }
@@ -79,4 +79,25 @@ test('standalone double-click toggles both into zoom and back to fit', () => {
   assert.match(image.transform(), /scale\(3\.333/)
   image.event('onDoubleClick', 600)
   assert.equal(image.transform(), 'translate3d(0px, 0px, 0) scale(1)')
+})
+
+test('inline double-tap opens the gallery once and leaves the preview fitted', () => {
+  let opened = 0
+  const image = viewer(() => opened++)
+  image.tap(100)
+  image.tap(200)
+  image.event('onDoubleClick', 221)
+  assert.equal(opened, 1)
+  assert.match(image.transform(), /scale\(1\)/)
+  image.event('onDoubleClick', 800)
+  assert.equal(opened, 2)
+})
+
+test('a swipe followed by a tap at its endpoint does not open the gallery', () => {
+  let opened = 0
+  const image = viewer(() => opened++)
+  image.event('onPointerDown', 100, 300)
+  image.event('onPointerUp', 140, 180)
+  image.tap(200)
+  assert.equal(opened, 0)
 })

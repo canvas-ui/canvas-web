@@ -1,3 +1,5 @@
+import { DocumentIcon } from '@/components/common/DocumentIcon'
+import { EmailSummary } from '@/components/common/email-summary'
 import { useMemo } from 'react'
 import { Mail } from 'lucide-react'
 import { registerWidget } from '../widget-registry'
@@ -8,23 +10,6 @@ import type { Document } from '@/types/workspace'
 import { useDocumentActivation } from '../useDocumentActivation'
 import { pickedIds, useWidgetDocuments } from './usePickedDocuments'
 
-function senderName(from: unknown): string {
-  if (typeof from === 'string') return from
-  if (Array.isArray(from)) return senderName(from[0])
-  const party = (from ?? {}) as { name?: string; address?: string }
-  return party.name || party.address || 'Unknown sender'
-}
-
-function shortDate(value: unknown): string {
-  if (typeof value !== 'string') return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const sameDay = date.toDateString() === new Date().toDateString()
-  return sameDay
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString([], { month: 'short', day: 'numeric' })
-}
-
 export function EmailRow({ doc, workspaceId }: { doc: Document; workspaceId: string }) {
   const display = getDocumentDisplayInfo(doc)
   const { activationProps } = useDocumentActivation(doc, workspaceId)
@@ -32,14 +17,10 @@ export function EmailRow({ doc, workspaceId }: { doc: Document; workspaceId: str
     <li
       {...activationProps}
       title="Open e-mail"
-      className="canvas-no-drag min-w-0 cursor-pointer rounded px-1 py-2 transition-colors hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="canvas-no-drag flex items-center gap-3 min-w-0 cursor-pointer rounded px-1 py-2 transition-colors hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{senderName(doc.data?.from)}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{shortDate(doc.data?.date)}</span>
-      </div>
-      <div className="truncate text-sm">{display.title}</div>
-      {display.preview && <div className="truncate text-xs text-muted-foreground">{display.preview}</div>}
+      <DocumentIcon document={doc} chip />
+      <EmailSummary data={doc.data} display={display} />
     </li>
   )
 }

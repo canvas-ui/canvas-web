@@ -1,3 +1,4 @@
+import { ImageLightbox } from '@/components/canvas/widgets/image-grid'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { ZoomableImage } from '@/components/common/zoomable-image'
 import { useIsMobile, useMediaQuery } from '@/hooks/use-mobile'
@@ -49,20 +50,18 @@ function MediaShell({ error, loading, children }: { error: string | null; loadin
 const warmedPreviews = new Set<string>()
 
 export function ImageRenderer({ workspaceId, document: doc, className = '' }: RendererProps) {
-  // Double-click maximizes the card or dialog the picture is shown in, and
-  // previous / next step through the pictures of the list it was opened from
-  // (lib/document-sequence), when the host can show another document.
   const maximize = useContext(DocumentMaximizeContext)
   const showDocument = useContext(DocumentStepContext)
   const sequence = useDocumentSequence()
-  const { docs, index } = useMemo(() => showDocument ? sequenceAround(sequence, workspaceId, doc, isImageDoc) : { docs: [doc], index: 0 },
-    [showDocument, sequence, workspaceId, doc])
+  const pictures = useMemo(() => sequenceAround(sequence, workspaceId, doc, isImageDoc), [sequence, workspaceId, doc])
+  const [gallery, setGallery] = useState<typeof pictures | null>(null)
+  const { docs, index } = showDocument ? pictures : { docs: [doc], index: 0 }
   const hasPrev = index > 0
   const hasNext = index < docs.length - 1
   const onStep = (step: Step) => { const next = docs[index + step]; if (next) showDocument?.(next) }
   const [zoomed, setZoomed] = useState(false)
   const [hovered, setHovered] = useState(false)
-  const { visible, wake, swipeHandlers } = useStepControls({ hasPrev, hasNext, onStep, zoomed, keys: !!maximize?.maximized || hovered })
+  const { visible, wake, swipeHandlers } = useStepControls({ hasPrev, hasNext, onStep, zoomed, keys: !gallery && (!!maximize?.maximized || hovered) })
   const isMobile = useIsMobile()
   const isTouch = useMediaQuery('(pointer: coarse)')
   // Server-downscaled preview (falls back to full bytes only if no thumbnail
@@ -122,6 +121,7 @@ export function ImageRenderer({ workspaceId, document: doc, className = '' }: Re
                   src={blobUrl}
                   alt={filename}
                   onZoomChange={setZoomed}
+                  onOpenGallery={() => setGallery(pictures)}
                   className="max-h-full max-w-full object-contain"
                 />
               </div>
@@ -141,6 +141,11 @@ export function ImageRenderer({ workspaceId, document: doc, className = '' }: Re
             )}
             <StepArrows hasPrev={hasPrev} hasNext={hasNext} onStep={onStep} visible={visible} />
           </div>
+          {gallery && (
+            <ImageLightbox workspaceId={workspaceId} {...gallery}
+              onNavigate={index => setGallery({ ...gallery, index })}
+              onClose={() => setGallery(null)} />
+          )}
           <div className="flex shrink-0 items-center gap-3">
             <button
               type="button"
@@ -151,10 +156,13 @@ export function ImageRenderer({ workspaceId, document: doc, className = '' }: Re
               <Download className="h-3.5 w-3.5" />
               {downloading ? 'Preparing…' : 'Download original'}
             </button>
-            {docs.length > 1 && (
+            {isMobile || isTouch ? (
+              <button type="button" className="touch-target text-xs text-muted-foreground" onClick={() => setGallery(pictures)}>
+                Open gallery
+              </button>
+            ) : docs.length > 1 && (
               <span className="text-xs text-muted-foreground">
                 {index + 1} / {docs.length}
-                {!zoomed && <span className="ml-2 [@media(hover:hover)]:hidden">· swipe for the next one</span>}
               </span>
             )}
           </div>
