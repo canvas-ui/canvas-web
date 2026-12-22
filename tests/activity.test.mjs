@@ -62,6 +62,12 @@ test('transaction entries say what happened, where and by whom', () => {
 })
 
 test('download activity distinguishes saved, reused and unavailable downloads', () => {
+  const challenge = 'yt-dlp exited with 1: ERROR: [youtube] 6JElrEbAcwY: Sign in to confirm you’re not a bot. Use --cookies'
+  for (const error of [challenge, challenge.replace('’', "'")]) {
+    const message = describeRunAction({ action: 'download', status: 'error', error })
+    assert.match(message, /YouTube asked the workspace server to sign in/)
+    assert.doesNotMatch(message, /cookies/)
+  }
   assert.equal(describeRunAction({ action: 'download', status: 'ok', targets: ['stored://workspace:home/Hudba/song.mp4', 'context:/Hudba/Jazz'] }), 'Downloaded to workspace:home/Hudba/song.mp4, Context /Hudba/Jazz')
   assert.match(describeRunAction({ action: 'download', status: 'skipped', documentId: 3 }), /Reused/)
   assert.match(describeRunAction({ action: 'download', status: 'error', error: 'spawn yt-dlp ENOENT' }), /install yt-dlp/)

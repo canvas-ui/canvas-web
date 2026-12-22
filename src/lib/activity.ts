@@ -51,6 +51,9 @@ function pathsOf(action: HookRuleAction | undefined): string[] {
 export function describeRunAction(result: HookRunActionResult, action?: HookRuleAction): string {
   if (result.status === 'ok') return DONE[result.action]?.(action, result) ?? result.action
   if (result.action === 'download' && result.status === 'skipped' && result.documentId) return 'Reused the saved file and updated its folders and links'
+  if (result.action === 'download' && /\[youtube\].*sign in to confirm you(?:['’]re| are) not a bot/i.test(result.error || '')) {
+    return 'YouTube asked the workspace server to sign in. The link was kept. Canvas downloads anonymously, so signing in here won’t change this run. Try one video again later.'
+  }
   if (result.action === 'download' && /(?:yt-dlp|wget).*?(?:ENOENT|No such file or directory)/i.test(result.error || '')) {
     return 'Download unavailable. Ask an administrator to install ' + (/yt-dlp/i.test(result.error || '') ? 'yt-dlp' : 'wget') + ' on the workspace host, then retry.'
   }
