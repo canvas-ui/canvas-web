@@ -25,7 +25,7 @@ const DONE: Record<string, (action: HookRuleAction | undefined, result: HookRunA
     : `${action?.mode === 'move' ? 'Moved' : 'Copied'} to ${String(action?.to ?? 'a backend')}`,
   unstore: (action) => `Copy removed from ${[action?.from ?? 'a backend'].flat().join(', ')}`,
   tag: (action) => `Tagged ${[action?.tags ?? []].flat().join(', ') || 'it'}`,
-  download: () => 'Downloaded what it points at',
+  download: (_, result) => result.targets?.length ? 'Downloaded to ' + list(result.targets) : 'Downloaded linked content',
   extractAttachments: () => 'Attachments saved',
   sendFile: () => 'Sent on',
   moveMessage: (action) => `Moved in the mailbox${typeof action?.folder === 'string' ? ` to ${action.folder}` : ''}`,
@@ -50,6 +50,10 @@ function pathsOf(action: HookRuleAction | undefined): string[] {
 /** One action of a rule run as a sentence. `action` is the rule's own step, when the rule still has it. */
 export function describeRunAction(result: HookRunActionResult, action?: HookRuleAction): string {
   if (result.status === 'ok') return DONE[result.action]?.(action, result) ?? result.action
+  if (result.action === 'download' && result.status === 'skipped' && result.documentId) return 'Reused the saved file and updated its folders and links'
+  if (result.action === 'download' && /(?:yt-dlp|wget).*?(?:ENOENT|No such file or directory)/i.test(result.error || '')) {
+    return 'Download unavailable. Ask an administrator to install ' + (/yt-dlp/i.test(result.error || '') ? 'yt-dlp' : 'wget') + ' on the workspace host, then retry.'
+  }
   const attempt = ATTEMPT[result.action] ?? result.action
   return `${attempt}: ${result.status === 'error' ? 'failed' : 'skipped'}${result.error ? `, ${result.error}` : ''}`
 }

@@ -170,10 +170,6 @@ export async function getRules(workspaceId: string): Promise<HookRule[]> {
   }
 }
 
-export async function saveRules(workspaceId: string, rules: HookRule[]): Promise<void> {
-  const doc = { $schema: 'canvas.hook-rules/v1', rules }
-  await saveHook(workspaceId, RULES_PATH, JSON.stringify(doc, null, 2) + '\n')
-}
 
 // ── Pending actions (approval queue) ────────────────────────────────────────
 // Automation held for review: GET /hooks/pending lists proposals, POST
@@ -278,6 +274,7 @@ export async function getBulkDecision(workspaceId: string): Promise<BulkDecision
 // ── Run log + explain (GET /hooks/runs, POST /hooks/explain) ────────────────
 
 export interface HookRunActionResult {
+  documentId?: number
   action: string
   status: 'ok' | 'error' | 'skipped'
   error?: string
@@ -437,7 +434,7 @@ export interface BackfillJob {
   error: string | null
 }
 
-export function startBackfillJob(workspaceId: string, body: { ruleIds: string[]; limit?: number }): Promise<BackfillJob> {
+export function startBackfillJob(workspaceId: string, body: { ruleIds: string[]; limit?: number; ids?: number[]; event?: string }): Promise<BackfillJob> {
   return api.post<BackfillJob>(`${hooksBase(workspaceId)}/backfill/jobs`, body)
 }
 
@@ -537,11 +534,11 @@ export async function updateHookRules(workspaceId: string, change: (rules: HookR
     parsed = JSON.parse(res?.content ?? '')
   } catch (error) {
     if ((error as { statusCode?: number } | null)?.statusCode !== 404) {
-      throw new Error(error instanceof SyntaxError ? 'The workspace rules file is not valid JSON. Fix it under Hooks & scripts first.' : error instanceof Error ? error.message : 'Could not read the workspace rules')
+      throw new Error(error instanceof SyntaxError ? 'The workspace rules file is not valid JSON. Fix it under Developer tools first.' : error instanceof Error ? error.message : 'Could not read the workspace rules')
     }
   }
   const rules = Array.isArray(parsed) ? parsed : (parsed as { rules?: unknown } | null)?.rules
-  if (!Array.isArray(rules)) throw new Error('The workspace rules file has no list of rules. Fix it under Hooks & scripts first.')
+  if (!Array.isArray(rules)) throw new Error('The workspace rules file has no list of rules. Fix it under Developer tools first.')
   const next = change(rules as HookRule[])
   if (next !== rules) await saveHook(workspaceId, RULES_PATH, JSON.stringify(Array.isArray(parsed) ? next : { ...(parsed as object), rules: next }, null, 2) + '\n')
   return next
@@ -608,4 +605,18 @@ export async function listTransactions(
   const query = params.toString()
   const res = await api.get<{ entries: Transaction[]; nextBefore?: string | null }>(`/workspaces/${workspaceId}/transactions${query ? `?${query}` : ''}`)
   return { entries: res?.entries || [], nextBefore: res?.nextBefore ?? null }
+}
+
+export interface RulePreview {
+  issues: { message: string; blocking: boolean }[]
+  futureOnly?: boolean
+  event?: string
+  processed: number
+  total?: number
+  nextOffset: number | null
+  results: { docId: number; title: string; folders: string[]; videoId?: string | null }[]
+}
+
+export function previewRule(workspace: string, rule: HookRule, limit: number, offset: number, signal?: AbortSignal) {
+  return api.post<RulePreview>(hooksBase(workspace) + '/preview', { rule, limit, offset }, { signal, quiet: true })
 }

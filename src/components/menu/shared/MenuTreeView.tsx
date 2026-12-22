@@ -294,7 +294,7 @@ function CtxMenu({
         onFileInto && isFolder && item(<FolderSymlink className={ICON} />, 'File into another folder…', () => onFileInto(path)),
         // Without the storage submenus this is the way to a storage placement.
         onStoreOnBackend && isFolder && !storageMenu && item(<FolderSync className={ICON} />, 'Store on a backend…', () => onStoreOnBackend(path)),
-        onDownloadRule && item(<Download className={ICON} />, 'Download what links point at…', () => onDownloadRule(path)),
+        onDownloadRule && item(<Download className={ICON} />, 'Download linked content…', () => onDownloadRule(path)),
       ] : [])
   if (onFolderRule && (isBackendsTree ? backendFolder : path !== '/')) {
     automation.push(item(<FolderSync className={ICON} />, 'Other automation…', () => onFolderRule(path)))

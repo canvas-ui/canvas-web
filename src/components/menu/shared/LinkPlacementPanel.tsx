@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowDown, FolderSymlink, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DocumentActionDialog } from '@/components/common/document-action-dialog'
+import { RuleReview } from '@/components/workspace/rule-review'
 import { LinkToCard } from './LinkToCard'
 import { buildLinkPlacementRule, describeEnd, endOfSelector, holdsSubfolders } from '@/lib/placement'
 import { useToast } from '@/components/ui/use-toast'
@@ -26,7 +27,7 @@ export function LinkPlacementPanel({ workspaceId, source, onClose, onSaved, onAd
   const [destinations, setDestinations] = useState<string[]>([])
   const [picker, setPicker] = useState(false)
   const [subfolders, setSubfolders] = useState(false)
-  const [includeExisting, setIncludeExisting] = useState(true)
+  const [review, setReview] = useState<HookRule | null>(null)
   const [ruleId] = useState(() => `place-${crypto.randomUUID().slice(0, 8)}`)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -51,14 +52,14 @@ export function LinkPlacementPanel({ workspaceId, source, onClose, onSaved, onAd
 
   const build = () => buildLinkPlacementRule(ruleId, source, destinations, subfolders)
 
-  const save = async () => {
-    if (busy) return
+  const save = async (ids: number[], event?: string) => {
+    if (busy || !review) return
     setBusy(true)
     setError('')
     try {
-      const rule = build()
+      const rule = review
       await appendHookRules(workspaceId, rule)
-      if (includeExisting) void startRuleBackfill(showProgress, workspaceId, [rule.id])
+      if (ids.length) void startRuleBackfill(showProgress, workspaceId, [rule.id], { ids, event })
       else showToast({ title: 'Placement saved', description: 'What arrives from now on is filed automatically.' })
       onSaved?.()
       onClose()
@@ -70,6 +71,16 @@ export function LinkPlacementPanel({ workspaceId, source, onClose, onSaved, onAd
   const addConditions = () => {
     try { onAddConditions?.(build()) } catch (err) { setError(err instanceof Error ? err.message : 'Choose a destination first') }
   }
+
+  if (review) return <DocumentActionDialog label="Review placement" onClose={close}>
+    <div className="p-4">
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <RuleReview workspaceId={workspaceId} rule={review} mode="create" busy={busy}
+        when={'When an item is filed in ' + describeEnd(from) + (subfolders ? ' or a subfolder' : ' directly')}
+        steps={destinations.map(selector => 'Also show in ' + describeEnd(endOfSelector(selector)) + (subfolders ? ' with the same subfolders' : ''))}
+        onBack={() => setReview(null)} onConfirm={save} />
+    </div>
+  </DocumentActionDialog>
 
   return <DocumentActionDialog label={picker ? 'Choose folders' : 'File into a tree'} onClose={picker ? () => setPicker(false) : close}>
     {picker ? <LinkToCard fixedWorkspaceName={workspaceId} title="File into…" confirmLabel="Add folders" sizeClassName="h-full w-full rounded-none border-0 shadow-none" onClose={() => setPicker(false)} onConfirm={(paths, target) => {
@@ -105,7 +116,6 @@ export function LinkPlacementPanel({ workspaceId, source, onClose, onSaved, onAd
             {nests && <label className="flex items-start gap-2"><input type="checkbox" checked={subfolders} onChange={e => setSubfolders(e.target.checked)} className="mt-1" />Include sub-folders, and recreate them below each destination</label>}
             {nests === false && <p className="text-xs text-muted-foreground">This folder only. In a context tree a deeper path is a narrower context, so it takes a placement of its own.</p>}
             {subfolders && destinations.some(selector => endOfSelector(selector).where === 'context') && <p className="text-xs text-muted-foreground">Below a context folder each sub-folder becomes a context of the same name. A file from 2026/Invoices is then also found at any other context path made of names it holds, for example /Invoices. A directory folder keeps sub-folders as plain folders.</p>}
-            <label className="flex items-start gap-2"><input type="checkbox" checked={includeExisting} onChange={e => setIncludeExisting(e.target.checked)} className="mt-1" />Also file what is there already</label>
           </fieldset>
           {!!destinations.length && <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs" aria-label="Example">
             <h3 className="text-sm font-medium">Example</h3>
@@ -117,7 +127,9 @@ export function LinkPlacementPanel({ workspaceId, source, onClose, onSaved, onAd
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t p-3">
           {onAddConditions && <Button variant="ghost" disabled={busy || !destinations.length} title="File only what matches a sender, a subject or a file type" onClick={addConditions}>Add conditions…</Button>}
-          <Button disabled={busy || !destinations.length} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button>
+          <Button disabled={busy || !destinations.length} onClick={() => {
+            try { setError(''); setReview(build()) } catch (err) { setError(err instanceof Error ? err.message : 'Check your folders.') }
+          }}>Preview</Button>
         </div>
       </div>}
     </DocumentActionDialog>

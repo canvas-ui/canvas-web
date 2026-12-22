@@ -603,7 +603,7 @@ function WorkspaceSettingsContent() {
   }, [placeParam, placeToParam])
   const ruleFrom = searchParams.get('ruleFrom')
   const downloadFrom = searchParams.get('downloadFrom')
-  const prefillRule = useMemo<RulePrefill | null>(() => ruleFrom ? { kind: 'folder', path: ruleFrom } : (downloadFrom ? { kind: 'download', path: downloadFrom, storeFolder: 'Downloads' } : null), [downloadFrom, ruleFrom])
+  const prefillRule = useMemo<RulePrefill | null>(() => ruleFrom ? { kind: 'folder', path: ruleFrom } : (downloadFrom ? { kind: 'download', path: downloadFrom } : null), [downloadFrom, ruleFrom])
   const clearParam = useCallback((key: string) => {
     setSearchParams((prev) => { prev.delete(key); return prev }, { replace: true })
   }, [setSearchParams])

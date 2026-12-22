@@ -123,6 +123,7 @@ function placementPanel(source, { trees = [] } = {}) {
     'lucide-react': {},
     '@/components/ui/button': { Button: 'Button' },
     '@/components/ui/use-toast': { useToast: () => ({ showToast() {}, showProgress() {} }) },
+    '@/components/workspace/rule-review': { RuleReview: 'Review' },
     './LinkToCard': { LinkToCard: 'LinkToCard' },
     '@/components/common/document-action-dialog': { DocumentActionDialog: 'Dialog' },
     '@/lib/placement': { buildLinkPlacementRule, describeEnd, endOfSelector, holdsSubfolders },
@@ -140,6 +141,7 @@ function placementPanel(source, { trees = [] } = {}) {
   return {
     order, saved, closed: () => closed,
     all: () => nodes(render()),
+    confirm: ids => nodes(render()).find(node => node.type === 'Review').props.onConfirm(ids),
     button: label => nodes(render()).find(node => node.type === 'Button' && text(node) === label),
     subfolders: () => nodes(render()).find(node => node.type === 'label' && /Include sub-folders/.test(text(node)))?.props.children.find?.(child => child?.type === 'input'),
     notes: () => nodes(render()).filter(node => node.type === 'p').map(text),
@@ -151,10 +153,12 @@ function placementPanel(source, { trees = [] } = {}) {
 
 test('saving a placement stores its rule, hands existing documents to the server job and closes', async () => {
   const panel = placementPanel('backends:/workspace/home/photos')
-  assert.equal(panel.button('Save').props.disabled, true, 'nothing to save without a destination')
+  assert.equal(panel.button('Preview').props.disabled, true, 'nothing to save without a destination')
   panel.button('Add folder…').props.onClick()
   panel.pick('/photos', 'context')
-  panel.button('Save').props.onClick()
+  panel.button('Preview').props.onClick()
+  assert.deepEqual(panel.order, [])
+  await panel.confirm([1])
   await tick()
   assert.deepEqual(panel.order, ['saved', 'backfill:work:place-abcdef12', 'listed'])
   assert.equal(panel.closed(), 1)
@@ -170,7 +174,9 @@ test('sub-folders are offered for a directory folder, not for a context folder',
   directory.subfolders().props.onChange({ target: { checked: true } })
   directory.button('Add folder…').props.onClick()
   directory.pick('/Archive/Trips', 'directory')
-  directory.button('Save').props.onClick()
+  directory.button('Preview').props.onClick()
+  await directory.confirm([])
+  assert.deepEqual(directory.order, ['saved', 'listed'])
   await tick()
   assert.deepEqual(directory.saved[0].when, { event: ['document.inserted', 'document.linked'], path: 'dir:/Trips' })
   assert.deepEqual(directory.saved[0].then, [{ action: 'link', paths: ['dir:/Archive/Trips'], recursive: true }])

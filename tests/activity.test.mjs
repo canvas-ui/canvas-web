@@ -60,3 +60,9 @@ test('transaction entries say what happened, where and by whom', () => {
   assert.equal(describeActor(entry({ by: 'agent:sorter' }), rules), 'Agent sorter')
   assert.equal(describeActor(entry({ by: 'system' }), rules), 'Sync')
 })
+
+test('download activity distinguishes saved, reused and unavailable downloads', () => {
+  assert.equal(describeRunAction({ action: 'download', status: 'ok', targets: ['stored://workspace:home/Hudba/song.mp4', 'context:/Hudba/Jazz'] }), 'Downloaded to workspace:home/Hudba/song.mp4, Context /Hudba/Jazz')
+  assert.match(describeRunAction({ action: 'download', status: 'skipped', documentId: 3 }), /Reused/)
+  assert.match(describeRunAction({ action: 'download', status: 'error', error: 'spawn yt-dlp ENOENT' }), /install yt-dlp/)
+})

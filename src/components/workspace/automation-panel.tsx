@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { History, Inbox, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react'
 import { TabBar } from '@/components/ui/tabs'
 import type { AutomationTab } from '@/lib/automation-links'
-import { getBackfillLimit, getHook, listPendingActions, saveHook, RULES_PATH, type RulePrefill } from '@/services/hooks'
+import { getBackfillLimit, listPendingActions, RULES_PATH, type RulePrefill } from '@/services/hooks'
 import { AutomationActivity, type ActivityFocus } from '@/components/workspace/automation-activity'
 import { AutomationSettings } from '@/components/workspace/automation-settings'
 import { HookFilesPanel } from '@/components/workspace/hook-files-panel'
@@ -52,10 +52,7 @@ export function AutomationPanel({ workspaceId, initialTab, activityFocus, prefil
 
   const showActivity = (handler: string) => { setFocus({ handler }); setTab('activity') }
 
-  // A workspace has no rules file until its first rule; the editor needs one to open.
-  const openRulesFile = async () => {
-    try { await getHook(workspaceId, RULES_PATH) }
-    catch { await saveHook(workspaceId, RULES_PATH, `${JSON.stringify({ $schema: 'canvas.hook-rules/v1', rules: [] }, null, 2)}\n`).catch(() => {}) }
+  const openRulesFile = () => {
     setCodeFile(RULES_PATH)
     setTab('code')
   }
@@ -72,7 +69,7 @@ export function AutomationPanel({ workspaceId, initialTab, activityFocus, prefil
           { id: 'rules', label: 'Rules', icon: Sparkles },
           { id: 'approvals', label: pendingCount > 0 ? `Approvals (${pendingCount})` : 'Approvals', icon: Inbox },
           { id: 'activity', label: 'Activity', icon: History },
-          { id: 'code', label: 'Hooks & scripts', icon: Terminal },
+          { id: 'code', label: 'Developer tools', icon: Terminal },
           { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
         ]}
       />

@@ -51,6 +51,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose
   const [targets, setTargets] = useState<StoragePolicyTarget[]>(policy?.targets ?? [])
   const [snapshot, setSnapshot] = useState<StoragePoliciesResponse | null>(null)
   const [backends, setBackends] = useState<Backend[] | null>(null)
+  const [review, setReview] = useState<StoragePolicy | null>(null)
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -140,7 +141,7 @@ export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose
     setBusy(true)
     setError('')
     try {
-      const next = buildPolicy()
+      const next = review || buildPolicy()
       if (!saved) {
         await upsertStoragePolicy(workspaceId, next, snapshot!)
         setSaved(true)
@@ -172,6 +173,21 @@ export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose
       return placementWarnings(listPlacements([...snapshot.policies.filter(other => other.id !== id), draft], [])).get(`policy:${id}`) ?? []
     } catch { return [] }
   })()
+
+  if (review && !saved) return <DocumentActionDialog label="Review storage" onClose={close}>
+    <section className="space-y-5 p-6 text-sm [overflow-wrap:anywhere]">
+      <h2 className="text-lg font-semibold">Review storage placement</h2>
+      <p>Save {review.filter?.mime || 'files'}{review.filter?.filename ? ' matching ' + review.filter.filename : ''} from <strong>{describeEnd(endOfSelector(path))}</strong>{review.recursive && ' and its subfolders'}. This includes existing files and future additions.</p>
+      {review.targets.map((target, index) => <div key={index} className="space-y-2 rounded-lg border p-4">
+        <p className="font-medium">{[target.backend, target.folder, target.key].filter(Boolean).join('/')}</p>
+        <p>{target.recursive ? 'Keep subfolders.' : 'Save files together.'} {target.onConflict === 'overwrite' ? 'Overwrite files with the same name.' : target.onConflict === 'rename' ? 'Rename files if names conflict.' : 'Stop on name conflicts.'}</p>
+      </div>)}
+      <p>{VERB_LABELS[review.kind === 'mirror' ? 'mirror' : 'copy'].hint}</p>
+      {error && <p role="alert" className="text-destructive">{error}</p>}
+      <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => setReview(null)}>Back to setup</Button>
+        <Button disabled={busy} onClick={save}>Save and apply to existing files</Button></div>
+    </section>
+  </DocumentActionDialog>
 
   return (
     <DocumentActionDialog label="Store on a backend" onClose={close}>
@@ -271,7 +287,10 @@ export function StoragePolicyPanel({ workspaceId, path, policy, initial, onClose
         </div>
         <div className="flex shrink-0 justify-end gap-2 border-t p-3">
           <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
-          {done ? <Button onClick={onClose}>Done</Button> : <Button disabled={busy || !canSave} onClick={save}>{busy ? 'Working…' : saved ? 'Try again' : 'Save'}</Button>}
+          {done ? <Button onClick={onClose}>Done</Button> : <Button disabled={busy || !canSave} onClick={() => {
+            if (saved) return void save()
+            try { setError(''); setReview(buildPolicy()) } catch (err) { setError(err instanceof Error ? err.message : 'Check your destinations.') }
+          }}>{busy ? 'Working…' : saved ? 'Try again' : 'Preview'}</Button>}
         </div>
       </div>
     </DocumentActionDialog>

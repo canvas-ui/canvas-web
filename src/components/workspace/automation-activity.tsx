@@ -224,7 +224,7 @@ export function AutomationActivity({ workspaceId, focus }: { workspaceId: string
                           </Button>
                           {run.handlerType !== 'dispatch' && (
                             <Button size="sm" variant="ghost" className="h-8 px-2 touch-target" title="Run it again on this document" disabled={replaying !== null} onClick={() => void replay(run)}>
-                              <RotateCcw className={cn('h-3.5 w-3.5', replaying === run.runId && 'animate-spin')} />
+                              <RotateCcw className={cn('h-3.5 w-3.5', replaying === run.runId && 'animate-spin')} />{run.status === 'error' && <span className="ml-1">Retry</span>}
                             </Button>
                           )}
                         </div>

@@ -9,14 +9,14 @@ import { LinkToCard } from '@/components/menu/shared/LinkToCard'
 import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { LinkPlacementPanel } from '@/components/menu/shared/LinkPlacementPanel'
 import { StoragePolicyPanel } from '@/components/menu/shared/StoragePolicyPanel'
-import { RuleBuilder } from '@/components/workspace/rule-builder'
+import { RuleBuilder, ExistingRuleReview } from '@/components/workspace/rule-builder'
 import { invalidateStoragePolicies, useStoragePolicies } from '@/hooks/useStoragePolicies'
 import { relativeTime, type RunStat } from '@/lib/activity'
 import {
   PLACEMENT_KINDS, VERB_LABELS, describeEnd, endOfSelector, listPlacements, placementWarnings,
   type PlaceEnd, type Placement, type PlacementKind, type PlaceSpace,
 } from '@/lib/placement'
-import { backfillHook, updateHookRules, type HookRule, type RulePrefill } from '@/services/hooks'
+import { updateHookRules, type HookRule, type RulePrefill } from '@/services/hooks'
 import { startRuleBackfill } from '@/services/rule-backfill'
 import {
   applyStoragePolicyAll, cancelBlockedStorageOperations, cancelStorageOperation, retryBlockedStorageOperations, retryStorageOperation,
@@ -76,6 +76,7 @@ export function PlacementPanel({ workspaceId, rules, stats, loadRules, actions, 
   const { policies, revision, status, loading: policiesLoading, error: policiesError, refresh } = useStoragePolicies(workspaceId)
   const [busy, setBusy] = useState<string | null>(null)
   const [progress, setProgress] = useState('')
+  const [review, setReview] = useState<{ rule: HookRule; mode: 'enable' | 'apply' } | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
 
   // A folder handed in from a tree menu opens its editor, or the choice of
@@ -94,10 +95,14 @@ export function PlacementPanel({ workspaceId, rules, stats, loadRules, actions, 
   const changed = () => { invalidateStoragePolicies(workspaceId); loadRules(); window.dispatchEvent(new CustomEvent('workspace:tree:refresh')) }
 
   const toggle = async (placement: Placement) => {
+    if (placement.rule && !placement.enabled) {
+      setReview({ rule: { ...placement.rule, enabled: true }, mode: 'enable' })
+      return
+    }
     setBusy(placement.key)
     try {
       if (placement.policy) await saveStoragePolicies(workspaceId, policies.map((p) => (p.id === placement.policy!.id ? { ...p, enabled: !p.enabled } : p)), revision)
-      else await updateHookRules(workspaceId, (list) => list.map((r) => (r.id === placement.rule!.id ? { ...r, enabled: r.enabled === false } : r)))
+      else await updateHookRules(workspaceId, (list) => list.map((r) => (r.id === placement.rule!.id ? { ...r, enabled: false } : r)))
       changed()
     } catch (err) { fail(err, 'Could not change the placement') } finally { setBusy(null) }
   }
@@ -118,6 +123,9 @@ export function PlacementPanel({ workspaceId, rules, stats, loadRules, actions, 
     setBusy(placement.key)
     try {
       if (placement.policy) {
+        setProgress('Checking existing files…')
+        const preview = await applyStoragePolicyAll(workspaceId, placement.policy.id, undefined, { dryRun: true })
+        if (!window.confirm('Run “' + placement.name + '” on all current matches? The preview found ' + preview.matched + ' files and ' + preview.folders + ' folders.')) return
         setProgress('Going through what is there…')
         const totals = await applyStoragePolicyAll(workspaceId, placement.policy.id, (_page, t) => setProgress(`${t.matched} documents and ${t.folders} folders so far…`))
         showToast({
@@ -127,15 +135,7 @@ export function PlacementPanel({ workspaceId, rules, stats, loadRules, actions, 
         })
         void refresh()
       } else if (placement.rule) {
-        const dry = await backfillHook(workspaceId, { ruleId: placement.rule.id, dryRun: true, limit: batchLimit })
-        const matches = dry.results.filter((r) => r.matched).length
-        if (!matches) {
-          showToast({ title: 'Nothing to do', description: `None of the first ${dry.processed} documents is in this folder. Raise the batch size under Settings to look further.` })
-          return
-        }
-        if (!window.confirm(`${matches} of the first ${dry.processed} of ${dry.total ?? dry.processed} documents are in this folder. Apply the placement to all that are?`)) return
-        await startRuleBackfill(showProgress, workspaceId, [placement.rule.id])
-        loadRules()
+        setReview({ rule: placement.rule, mode: 'apply' })
       }
     } catch (err) { fail(err, 'Could not apply the placement') } finally { setBusy(null); setProgress('') }
   }
@@ -186,6 +186,26 @@ export function PlacementPanel({ workspaceId, rules, stats, loadRules, actions, 
       {policiesError && <p role="alert" className="text-sm text-destructive">{policiesError}</p>}
       {status?.error && <p role="alert" className="text-sm text-destructive">{status.error.message}</p>}
 
+      {review && <DocumentActionDialog label="Review placement" onClose={() => setReview(null)}>
+        <div className="p-4"><ExistingRuleReview workspaceId={workspaceId} rule={review.rule} mode={review.mode} limit={batchLimit} busy={busy !== null}
+          onBack={() => setReview(null)}
+          onConfirm={async (ids, event) => {
+            const { rule, mode } = review
+            if (mode === 'enable') {
+              setBusy(rule.id)
+              try {
+                await updateHookRules(workspaceId, list => {
+                  const existing = list.find(r => r.id === rule.id)
+                  if (JSON.stringify(existing) !== JSON.stringify({ ...rule, enabled: false })) throw new Error('This placement changed. Reload and review it again.')
+                  return list.map(r => r.id === rule.id ? rule : r)
+                })
+                changed()
+              } catch (error) { fail(error, 'Could not enable placement'); return } finally { setBusy(null) }
+            }
+            setReview(null)
+            if (ids.length) void startRuleBackfill(showProgress, workspaceId, [rule.id], { ids, event }).then(loadRules)
+          }} /></div>
+      </DocumentActionDialog>}
       {editor?.step === 'kind' && (
         <DocumentActionDialog label="New placement" onClose={() => setEditor(null)}>
         <section className="space-y-3 p-4">

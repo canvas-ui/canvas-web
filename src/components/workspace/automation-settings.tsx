@@ -83,7 +83,7 @@ export function AutomationSettings({ workspaceId, batchLimit, onBatchLimit }: {
         </div>
       </Card>
 
-      <Card icon={SlidersHorizontal} title="Apply to existing documents" hint="How many documents one “Apply to existing” on a rule, or one manual hook run, goes through. Raise it when a rule reports fewer matches than you expect.">
+      <Card icon={SlidersHorizontal} title="Preview size" hint="How many items to check at a time. Choose “Check more items” in the preview to look further. This also sets the batch size for manual hook runs.">
         <label className="flex flex-wrap items-center gap-2 text-sm">
           <Input
             type="number" min={1} max={BACKFILL_MAX_LIMIT} step={100} className="h-9 w-28" value={draft}

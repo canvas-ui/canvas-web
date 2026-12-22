@@ -1,8 +1,11 @@
+import { GuidedRule } from './guided-rule'
+import { RuleReview, type RuleReviewProps } from './rule-review'
+import { DOWNLOAD_FILTERS, folderLabel, websiteFilter, YOUTUBE_HOSTS } from '@/lib/automation-preview'
 import { supportsBackendFolders } from '@/lib/backend-folders'
 import './rule-builder.css'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  Plus, Pencil, Trash2, Save, X, Braces, PlayCircle, FolderTree, FolderSymlink, HardDrive, Mail, Bot,
+  Plus, Pencil, Trash2, X, Braces, PlayCircle, FolderTree, FolderSymlink, HardDrive, Mail, Bot,
   Sparkles, Tag, Bell, Terminal, Trash, ChevronDown, ArrowRight, Loader2, Download,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -13,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { Segmented } from '@/components/ui/segmented'
 import { attachmentDestinationPreview } from '@/lib/attachment-destination'
 import {
-  getRules, saveRules, appendHookRules, backfillHook, getHooksMeta, listRuns,
+  getRules, updateHookRules, getHooksMeta, listRuns,
   type HookRule, type HookRuleAction, type RulePrefill,
 } from '@/services/hooks'
 import { ruleEvents, rulePaths, splitBackendsPath } from '@/lib/rule-paths'
@@ -30,7 +33,7 @@ import { PathPickerField } from '@/components/menu/shared/PathPickerField'
 
 // Rule builder: recipes → a sentence-style form ("when … then …") that
 // translates 1:1 into canvas.hook-rules/v1 rules in git/hooks/rules.json.
-// The same file can be edited as JSON under Hooks & scripts; a rule the
+// The same file can be edited as JSON under Developer tools; a rule the
 // builder cannot represent is listed here and edited there.
 //
 // The list leaves out rules that only file or store what arrives in a folder:
@@ -46,7 +49,7 @@ interface RuleBuilderProps {
   /** After a save in either form-only mode. */
   onCreated?: () => void
   onCancel?: () => void
-  /** Open rules.json as a file (Hooks & scripts). */
+  /** Open rules.json as a file (Developer tools). */
   onOpenJson?: () => void
   /** Show what one rule did (Activity, filtered to it). */
   onShowRuns?: (handler: string) => void
@@ -198,7 +201,8 @@ const emptyAction = (kind: ActionKey): ActionRow => ({
   notePath: '', noteTitle: '', filePath: '', fileBackend: 'home', fileInsert: '', notifyReply: false,
 })
 
-interface RuleForm {
+export interface RuleForm {
+  guide?: 'download' | 'organize' | 'copy' | 'agent' | 'notify' | 'attachments'
   id: string | null // null = new
   description: string
   events: string[] // at least one EVENT_OPTIONS value (engine ORs arrays)
@@ -242,7 +246,37 @@ interface Recipe {
   build: (ctx: { backend: string }) => RuleForm
 }
 
+function folderRecipe(guide: 'organize' | 'copy' | 'notify' | 'agent', description: string, action: ActionRow): RuleForm {
+  return { ...EMPTY_FORM, guide, description, events: ['document.inserted', 'document.linked'],
+    schema: guide === 'copy' ? 'file' : '', conditions: [{ field: 'path', value: '' }], actions: [action] }
+}
+
 const RECIPES: Recipe[] = [
+  {
+    id: 'download', title: 'Download linked content', icon: Download, tone: 'text-rose-600 bg-rose-500/10',
+    blurb: 'Save videos, images, documents or pages alongside the links you file.',
+    build: () => formFromPrefill({ kind: 'download' }),
+  },
+  {
+    id: 'organize', title: 'Organize items', icon: FolderTree, tone: 'text-emerald-600 bg-emerald-500/10',
+    blurb: 'Show everything filed under one folder in another folder too.',
+    build: () => folderRecipe('organize', 'File items in another folder', emptyAction('link')),
+  },
+  {
+    id: 'copy', title: 'Copy files', icon: HardDrive, tone: 'text-sky-600 bg-sky-500/10',
+    blurb: 'Save a second copy of files in another storage location.',
+    build: ({ backend }) => folderRecipe('copy', 'Copy files', { ...emptyAction('store'), a: backend }),
+  },
+  {
+    id: 'notify', title: 'Notify me', icon: Bell, tone: 'text-pink-600 bg-pink-500/10',
+    blurb: 'Get a notification when someone adds an item to a folder.',
+    build: () => folderRecipe('notify', 'Notify me about new items', { ...emptyAction('notify'), a: 'New item: {{doc.data.title}}' }),
+  },
+  {
+    id: 'agent', title: 'Ask an agent', icon: Bot, tone: 'text-indigo-600 bg-indigo-500/10',
+    blurb: 'Summarize or categorize new items and send me the response.',
+    build: () => folderRecipe('agent', 'Ask an agent about new items', { ...emptyAction('agent'), b: 'Summarize this item in three bullet points.', notifyReply: true }),
+  },
   {
     id: 'expenses', title: 'File invoices and receipts by month', icon: FolderTree, tone: 'text-blue-600 bg-blue-500/10',
     blurb: 'File every PDF and image in a dedicated upload folder by document year and month. Keep the original in place.',
@@ -258,10 +292,10 @@ const RECIPES: Recipe[] = [
     }),
   },
   {
-    id: 'attachments', title: 'File PDF email attachments by month', icon: Mail, tone: 'text-amber-600 dark:text-amber-400 bg-amber-500/10',
+    id: 'attachments', title: 'Save email attachments', icon: Mail, tone: 'text-amber-600 dark:text-amber-400 bg-amber-500/10',
     blurb: 'Choose a recipient and extract PDF attachments into Accounting / year / month, using the email date. Add a subject or filename filter to narrow it to invoices.',
     build: () => ({
-      ...EMPTY_FORM, description: 'File accounting PDF attachments by month', schema: 'email',
+      ...EMPTY_FORM, guide: 'attachments', description: 'File accounting PDF attachments by month', schema: 'email',
       conditions: [{ field: 'toExact', value: '' }],
       actions: [{ ...emptyAction('extractAttachments'), a: 'workspace:home', storeFolder: 'Accounting' }],
     }),
@@ -273,23 +307,6 @@ const RECIPES: Recipe[] = [
       ...EMPTY_FORM, description: 'Mail from …', schema: 'email',
       conditions: [{ field: 'from', value: '' }],
       actions: [{ ...emptyAction('link'), a: '/work/urgent' }, { ...emptyAction('notify'), a: 'New mail from {{doc.data.from}}: {{doc.data.subject}}' }],
-    }),
-  },
-  {
-    id: 'download', title: 'Download what links point at', icon: Download, tone: 'text-rose-600 dark:text-rose-400 bg-rose-500/10',
-    blurb: 'Bookmarks filed into a folder are fetched for real — images, videos (yt-dlp), arXiv papers, a page or a whole website — saved to a folder and filed next to the link.',
-    build: ({ backend }) => ({
-      ...EMPTY_FORM, description: 'Download what links point at', schema: 'tab', events: ['document.inserted', 'document.linked'],
-      conditions: [{ field: 'path', value: '' }],
-      actions: [{ ...emptyAction('download'), a: backend, storeFolder: 'Downloads', recursive: true }],
-    }),
-  },
-  {
-    id: 'agent', title: 'Ask an agent', icon: Bot, tone: 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10',
-    blurb: 'Hand new items to an agent with a prompt; save its reply as a note or get it as a notification.',
-    build: () => ({
-      ...EMPTY_FORM, description: 'Summarize new items',
-      actions: [{ ...emptyAction('agent'), b: 'Read document #{{doc.id}} in full with canvas_document_get, then summarize it in three bullet points.', notifyReply: true }],
     }),
   },
   {
@@ -333,7 +350,7 @@ function buildRule(form: RuleForm, backends: Backend[] = []): HookRule {
     const regex = row.field.endsWith('Regex')
     const exact = EXACT_FIELDS.has(row.field)
     const literalIdentifier = exact && !['fromExact', 'toExact'].includes(row.field)
-    const values = regex || literalIdentifier ? (row.value.trim() ? [row.value] : []) : splitAlternatives(row.value)
+    const values = row.field === 'urlHost' ? websiteFilter(row.value) : regex || literalIdentifier ? (row.value.trim() ? [row.value] : []) : splitAlternatives(row.value)
     if (regex && values.length) {
       try { new RegExp(row.value, 'i') } catch { throw new Error(`Invalid regular expression for ${CONDITION_FIELDS.find(field => field.key === row.field)?.label}: ${row.value}`) }
     }
@@ -691,12 +708,36 @@ const schemaLabel = (schema: unknown, options: ReadonlyArray<{ value: string; la
 
 function summarizeWhen(rule: HookRule, options: ReadonlyArray<{ value: string; label: string }> = SCHEMA_OPTIONS): string {
   const w = rule.when
+  const download = rule.then[0]?.action === 'download'
+  if (download && typeof w.path === 'string' && w.url && typeof w.url === 'object'
+    && Object.keys(w).every(k => ['url', 'event', 'path'].includes(k))
+    && ruleEvents(rule).join() === 'document.inserted,document.linked') {
+    const url = w.url as Record<string, unknown>
+    const preset = Object.values(DOWNLOAD_FILTERS).find(f => f.regex === url.regex)
+    if (preset && Object.keys(url).every(key => key === 'host' || key === 'regex')) {
+      const what = preset === DOWNLOAD_FILTERS.video ? 'a YouTube video' : preset === DOWNLOAD_FILTERS.images ? 'an image link' : preset === DOWNLOAD_FILTERS.documents ? 'a document link' : 'a link'
+      const sites = url.host && preset !== DOWNLOAD_FILTERS.video ? ' from ' + [url.host].flat().join(' or ') : ''
+      return 'When someone adds or files ' + what + sites + ' in ' + folderLabel(w.path) + ' or a subfolder'
+    }
+  }
   const eventLabel = ruleEvents(rule).map((e) => EVENT_OPTIONS.find((o) => o.value === e)?.label || e).join(' or ')
   const parts: string[] = [`When ${schemaLabel(w.schema, options)} ${eventLabel}`]
-  const fmt = (v: unknown) => (Array.isArray(v) ? v.join(' or ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v))
+  const fmt = (v: unknown): string => {
+    if (Array.isArray(v)) return v.map(fmt).join(' or ')
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>
+      if ('equals' in o) return String(o.equals)
+      const preset = Object.values(DOWNLOAD_FILTERS).find(item => item.regex === o.regex)
+      if (preset && Object.keys(o).every(k => ['host', 'regex'].includes(k))) {
+        return preset.label + (o.host && preset !== DOWNLOAD_FILTERS.video ? ' from ' + fmt(o.host) : '')
+      }
+      return Object.entries(o).map(([field, value]) => field + ' ' + fmt(value)).join(' and ')
+    }
+    return String(v)
+  }
   const labels: Record<string, string> = { path: 'under', pathExact: 'directly in', eventPathExact: 'inserted / linked directly into', mime: 'type', from: 'from', to: 'to', subject: 'subject', body: 'body / text', sender: 'sender', thread: 'thread', channel: 'conversation', platform: 'platform', url: 'url', attachment: 'attachment' }
   for (const key of Object.keys(labels)) {
-    if (w[key] !== undefined) parts.push(`${labels[key]} ${fmt(w[key])}`)
+    if (w[key] !== undefined) parts.push(labels[key] + ' ' + (key.toLowerCase().includes('path') ? [w[key]].flat().map(x => folderLabel(String(x))).join(' or ') : fmt(w[key])))
   }
   return parts.join(' · ')
 }
@@ -713,7 +754,7 @@ function summarizeOutput(a: Record<string, unknown>): string {
 }
 
 function summarizeAction(a: HookRuleAction): string {
-  if (a.action === 'link') return `file into ${(a.paths as string[])?.join(', ')}${a.recursive === true ? ' (sub-folders kept)' : ''}`
+  if (a.action === 'link') return `Also show in ${[a.paths].flat().map(x => folderLabel(String(x))).join(', ')}${a.recursive === true ? ' (sub-folders kept)' : ''}`
   if (a.action === 'unlink') return `remove from ${(a.paths as string[])?.join(', ')}${a.recursive === true ? ' (sub-folders kept)' : ''}`
   if (a.action === 'tag') return `tag ${(a.tags as string[])?.join(', ')}`
   if (a.action === 'store') {
@@ -727,14 +768,14 @@ function summarizeAction(a: HookRuleAction): string {
   }
   if (a.action === 'moveMessage') return `move the email to mail folder ${a.folder}`
   if (a.action === 'download') {
-    const what = DOWNLOAD_KINDS.find((k) => k.value === (a.kind || 'auto'))
+    const what = ({ auto: 'the linked content', video: 'the video', image: 'the linked file', page: 'an offline web page', website: 'a website copy', arxiv: 'the PDF' } as Record<string, string>)[String(a.kind || 'auto')] || 'the file'
     const folder = typeof a.folder === 'string' && a.folder ? `/${a.folder}` : ''
-    const where = Array.isArray(a.insert) && a.insert.length ? `, filed at ${a.insert.join(', ')}` : ', filed next to the link'
-    return `download ${what?.value === 'auto' ? 'the link (auto-detected)' : what?.label || a.kind} to ${a.to || 'workspace:home'}${folder}${a.recursive === true ? ' (sub-folders kept)' : ''}${where}`
+    const where = a.insert ? ', shown in ' + [a.insert].flat().map(x => folderLabel(String(x))).join(', ') : ', shown beside the link'
+    return `Download ${what} to ${a.to || 'workspace:home'}${folder}${a.recursive === true ? ' (sub-folders kept)' : ''}${where}. ${a.deleteSource ? 'Delete the original link after saving.' : 'Keep the link and connect it to the file.'}`
   }
   if (a.action === 'unstore') return `delete the file from ${Array.isArray(a.from) ? a.from.join(', ') : a.from}${a.ifOn ? ` once it is on ${Array.isArray(a.ifOn) ? a.ifOn.join(', ') : a.ifOn}` : ''}`
   if (a.action === 'sendFile') return `send ${a.source === 'attachments' ? 'matching attachments' : a.source === 'download' ? 'downloaded files' : 'the file'} via ${a.driver === 'imap' ? 'email' : a.driver} to ${Array.isArray(a.to) ? a.to.join(', ') : a.to || a.target || '…'}`
-  if (a.action === 'notify') return 'send me a notification'
+  if (a.action === 'notify') return 'notify me · ' + String(a.message || '')
   if (a.action === 'delete') return 'delete from Canvas (keeps stored files/mail)'
   if (a.action === 'destroy') return '⚠ delete everywhere (index + storage)'
   if (a.action === 'agent') { const extras = summarizeOutput(a as Record<string, unknown>); return `ask agent "${a.slug}"${extras ? ` (${extras})` : ''}` }
@@ -771,10 +812,10 @@ function formFromPrefill(prefill: RulePrefill): RuleForm {
     return {
       ...EMPTY_FORM,
       description: `Download links${path ? ` filed under ${path.replace(/^(ctx|dir):/, '')}` : ''}`,
-      schema: 'tab',
+      guide: 'download',
       events: ['document.inserted', 'document.linked'],
-      conditions: [{ field: 'path', value: path }],
-      actions: [{ ...emptyAction('download'), storeFolder: prefill.storeFolder || 'Downloads', recursive: true }],
+      conditions: [{ field: 'path', value: path }, { field: 'urlRegex', value: DOWNLOAD_FILTERS.auto.regex }],
+      actions: [{ ...emptyAction('download'), a: 'workspace:home', storeFolder: prefill.storeFolder || path.split('/').filter(Boolean).slice(-1)[0]?.replace(/^[^/]+:$/, '') || 'Downloads' }],
     }
   }
   const conditions: ConditionRow[] = [{ field: 'path', value: path }]
@@ -858,6 +899,10 @@ function IconBadge({ icon: Icon, tone, size = 'md' }: { icon: LucideIcon; tone: 
   )
 }
 
+export function ExistingRuleReview(props: Omit<RuleReviewProps, 'steps' | 'when'>) {
+  return <RuleReview {...props} when={summarizeWhen(props.rule)} steps={props.rule.then.map(summarizeAction)} />
+}
+
 // ── component ────────────────────────────────────────────────────────────────
 
 export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowRuns, backfillLimit, prefill, onPrefillConsumed, createOnly = false, editRuleId, onCreated, onCancel }: RuleBuilderProps) {
@@ -870,6 +915,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
   }
   const [isLoading, setIsLoading] = useState(true)
   const [form, setForm] = useState<RuleForm | null>(null)
+  const [review, setReview] = useState<{ rule: HookRule; mode: 'create' | 'edit' | 'apply' | 'enable' } | null>(null)
   const [choosing, setChoosing] = useState(false) // recipe gallery open
   const [isSaving, setIsSaving] = useState(false)
   const [scripts, setScripts] = useState<string[]>([])
@@ -880,6 +926,9 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
   const [prevWorkspaceId, setPrevWorkspaceId] = useState(workspaceId)
   if (workspaceId !== prevWorkspaceId) {
     setPrevWorkspaceId(workspaceId)
+    setForm(null)
+    setReview(null)
+    setChoosing(false)
     setIsLoading(true)
   }
 
@@ -908,6 +957,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
   if (prefill !== prevPrefill) {
     setPrevPrefill(prefill)
     if (prefill) {
+      setReview(null)
       setForm(formFromPrefill(prefill))
       setChoosing(false)
     }
@@ -963,77 +1013,67 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
     }).catch(() => {})
   }, [workspaceId])
 
-  const persist = async (next: HookRule[], toastTitle: string) => {
+  const closeEditor = () => { setReview(null); setForm(null); setChoosing(false) }
+
+  const prepare = () => {
+    if (!form || isLoading || isSaving) return
+    try {
+      for (const action of form.actions) {
+        if (['store', 'download', 'extractAttachments'].includes(action.kind) && ((form.guide && !action.a) || !findBackend(backends, action.a || 'workspace:home'))) {
+          throw new Error('Choose an available place to save files. If the list is empty, check your storage settings.')
+        }
+        if (action.storeFolder.split('/').includes('..')) throw new Error('Choose a folder inside the selected storage location.')
+      }
+      if (form.guide && (!form.description.trim() || !form.conditions[0]?.value.trim())) throw new Error('Enter a name and choose what starts the automation.')
+      const rule = buildRule(form, backends)
+      if (!rule.then.length || rule.then.length !== form.actions.length) throw new Error('Complete each action or remove it.')
+      if (form.id && rules.find(r => r.id === form.id)?.enabled === false) rule.enabled = false
+      setReview({ rule, mode: form.id ? 'edit' : 'create' })
+    } catch (error) {
+      showToast({ title: 'Check the automation', description: error instanceof Error ? error.message : 'Check your choices.', variant: 'destructive' })
+    }
+  }
+
+  const persist = async (change: (current: HookRule[]) => HookRule[], title: string) => {
     setIsSaving(true)
     try {
-      await saveRules(workspaceId, next)
+      const next = await updateHookRules(workspaceId, change)
       setRules(next)
-      showToast({ title: toastTitle, description: 'rules.json updated (committed to workspace git)' })
+      showToast({ title })
       return true
     } catch (error) {
-      showToast({ title: 'Error', description: error instanceof Error ? error.message : 'Failed to save rules', variant: 'destructive' })
+      showToast({ title: 'Could not save automation', description: error instanceof Error ? error.message : 'Please try again.', variant: 'destructive' })
       return false
-    } finally {
-      setIsSaving(false)
+    } finally { setIsSaving(false) }
+  }
+
+  const confirmReview = async (ids: number[], event?: string) => {
+    if (!review || isSaving) return
+    const { rule, mode } = review
+    if (mode !== 'apply') {
+      const ok = await persist(current => {
+        const existing = current.find(r => r.id === rule.id)
+        if (JSON.stringify(existing) !== JSON.stringify(rules.find(r => r.id === rule.id))) throw new Error('This automation changed. Reload and review it again.')
+        return mode === 'create' ? [...current, rule] : current.map(r => r.id === rule.id ? rule : r)
+      }, mode === 'create' ? 'Automation created' : 'Automation updated')
+      if (!ok) return
+    }
+    closeEditor()
+    if (mode !== 'apply') onCreated?.()
+    if (ids.length) {
+      await startRuleBackfill(showProgress, workspaceId, [rule.id], { ids, event })
+      loadRunStats(workspaceId)
     }
   }
 
-  const submit = async () => {
-    if (!form || isLoading || isSaving) return
-    let rule: HookRule
-    try { rule = buildRule(form, backends) } catch (error) {
-      showToast({ title: 'Invalid rule', description: error instanceof Error ? error.message : 'Check the rule conditions and actions', variant: 'destructive' })
-      return
-    }
-    if (!rule.then.length) {
-      showToast({ title: 'Add an action', description: 'Pick at least one "then" action and fill in its fields.', variant: 'destructive' })
-      return
-    }
-    if (createOnly) {
-      // Re-read before appending: another editor may have saved while this
-      // draft was open. Never replace a failed read with an empty rules file.
-      rule.id = `${rule.id}-${Math.random().toString(36).slice(2, 10)}`
-      setIsSaving(true)
-      try {
-        await appendHookRules(workspaceId, rule)
-        showToast({ title: 'Rule created', description: 'The rule will run for matching new items.' })
-        onCreated?.()
-      } catch (error) {
-        showToast({ title: 'Could not create rule', description: error instanceof Error ? error.message : 'Failed to save rule', variant: 'destructive' })
-      } finally { setIsSaving(false) }
-      return
-    }
-    const next = form.id
-      ? rules.map((r) => (r.id === form.id ? { ...rule, enabled: r.enabled !== false } : r))
-      : [...rules, rule]
-    if (await persist(next, form.id ? 'Rule updated' : 'Rule created')) { setForm(null); onCreated?.() }
+  const toggleRule = (rule: HookRule) => {
+    if (rule.enabled === false) setReview({ rule: { ...rule, enabled: true }, mode: 'enable' })
+    else void persist(current => current.map(r => r.id === rule.id ? { ...r, enabled: false } : r), 'Automation paused')
   }
-
-  const toggleRule = (id: string) =>
-    persist(rules.map((r) => (r.id === id ? { ...r, enabled: r.enabled === false } : r)), 'Rule toggled')
 
   const deleteRule = (id: string) => {
-    if (!confirm(`Delete rule "${id}"?`)) return
-    void persist(rules.filter((r) => r.id !== id), 'Rule deleted')
-  }
-
-  const [backfillingId, setBackfillingId] = useState<string | null>(null)
-  const backfillRule = async (id: string) => {
-    setBackfillingId(id)
-    try {
-      const dry = await backfillHook(workspaceId, { ruleId: id, dryRun: true, limit: backfillLimit })
-      const wouldFire = dry.results.filter((r) => r.matched).length
-      if (!wouldFire) {
-        showToast({ title: 'Apply to existing items', description: `No matches among ${dry.processed} existing documents (conditions evaluate against each document's current tree placements). Raise the batch size in the toolbar to cover more.` })
-        return
-      }
-      if (!confirm(`Rule "${id}" matches ${wouldFire} of the first ${dry.processed} of ${dry.total ?? dry.processed} existing documents. Run its actions on all of them now?`)) return
-      await startRuleBackfill(showProgress, workspaceId, [id])
-    } catch (error) {
-      showToast({ title: 'Backfill failed', description: error instanceof Error ? error.message : 'Unknown error', variant: 'destructive' })
-    } finally {
-      setBackfillingId(null)
-      loadRunStats(workspaceId)
+    if (confirm('Delete “' + (rules.find(r => r.id === id)?.description || id) + '”?')) {
+      void persist(current => current.filter(r => r.id !== id), 'Automation deleted')
     }
   }
 
@@ -1047,7 +1087,16 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
 
   const editRule = (rule: HookRule) => {
     const parsed = parseRule(rule)
-    if (parsed) { setForm(parsed); setChoosing(false) }
+    if (parsed) {
+      if (parsed.actions.length === 1 && parsed.actions[0].kind === 'download' && parsed.actions[0].dlKind === 'video'
+        && parsed.conditions.length === 3 && parsed.conditions[0].field === 'path' && !parsed.conditions[0].value.includes('|')
+        && parsed.conditions.some(c => c.field === 'urlHost' && c.value === YOUTUBE_HOSTS)
+        && parsed.conditions.some(c => c.field === 'urlRegex' && c.value === DOWNLOAD_FILTERS.video.regex)
+        && !parsed.schema && !parsed.cascade && !parsed.approval && !parsed.actions[0].b.includes(',')
+        && parsed.events.join() === 'document.inserted,document.linked') parsed.guide = 'download'
+      setForm(parsed)
+      setChoosing(false)
+    }
     else onOpenJson?.()
   }
 
@@ -1070,8 +1119,11 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
         : a)))
     } else if (picker.target === 'condition') {
       const prefixed = paths.map((p) => prefixedPath(p, ctx))
-      const exactContext = ctx.treeType === 'context' && form.actions.some(action => action.kind === 'store')
-      setField('conditions', form.conditions.map((c, j) => (j === picker.index ? { ...c, ...(exactContext ? { field: 'eventPathExact' as const } : {}), value: prefixed.join(' | ') } : c)))
+      const exactContext = !form.guide && ctx.treeType === 'context' && form.actions.some(action => action.kind === 'store')
+      const conditions = form.conditions.map((c, j) => j === picker.index ? { ...c, ...(exactContext ? { field: 'eventPathExact' as const } : {}), value: prefixed.join(' | ') } : c)
+      if (form.guide === 'download' && !form.conditions[0].value && form.actions[0].storeFolder === 'Downloads') {
+        setForm({ ...form, conditions, actions: [{ ...form.actions[0], storeFolder: paths[0].split('/').filter(Boolean).slice(-1)[0] || 'Downloads' }] })
+      } else setField('conditions', conditions)
     } else {
       const prefixed = paths.map((p) => prefixedPath(p, ctx))
       setField('actions', form.actions.map((a, j) => (j === picker.index
@@ -1092,7 +1144,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
 
   const backendSelect = (value: string, onChange: (v: string) => void, emptyLabel: string, placeholder = 'workspace:home') => (
     backends.length ? (
-      <select className={selectClass} value={findBackend(backends, value) ? backendRef(findBackend(backends, value)!) : value} onChange={(e) => onChange(e.target.value)}>
+      <select aria-label={emptyLabel} className={selectClass} value={findBackend(backends, value) ? backendRef(findBackend(backends, value)!) : value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{emptyLabel}</option>
         {backends.map((b) => <option key={b.address} value={backendRef(b)}>{backendRef(b)}</option>)}
         {value && !findBackend(backends, value) && <option value={value}>{value}</option>}
@@ -1113,7 +1165,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
     const paths = rulePaths(rule)
     const applyBlockedReason = rule.when.eventPathExact !== undefined
       ? 'Apply is unavailable: “is inserted / linked directly into” requires an original filing event. To process existing items, edit the condition to “is directly in the folder” or “is under the folder” to match current membership instead.'
-      : backfillingId !== null ? 'Apply is busy checking or starting another rule. Please wait.' : null
+      : !enabled ? 'Enable to run on existing items.' : null
     return (
       <div className={cn('rule-card rounded-xl border bg-card p-4 transition-opacity', !enabled && 'opacity-60')}>
         <IconBadge icon={primary.icon} tone={primary.tone} />
@@ -1155,14 +1207,14 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
           <button
             type="button" role="switch" aria-checked={enabled} disabled={isSaving}
             title={enabled ? 'Enabled — click to pause' : 'Paused — click to enable'}
-            onClick={() => toggleRule(rule.id)}
+            onClick={() => toggleRule(rule)}
             className={cn('mr-1 inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors', enabled ? 'bg-primary' : 'bg-muted-foreground/30')}
           >
             <span className={cn('h-5 w-5 rounded-full bg-background shadow transition-transform', enabled && 'translate-x-5')} />
           </button>
-          <Button size="sm" variant="ghost" className="h-9 px-2.5" title={applyBlockedReason || 'Apply this rule to existing items (dry-run first)'} aria-describedby={applyBlockedReason ? `apply-reason-${rule.id}` : undefined} disabled={applyBlockedReason !== null} onClick={() => backfillRule(rule.id)}>
-            {backfillingId === rule.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}
-            <span className="rule-card-action-label ml-1.5">Apply</span>
+          <Button size="sm" variant="ghost" className="h-9 px-2.5" title={applyBlockedReason || 'Apply this rule to existing items (dry-run first)'} aria-describedby={applyBlockedReason ? `apply-reason-${rule.id}` : undefined} disabled={applyBlockedReason !== null} onClick={() => setReview({ rule, mode: 'apply' })}>
+            <PlayCircle className="h-4 w-4" />
+            <span className="rule-card-action-label ml-1.5">Run on existing items</span>
           </Button>
           <Button size="sm" variant="ghost" className="h-9 px-2.5" title={editable ? 'Edit rule' : 'Edit as JSON'} onClick={() => editRule(rule)}>
             {editable ? <Pencil className="h-4 w-4" /> : <Braces className="h-4 w-4" />}
@@ -1205,16 +1257,26 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
   const actions = (
     <div className="flex shrink-0 gap-2">
           {onOpenJson && (
-            <Button variant="ghost" onClick={onOpenJson} title="Edit the rules file as JSON">
-              <Braces className="mr-1.5 h-4 w-4" /> JSON
+            <Button variant="ghost" onClick={onOpenJson} title="Edit rules in Developer tools">
+              <Braces className="mr-1.5 h-4 w-4" /> Edit JSON
             </Button>
           )}
           <Button onClick={() => { setForm(null); setChoosing(true) }} disabled={choosing}>
-            <Plus className="mr-1.5 h-4 w-4" /> New rule
+            <Plus className="mr-1.5 h-4 w-4" /> New automation
           </Button>
         </div>
   )
-  const editor = form && (
+  const editor = review ? (
+    <RuleReview rule={review.rule} workspaceId={workspaceId} limit={backfillLimit} mode={review.mode}
+      when={summarizeWhen(review.rule, schemaOptions)} steps={review.rule.then.map(summarizeAction)}
+      busy={isSaving} onBack={() => setReview(null)} onConfirm={confirmReview} />
+  ) : form?.guide ? (
+    <GuidedRule form={form} change={setForm} busy={isSaving || isLoading}
+      saveTo={backendSelect(form.actions[0].a, a => setForm({ ...form, actions: [{ ...form.actions[0], a }] }), 'Save files to')}
+      folders={supportsBackendFolders(findBackend(backends, form.actions[0].a))}
+      pick={target => setPicker({ target, index: 0 })}
+      cancel={() => { closeEditor(); onCancel?.() }} review={prepare} />
+  ) : form && (
         <div className="scroll-mt-4 space-y-6 rounded-xl border bg-card p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-semibold">{form.id ? 'Edit rule' : 'New rule'}</h3>
@@ -1373,7 +1435,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
                       )}
                       <Toggle
                         checked={row.recursive} onChange={(v) => set({ recursive: v })}
-                        label="Recreate sub-folder path in destination"
+                        label="Keep folder structure"
                         hint={hasPathCondition ? 'The part of the item\'s path below the "is under the folder" prefix is appended to the target: …/foo/a/b → target/a/b.' : 'Needs an "is under the folder" condition to know where sub-folders start.'}
                         disabled={!hasPathCondition}
                       />
@@ -1398,7 +1460,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
                   {row.kind === 'store' && (
                     <div className="space-y-4">
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Storage backend" hint="Where the file's bytes should live. Only writable backends are listed.">
+                        <Field label="Save files to" hint="Where the file's bytes should live. Only writable backends are listed.">
                           {backendSelect(row.a, (v) => set({ a: v }), 'pick a backend…')}
                         </Field>
                         {pathlessDestination && <Field label="Copy bytes from" hint="Optional. Default: any readable copy on another backend.">
@@ -1492,7 +1554,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
                         <Field label="Exclude filename regex" hint="Matching names are skipped even when included above.">
                           <Input className={inputClass} disabled={!!row.attachmentName.trim()} placeholder="podmienky|návod|predfakt" value={row.attachmentExclude} onChange={e => set({ attachmentExclude: e.target.value })} />
                         </Field>
-                        <Field label="Storage backend" hint="Choose a writable backend that supports folder paths.">
+                        <Field label="Save files to" hint="Choose a writable backend that supports folder paths.">
                           {backendSelect(row.a, v => set({ a: v }), 'pick a backend…')}
                         </Field>
                         <Field label="Destination root folder" hint="Choose the folder beneath which date subfolders will be created. Leave empty to use the backend root.">
@@ -1540,10 +1602,10 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
                             <Input type="number" min={1} max={5} className={cn(inputClass, 'sm:max-w-32')} value={row.dlDepth} onChange={(e) => set({ dlDepth: e.target.value })} />
                           </Field>
                         ) : <div className="hidden sm:block" />}
-                        <Field label="Storage backend" hint="Where the downloaded file's bytes should live.">
+                        <Field label="Save files to" hint="Choose where to store the downloaded file.">
                           {backendSelect(row.a, (v) => set({ a: v }), 'workspace:home (default)')}
                         </Field>
-                        {destinationHasFolders && <Field label="Folder on that backend" hint="Relative to the backend root.">
+                        {destinationHasFolders && <Field label="Folder on disk" hint="Relative to the backend root.">
                           <div className="flex gap-2">
                             <Input className={cn(inputClass, 'font-mono')} placeholder="Downloads" value={row.storeFolder} onChange={(e) => set({ storeFolder: e.target.value })} />
                             {browseButton('storeFolder', i, 'Browse storage backends')}
@@ -1561,7 +1623,7 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
                       </div>
                       {destinationHasFolders && <Toggle
                         checked={row.recursive} onChange={(v) => set({ recursive: v })}
-                        label="Recreate sub-folder path in destination"
+                        label="Keep subfolders on disk"
                         hint={hasPathCondition ? 'A link filed under …/folder/a/b is downloaded into Folder/a/b.' : 'Add an "is under the folder" condition to mirror sub-folders.'}
                         disabled={!hasPathCondition}
                       />}
@@ -1707,8 +1769,8 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
           </section>
 
           <div className="flex flex-wrap gap-2 border-t pt-4">
-            <Button className="h-10 px-5" onClick={submit} disabled={isSaving || isLoading}>
-              {isSaving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />} {form.id ? 'Save changes' : 'Create rule'}
+            <Button className="h-10 px-5" onClick={prepare} disabled={isSaving || isLoading}>
+              {isSaving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ArrowRight className="mr-1.5 h-4 w-4" />} Preview automation
             </Button>
             <Button className="h-10" variant="outline" onClick={() => { setForm(null); onCancel?.() }}>Cancel</Button>
           </div>
@@ -1717,9 +1779,9 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
   return (
     <div className="rule-builder min-w-0 space-y-5">
       {!formOnly && (renderPlacements?.({ rules: isLoading ? null : rules, stats: runStats, loadRules }, actions) ?? actions)}
-      {formOnly ? editor : (form || choosing) && (
-        <DocumentActionDialog label={form?.id ? 'Edit rule' : 'New rule'} onClose={() => {
-          if (!isSaving) { setForm(null); setChoosing(false) }
+      {formOnly ? editor : (form || choosing || review) && (
+        <DocumentActionDialog label={review ? 'Review automation' : form?.id ? 'Edit rule' : 'New automation'} onClose={() => {
+          if (!isSaving) closeEditor()
         }}>
           <div className="rule-builder p-4">{editor ?? gallery}</div>
         </DocumentActionDialog>
@@ -1730,8 +1792,8 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
           <LinkToCard
             sizeClassName="h-full w-full rounded-none border-0 shadow-none"
             fixedWorkspaceName={workspaceId}
-            multiple={picker.target !== 'storeFolder' && !(picker.target === 'condition' && form?.actions.some(action => action.kind === 'store'))}
-            tabs={picker.target === 'condition' ? [...VIRTUAL_TREE_TABS, 'backends'] : picker.target === 'storeFolder' ? ['backends'] : VIRTUAL_TREE_TABS}
+            multiple={!form?.guide && picker.target !== 'storeFolder' && !(picker.target === 'condition' && form?.actions.some(action => action.kind === 'store'))}
+            tabs={picker.target === 'condition' && !form?.guide ? [...VIRTUAL_TREE_TABS, 'backends'] : picker.target === 'storeFolder' ? ['backends'] : VIRTUAL_TREE_TABS}
             title={picker.target === 'condition' ? 'Choose source folder…' : picker.target === 'storeFolder' ? 'Store files under…' : 'File into…'}
             confirmLabel={picker.target === 'storeFolder' ? 'Use folder' : 'Use path'}
             onConfirm={applyPicked}

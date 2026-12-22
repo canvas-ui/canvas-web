@@ -108,7 +108,7 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
           ) : (
             <>
               {item(<FolderSymlink className="w-3 h-3" />, 'File into another folder…', () => navigate(placementLink(workspaceName, folder, 'virtual')))}
-              {item(<Download className="w-3 h-3" />, 'Download what links point at…', () => navigate(downloadRuleLink(workspaceName, folder)))}
+              {item(<Download className="w-3 h-3" />, 'Download linked content…', () => navigate(downloadRuleLink(workspaceName, folder)))}
             </>
           )}
           {item(<FolderSymlink className="w-3 h-3" />, 'Other automation…', () => navigate(folderRuleLink(workspaceName, folder)))}

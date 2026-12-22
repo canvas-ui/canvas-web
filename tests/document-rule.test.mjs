@@ -1,3 +1,4 @@
+import { DOWNLOAD_FILTERS, websiteFilter } from '../src/lib/automation-preview.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -41,7 +42,7 @@ test('thread roots and replies share a scoped rule, WhatsApp offers its stored c
 const source = ts.createSourceFile('rule-builder.tsx', readFileSync(new URL('../src/components/workspace/rule-builder.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
 const names = new Set(['EVENT_OPTIONS', 'CONDITION_FIELDS', 'EXACT_FIELDS', 'conditionKey', 'TITLE_NAME', 'DATED_NAME', 'DOWNLOAD_KINDS', 'emptyAction', 'EMPTY_FORM', 'splitAlternatives', 'splitList', 'slugify', 'canKeepStorageSubfolders', 'exactContextSource', 'storagePathPreview', 'buildRule', 'parseRule', 'formFromPrefill', 'sourceBackend', 'backendRef', 'findBackend', 'qualified', 'isPathlessBackend'])
 const statements = source.statements.filter(node => ts.isFunctionDeclaration(node) ? names.has(node.name.text) : ts.isVariableStatement(node) && node.declarationList.declarations.some(d => names.has(d.name.getText(source))))
-const context = { supportsBackendFolders, describeEnd, endOfSelector, splitBackendsPath, crypto: globalThis.crypto }
+const context = { DOWNLOAD_FILTERS, websiteFilter, supportsBackendFolders, describeEnd, endOfSelector, splitBackendsPath, crypto: globalThis.crypto }
 vm.runInNewContext(ts.transpileModule(statements.map(s => s.getText(source)).join('\n') + '\nglobalThis.builder = { buildRule, parseRule, formFromPrefill, storagePathPreview, canKeepStorageSubfolders }', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
 const { buildRule, parseRule, formFromPrefill, storagePathPreview, canKeepStorageSubfolders } = context.builder
 // A store rule as the form holds it: one folder condition, a backend and a folder below its root.
@@ -261,7 +262,7 @@ test('saving a rule appends to the latest file, starts the file when there is no
   assert.equal(writes.length, 1, 'a rule that is there already is not written again')
   for (const invalid of ['{', '{}']) {
     content = invalid
-    await assert.rejects(context.exports.appendHookRules('workspace', rule), /Fix it under Hooks & scripts/)
+    await assert.rejects(context.exports.appendHookRules('workspace', rule), /Fix it under Developer tools/)
   }
   fail = new Error('Offline')
   await assert.rejects(context.exports.appendHookRules('workspace', rule), /Offline/)
@@ -337,4 +338,28 @@ test('folder automation and monthly expense preset retain the selected source', 
   assert.deepEqual(rule.when.mime, ['application/pdf', 'image/*'])
   assert.deepEqual(rule.then, [{ action: 'link', paths: ['dir:/Uctovne Doklady/{{YYYY}}/{{MM}}/Vydavky'] }])
   assert.deepEqual(plain(buildRule(parseRule(rule), [])), rule)
+})
+
+test('folder download presets include saved links, keep one disk folder and preserve link placements', () => {
+  const home = { address: 'workspace:home', driver: 'file', capabilities: { paths: true } }
+  const form = formFromPrefill({ kind: 'download', path: 'ctx:/Hudba' })
+  const auto = buildRule(form, [home])
+  assert.equal(auto.when.schema, undefined)
+  assert.deepEqual(plain(auto.when.event), ['document.inserted', 'document.linked'])
+  assert.deepEqual(plain(auto.then), [{ action: 'download', to: 'workspace:home', folder: 'Hudba' }])
+  form.conditions = [form.conditions[0], { field: 'urlHost', value: 'youtube.com | youtu.be' }, { field: 'urlRegex', value: DOWNLOAD_FILTERS.video.regex }]
+  form.actions[0].dlKind = 'video'
+  const video = buildRule(form, [home])
+  assert.deepEqual(plain(video.when.url.host), ['youtube.com', 'youtu.be'])
+  assert.deepEqual(plain(buildRule(parseRule(video), [home])), plain(video))
+  const pattern = new RegExp(video.when.url.regex, 'i')
+  for (const url of ['https://youtu.be/abcdefghijk?t=10', 'https://music.youtube.com/watch?list=X&v=abcdefghijk', 'https://youtube.com/shorts/abcdefghijk']) assert.ok(pattern.test(url), url)
+  for (const url of ['https://youtube.com/@Example', 'https://youtube.com/playlist?list=X', 'https://notyoutube.com/watch?v=abcdefghijk']) assert.ok(!pattern.test(url), url)
+})
+
+test('website filters and link types can be specified without regex input', () => {
+  assert.deepEqual(websiteFilter('www.example.com, https://example.org/'), ['example.com', 'example.org'])
+  assert.throws(() => websiteFilter('example.org/something'), /website names/)
+  assert.match('https://example.org/notes.pdf?download=1', new RegExp(DOWNLOAD_FILTERS.documents.regex))
+  assert.doesNotMatch('https://example.org/?url=notes.pdf', new RegExp(DOWNLOAD_FILTERS.documents.regex))
 })

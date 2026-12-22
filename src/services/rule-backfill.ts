@@ -66,10 +66,10 @@ function follow(showProgress: ShowProgress, workspace: string, first: BackfillJo
 }
 
 /** Never rejects; the outcome is reported through the notice. */
-export async function startRuleBackfill(showProgress: ShowProgress, workspace: string, ruleIds: string[]): Promise<void> {
+export async function startRuleBackfill(showProgress: ShowProgress, workspace: string, ruleIds: string[], selection?: { ids: number[]; event?: string }): Promise<void> {
   let job: BackfillJob
   try {
-    job = await startBackfillJob(workspace, { ruleIds, limit: getBackfillLimit() })
+    job = await startBackfillJob(workspace, { ruleIds, limit: getBackfillLimit(), ...selection })
   } catch (error) {
     showProgress({ title: TITLE }).fail({ title: 'Could not start', description: `${error instanceof Error ? error.message : String(error)}. The rule stays enabled; rerun it from Rules.`, variant: 'destructive' })
     return
