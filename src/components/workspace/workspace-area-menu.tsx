@@ -2,16 +2,23 @@ import { useNavigate } from 'react-router-dom'
 import { buildWorkspaceUrl } from '@/utils/url-params'
 import { useState, type ReactNode } from 'react'
 import { ContextMenuShell } from '@/components/common/context-menu-shell'
+import { useToast } from '@/components/ui/use-toast'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 
 /** Shared actions for the current folder, including empty menu and header space. */
-export function WorkspaceAreaMenu({ workspaceId, treeName = 'directory', path = '/', children, className, headerOnly = false, readOnly = false }: {
-  workspaceId: string; treeName?: string; path?: string; children: ReactNode; className?: string; headerOnly?: boolean; readOnly?: boolean
+export function WorkspaceAreaMenu({ workspaceId, treeName = 'directory', path = '/', children, className, headerOnly = false, addressUrl, readOnly = false }: {
+  workspaceId: string; treeName?: string; path?: string; children: ReactNode; className?: string; headerOnly?: boolean; addressUrl?: string; readOnly?: boolean
 }) {
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null)
+  const { showToast } = useToast()
   const navigate = useNavigate()
   const ops = useTreeOperations({ workspaceId, treeName })
   const actions = [
+    ...(headerOnly ? [{ label: 'Copy URL', run: async () => {
+      const url = new URL(addressUrl ?? window.location.href, window.location.origin)
+      await navigator.clipboard.writeText(url.href)
+      showToast({ title: 'URL copied' })
+    } }] : []),
     ...(!readOnly && treeName !== 'backends' ? [
       { label: 'New folder…', run: async () => {
         const name = prompt('New folder name:')?.trim()
@@ -25,7 +32,7 @@ export function WorkspaceAreaMenu({ workspaceId, treeName = 'directory', path = 
     { label: 'Export documents…', run: () => ops.onExportDocuments!(path) },
   ]
   return <div className={className} onContextMenu={event => {
-    if (event.defaultPrevented || (headerOnly && !(event.target as HTMLElement).closest('.canvas-navigation'))) return
+    if (event.defaultPrevented || (event.target as Element).closest('input, textarea, [contenteditable=true]') || (headerOnly && !(event.target as HTMLElement).closest('.canvas-navigation'))) return
     event.preventDefault()
     setAnchor({ x: event.clientX, y: event.clientY })
   }}>

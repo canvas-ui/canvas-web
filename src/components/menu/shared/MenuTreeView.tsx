@@ -129,7 +129,7 @@ type LayerRef = { path: string; id: string }
 const TREE_BRANCH_GUTTER = 18
 const treeRow = 'group relative flex min-h-10 max-md:min-h-11 items-center gap-2 px-2.5 py-1.5 cursor-pointer select-none text-sm transition-[background-color,box-shadow] duration-150 motion-reduce:transition-none before:absolute before:inset-y-0 before:left-0 before:w-[3px]'
 const raisedRow = 'z-[2] bg-card shadow-elevation-3 before:bg-primary'
-const idleRow = 'hover:z-[1] hover:bg-foreground/[0.04] hover:shadow-elevation-1 active:bg-foreground/10'
+const idleRow = 'hover:bg-foreground/[0.04] active:bg-foreground/10'
 
 // Accordion style (lib/tree-style): fixed row height so open parents can stack
 // as sticky headers at `depth * ACCORDION_ROW_H`. Capped — four stuck rows is

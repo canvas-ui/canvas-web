@@ -2039,20 +2039,20 @@ export async function deleteWorkspaceHook(workspaceId: string, hookPath: string)
 // Prefixes that are structural/internal and not shown to users in the toolbox.
 const EXCLUDED_BITMAP_PREFIXES = ['internal/', 'context/', 'vfs/']
 
-export async function listWorkspaceBitmaps(workspaceId: string): Promise<string[]> {
-  try {
-    const response = await api.get<unknown[]>(
-      `${API_ROUTES.workspaces}/${encodeURIComponent(workspaceId)}/bitmaps`
-    )
-    const items = response || []
-    // Response is string[] or { key: string }[] depending on workspace version
-    const keys = items.map(item =>
-      typeof item === 'string' ? item : (item as Record<string, string>).key ?? String(item)
-    )
-    return keys.filter(k => k && !EXCLUDED_BITMAP_PREFIXES.some(p => k.startsWith(p)))
-  } catch {
-    return []
-  }
+export async function fetchWorkspaceBitmaps(workspaceId: string): Promise<string[]> {
+  const response = await api.get<unknown[]>(
+    `${API_ROUTES.workspaces}/${encodeURIComponent(workspaceId)}/bitmaps`
+  )
+  const items = response || []
+  // Response is string[] or { key: string }[] depending on workspace version
+  const keys = items.map(item =>
+    typeof item === 'string' ? item : (item as Record<string, string>).key ?? String(item)
+  )
+  return keys.filter(k => k && !EXCLUDED_BITMAP_PREFIXES.some(p => k.startsWith(p)))
+}
+
+export function listWorkspaceBitmaps(workspaceId: string): Promise<string[]> {
+  return fetchWorkspaceBitmaps(workspaceId).catch(() => [])
 }
 
 // Tag suggestions for TagInput: existing `tag/*` bitmaps, prefix stripped.

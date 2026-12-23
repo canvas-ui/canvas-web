@@ -16,7 +16,7 @@ import type { ToolboxFilters, ToolboxTimelineFilters, ToolboxGeoFilters, Toolbox
 import { DEFAULT_TOOLBOX_FILTERS, normalizeDocumentSort, buildDatetimeFilters, buildGeoFilters, buildContextBinding, type LiveContextQuery } from '@/types/workspace'
 import {
   DEFAULT_WORKSPACE_TREE_NAME,
-  listWorkspaceBitmaps,
+  fetchWorkspaceBitmaps,
   deleteWorkspaceBitmap,
   deleteWorkspaceDataset,
   listWorkspaceTimelinesVerbose,
@@ -526,31 +526,46 @@ export function ToolboxProvider({ children, target: ownTarget, remote = false }:
     return () => { cancelled = true }
   }, [location.pathname, target])
 
-  // ── Load bitmaps when workspace changes ───────────────────────────────────
-
-  useEffect(() => {
-    const wn = state.activeWorkspaceName
+  const timelineRequest = useRef(0)
+  const bitmapRequest = useRef(0)
+  const refreshTimelines = useCallback(() => {
+    const wn = stateRef.current.activeWorkspaceName
     if (!wn) return
-    dispatch({ type: 'SET_BITMAPS_LOADING', loading: true })
-    listWorkspaceBitmaps(wn).then(keys => {
-      dispatch({ type: 'SET_BITMAPS', keys })
-    })
-  }, [state.activeWorkspaceName])
-
-  // ── Load timelines when workspace changes ─────────────────────────────────
-
-  useEffect(() => {
-    const wn = state.activeWorkspaceName
-    if (!wn) return
+    const request = ++timelineRequest.current
     dispatch({ type: 'SET_TIMELINES_LOADING', loading: true })
     listWorkspaceTimelinesVerbose(wn).then(infos => {
+      if (request !== timelineRequest.current || wn !== stateRef.current.activeWorkspaceName) return
       dispatch({
         type: 'SET_TIMELINES',
         names: infos.map(t => t.name),
         scales: Object.fromEntries(infos.filter(t => t.scales?.length).map(t => [t.name, t.scales as string[]])),
       })
     })
-  }, [state.activeWorkspaceName])
+  }, [])
+
+  // Both sheets share the provider. Opening Filters does not change the route.
+  const filtersOpen = state.t1Open && state.t1View === 'tools'
+  const catalogWorkspace = useRef<string | null>(null)
+  useEffect(() => {
+    const wn = state.activeWorkspaceName
+    const changed = catalogWorkspace.current !== wn
+    catalogWorkspace.current = wn
+    if (!changed && !filtersOpen) return
+    const request = ++bitmapRequest.current
+    if (changed) {
+      dispatch({ type: 'SET_BITMAPS', keys: [] })
+      dispatch({ type: 'SET_TIMELINES', names: [], scales: {} })
+    }
+    if (!wn) return
+    refreshTimelines()
+    dispatch({ type: 'SET_BITMAPS_LOADING', loading: true })
+    fetchWorkspaceBitmaps(wn).then(keys => {
+      if (request === bitmapRequest.current) dispatch({ type: 'SET_BITMAPS', keys })
+    }).catch(() => {
+      // Keep any previously loaded keys available during a transient outage.
+      if (request === bitmapRequest.current) dispatch({ type: 'SET_BITMAPS_LOADING', loading: false })
+    })
+  }, [state.activeWorkspaceName, filtersOpen, refreshTimelines])
 
   // ── Load filters when canvas/context/session changes ──────────────────────
 
@@ -878,6 +893,7 @@ export function ToolboxProvider({ children, target: ownTarget, remote = false }:
 
   // Drop a bitmap key from the available list and any active feature filters.
   const stripBitmapKey = useCallback((key: string) => {
+    bitmapRequest.current++
     const remaining = stateRef.current.availableBitmaps.filter(k => k !== key)
     dispatch({ type: 'SET_BITMAPS', keys: remaining })
     const f = stateRef.current.filters
@@ -912,19 +928,6 @@ export function ToolboxProvider({ children, target: ownTarget, remote = false }:
     return result.documentsDeleted
   }, [stripBitmapKey])
 
-  const refreshTimelines = useCallback(() => {
-    const wn = stateRef.current.activeWorkspaceName
-    if (!wn) return
-    dispatch({ type: 'SET_TIMELINES_LOADING', loading: true })
-    listWorkspaceTimelinesVerbose(wn).then(infos => {
-      dispatch({
-        type: 'SET_TIMELINES',
-        names: infos.map(t => t.name),
-        scales: Object.fromEntries(infos.filter(t => t.scales?.length).map(t => [t.name, t.scales as string[]])),
-      })
-    })
-  }, [])
-
   const createTimeline = useCallback(async (name: string) => {
     const wn = stateRef.current.activeWorkspaceName
     if (!wn) throw new Error('No active workspace')
@@ -938,6 +941,7 @@ export function ToolboxProvider({ children, target: ownTarget, remote = false }:
     if (!wn) throw new Error('No active workspace')
     await deleteWorkspaceTimeline(wn, name)
     window.dispatchEvent(new CustomEvent('workspace:timelines:changed', { detail: { workspaceName: wn } }))
+    timelineRequest.current++
     const remaining = stateRef.current.availableTimelines.filter(n => n !== name)
     dispatch({ type: 'SET_TIMELINES', names: remaining })
     // Strip from selected if present

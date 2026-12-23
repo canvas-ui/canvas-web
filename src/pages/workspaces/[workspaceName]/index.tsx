@@ -1672,8 +1672,10 @@ function SideWorkspaceCanvas({
   const urlDisplay = `${workspaceName}://${pane.path === '/' ? '' : pane.path.replace(/^\//, '')}`;
 
   const documentSchema = contentViewSchema(paneView);
+  const { state: { filters: { features } } } = useToolbox();
+  const filtersKey = JSON.stringify([documentSchema, features]);
   const request = useRef(0);
-  const scope = JSON.stringify([workspaceName, pane.treeName, pane.path, documentSchema]);
+  const scope = JSON.stringify([workspaceName, pane.treeName, pane.path, filtersKey]);
   const [previousScope, setPreviousScope] = useState(scope);
   if (scope !== previousScope) {
     setPreviousScope(scope);
@@ -1684,7 +1686,7 @@ function SideWorkspaceCanvas({
   const fetchPaneDocuments = useCallback(async () => {
     const seq = ++request.current;
     if (backendTrashLocation(pane.treeName, pane.path)) { setDocuments([]); setTotalCount(0); setIsLoading(false); return; }
-    const cacheKey = documentKey(workspaceName, pane.treeName, pane.path, currentPage, pageSize, '', documentSchema ?? '');
+    const cacheKey = documentKey(workspaceName, pane.treeName, pane.path, currentPage, pageSize, '', filtersKey);
     const cached = documentCache.get(cacheKey);
     if (cached) {
       setIsLoading(false);
@@ -1694,7 +1696,10 @@ function SideWorkspaceCanvas({
     }
     setIsLoading(true);
     try {
-      const response = await getWorkspaceDocuments(workspaceName, pane.path, documentSchema ? [documentSchema] : [], {
+      const allOf = documentSchema ? [...features.allOf, documentSchema] : features.allOf;
+      const response = await getWorkspaceDocuments(workspaceName, pane.path, allOf, {
+        anyOf: features.anyOf,
+        noneOf: features.noneOf,
         limit: pageSize,
         page: currentPage,
         treeName: pane.treeName,
@@ -1714,7 +1719,7 @@ function SideWorkspaceCanvas({
     } finally {
       if (seq === request.current) setIsLoading(false);
     }
-  }, [workspaceName, pane.path, pane.treeName, treeType, pageSize, currentPage, showToast, documentSchema]);
+  }, [workspaceName, pane.path, pane.treeName, treeType, pageSize, currentPage, showToast, documentSchema, features, filtersKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1862,7 +1867,8 @@ function SideWorkspaceCanvas({
         {onClose && <button type="button" onClick={onClose} aria-label="Close split view" title="Close split view"
           className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-4" /></button>}
       </div>
-      <div className="min-h-0 flex-1">
+      <WorkspaceAreaMenu workspaceId={workspaceName} treeName={pane.treeName} path={pane.path}
+        headerOnly readOnly addressUrl={buildWorkspaceUrl(workspaceName, pane.path, pane.treeName)} className="min-h-0 flex-1">
         {backendTrashLocation(pane.treeName, pane.path) ? pane.path === '/Trash' ? <div className="h-full overflow-auto p-4"><TrashPanel workspaceName={workspaceName} /></div> : <BackendTrashBrowser workspace={workspaceName} path={pane.path} onNavigate={onNavigate || (() => {})} /> : <DefaultCanvas
         frameContent={false}
         onBack={pane.path !== '/' ? () => onNavigate?.(pane.path.slice(0, pane.path.lastIndexOf('/')) || '/') : undefined}
@@ -1921,7 +1927,7 @@ function SideWorkspaceCanvas({
           />
         ) : null}
       </DefaultCanvas>}
-      </div>
+      </WorkspaceAreaMenu>
     </div>
   );
 }

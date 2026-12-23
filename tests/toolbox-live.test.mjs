@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import * as workspace from '../src/types/workspace.ts'
 
-function harness(overrides = {}, baseline = null) {
+function harness(overrides = {}, baseline = null, services = {}) {
   let reducer, current
   const actions = [], requests = [], writes = [], effects = [], timers = [], refs = [], listeners = new Map()
   let refIndex = 0
@@ -29,7 +29,7 @@ function harness(overrides = {}, baseline = null) {
       if (name === './use-toolbox') return { ToolboxCtx: { Provider: 'Provider' } }
       if (name === './toolbox-window-link') return { HOST_ACTIONS: [], useToolboxWindowHost() {}, useToolboxWindowRemote: () => ({}) }
       if (name === '@/types/workspace') return workspace
-      if (name === '@/services/workspace') return { DEFAULT_WORKSPACE_TREE_NAME: 'context' }
+      if (name === '@/services/workspace') return { DEFAULT_WORKSPACE_TREE_NAME: 'context', ...services }
       if (name === '@/services/context') return { getContext: async () => ({ metadata: {} }), patchContext: async (id, body) => writes.push({ id, body }) }
       if (name === '@/lib/schema-meta') return { ABSTRACTION_PREFIX: 'data/schema/' }
       if (name === '@/utils/url-params') return {}
@@ -145,4 +145,26 @@ test('selecting a toolbox tab dismisses the agent overlay and preserves filters'
   const agents = h.reducer(h.current, { type: 'TOGGLE_VIEW', view: 'agents' })
   assert.equal(agents.t1Open, true)
   assert.equal(agents.t2Open, false)
+})
+
+test('opening Filters refreshes the same workspace and ignores late catalog results', async () => {
+  const bitmaps = [], timelines = []
+  const h = harness({ activeWorkspaceName: 'demo', t1Open: true, t1View: 'tools' }, null, {
+    fetchWorkspaceBitmaps: name => new Promise(resolve => { assert.equal(name, 'demo'); bitmaps.push(resolve) }),
+    listWorkspaceTimelinesVerbose: () => new Promise(resolve => timelines.push(resolve)),
+  })
+  const load = h.effects.find(fn => fn.toString().includes('fetchWorkspaceBitmaps'))
+  load()
+  load()
+  bitmaps[1](['tag/current'])
+  timelines[1]([{ name: 'current' }])
+  await Promise.resolve()
+  bitmaps[0]([])
+  timelines[0]([])
+  await Promise.resolve()
+  const state = h.actions.reduce(h.reducer, h.current)
+  assert.deepEqual([...state.availableBitmaps], ['tag/current'])
+  assert.deepEqual([...state.availableTimelines], ['current'])
+  assert.equal(state.bitmapsLoading, false)
+  assert.equal(state.timelinesLoading, false)
 })
