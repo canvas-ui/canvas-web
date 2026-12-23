@@ -97,7 +97,8 @@ const DataTableApi = {
 
 export const DataTable = createComponentImplementation(DataTableApi, ({ props }) => {
   const canvas = useSurfaceCanvas()
-  const columns = (props.columns ?? []) as Column[]
+  const columns = DataTableApi.schema.shape.columns.safeParse(props.columns).data ?? []
+  const documentKey = typeof props.documentKey === 'string' ? props.documentKey : undefined
   const rows = (Array.isArray(props.rows) ? props.rows : []).filter((row): row is Record<string, unknown> => !!row && typeof row === 'object')
   if (!rows.length) return <Note>No rows.</Note>
   const align = (column: Column) => (column.align === 'end' ? 'text-right' : 'text-left')
@@ -112,7 +113,7 @@ export const DataTable = createComponentImplementation(DataTableApi, ({ props })
         <tbody className="divide-y">
           {rows.map((row, index) => {
             const cells = columns.map(column => <td key={column.key} className={`px-2 py-1.5 ${align(column)}`}>{cellText(row[column.key])}</td>)
-            const documentId = props.documentKey ? Number(row[props.documentKey]) : NaN
+            const documentId = documentKey ? Number(row[documentKey]) : NaN
             return Number.isInteger(documentId) && documentId > 0 && canvas.interactive !== false
               ? <DocumentRow key={index} id={documentId} workspaceId={canvas.workspaceId}>{cells}</DocumentRow>
               : <tr key={index}>{cells}</tr>
