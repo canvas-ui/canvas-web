@@ -10,6 +10,7 @@ export function WorkspaceTreesPanel({ workspaceName }: { workspaceName: string }
   const [name, setName] = useState('')
   const [kind, setKind] = useState('directory')
   const [path, setPath] = useState('/')
+  const [follow, setFollow] = useState(true)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
@@ -31,7 +32,7 @@ export function WorkspaceTreesPanel({ workspaceName }: { workspaceName: string }
         {trees.filter(tree => tree.name !== 'backends').map(tree => (
           <li key={tree.id} className="flex items-center justify-between gap-2 py-2 text-sm">
             <Link className="truncate underline underline-offset-4" to={buildWorkspaceUrl(workspaceName, '/', tree.name)}>{tree.name}</Link>
-            <span className="text-xs text-muted-foreground">{tree.type === 'directory' ? 'Directory' : 'Context'}</span>
+            <span className="text-xs text-muted-foreground">{tree.settings?.directoryProjection ? 'One-way sync' : tree.type === 'directory' ? 'Directory' : 'Context'}</span>
           </li>
         ))}
       </ul>
@@ -43,7 +44,7 @@ export function WorkspaceTreesPanel({ workspaceName }: { workspaceName: string }
         try {
           const created = await createWorkspaceTree(workspaceName, {
             name: name.trim(), type: kind === 'directory' ? 'directory' : 'context',
-            ...(kind === 'projection' ? { projectFrom: path.trim() } : {}),
+            ...(kind === 'projection' ? { projectFrom: path.trim(), follow } : {}),
           })
           setTrees(rows => [...rows.filter(row => row.id !== created.id), created])
           setName('')
@@ -64,10 +65,17 @@ export function WorkspaceTreesPanel({ workspaceName }: { workspaceName: string }
           </select>
         </label>
         {kind === 'projection' && (
-          <label className="block text-xs font-medium">Folder in the directory tree
+          <div className="space-y-2">
+            <label className="block text-xs font-medium">Source folder
             <Input required className="mt-1" pattern="/.*" value={path} onChange={event => setPath(event.target.value)} placeholder="/Pictures/Family" />
-            <span className="mt-1 block font-normal text-muted-foreground">Use / for all folders. This links the files once. Later folder changes stay separate. Folders with the same name share a context.</span>
-          </label>
+            <span className="mt-1 block font-normal text-muted-foreground">Use / for all folders. Folders with the same name share a context layer.</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} />
+              Follow folder changes
+            </label>
+            <p className="text-xs text-muted-foreground">{follow ? 'Folder changes update this context tree. Changes here leave your folders untouched.' : 'Create a snapshot of the current folders and file links.'}</p>
+          </div>
         )}
         <Button size="sm" type="submit" disabled={creating || !name.trim()}>{creating ? 'Creating…' : 'Create tree'}</Button>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

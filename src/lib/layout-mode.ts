@@ -1,20 +1,10 @@
-// Shell layout mode — an Appearance setting, device-local like the wallpaper.
-//
-//   classic  the M1/M2 menu panel + one content sheet (the default)
-//   strip    EXPERIMENT: M0 | M1 | M2 | canvas, canvas, … laid out as a
-//            horizontally navigated strip of columns (arrow keys / swipe),
-//            content in ISO 216 (1:√2) cards, a row of canvases per pinned
-//            task. See components/shell/strip/.
-//
-// Stored in localStorage so it can never break a session on another device:
-// a user who lands in a bad state flips it back from Settings > Appearance,
-// and every consumer treats "unset" as classic.
-
+// Device-local so changing the shell on one device leaves the others alone.
 import { useSyncExternalStore } from 'react'
 
-export type LayoutMode = 'classic' | 'strip'
+export type LayoutMode = 'simplified' | 'classic' | 'strip'
 
 export const LAYOUT_OPTIONS: Array<{ id: LayoutMode; name: string; description: string }> = [
+  { id: 'simplified', name: 'Simplified', description: 'Browse folders, pins and storage. Open a split view to work in two folders at once.' },
   { id: 'classic', name: 'Classic', description: 'Menu panel on the left, one content sheet.' },
   {
     id: 'strip',
@@ -28,9 +18,10 @@ const KEY = 'canvas:layout'
 
 function read(): LayoutMode {
   try {
-    return localStorage.getItem(KEY) === 'strip' ? 'strip' : 'classic'
+    const value = localStorage.getItem(KEY)
+    return value === 'classic' || value === 'strip' ? value : 'simplified'
   } catch {
-    return 'classic'
+    return 'simplified'
   }
 }
 
@@ -49,8 +40,7 @@ export function loadLayoutMode(): LayoutMode {
 
 export function setLayoutMode(mode: LayoutMode): void {
   try {
-    if (mode === 'strip') localStorage.setItem(KEY, mode)
-    else localStorage.removeItem(KEY)
+    localStorage.setItem(KEY, mode)
   } catch {
     /* private mode / quota: keep the in-memory value for this session */
   }
@@ -73,7 +63,7 @@ function subscribe(fn: () => void): () => void {
 }
 
 export function useLayoutMode(): LayoutMode {
-  return useSyncExternalStore(subscribe, loadLayoutMode, () => 'classic')
+  return useSyncExternalStore(subscribe, loadLayoutMode, () => 'simplified')
 }
 
 // ── Strip navigation keys ──────────────────────────────────────────────────

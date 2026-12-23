@@ -1,5 +1,5 @@
 import { useRuntimeCapabilities } from '@/hooks/useRuntimeCapabilities'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { ConnectionStatus } from './ConnectionStatus'
 import { useOfflineStatus } from '@/hooks/useOfflineStatus'
 import { useNavigate } from 'react-router-dom'
@@ -127,7 +127,9 @@ export function MobileMenuToggle() {
   )
 }
 
-export function MenuBar() {
+export function MenuBar({ simplified = false }: { simplified?: boolean }) {
+  const [expanded, setExpanded] = useState(false)
+  const showAll = !simplified || expanded
   const { state, closeM0, closeM1 } = useMenu()
   const { state: toolboxState, setView, closeT1 } = useToolbox()
   const navigate = useNavigate()
@@ -187,8 +189,10 @@ export function MenuBar() {
         <div className="flex items-center justify-center h-12 w-full shrink-0">
           <button
             type="button"
-            aria-label="Canvas home"
-            onClick={() => navigate('/home')}
+            aria-label={simplified ? 'Canvas menu' : 'Canvas home'}
+            title={simplified ? 'Canvas menu' : 'Canvas home'}
+            aria-expanded={simplified ? expanded : undefined}
+            onClick={() => simplified ? setExpanded(value => !value) : navigate('/home')}
             className="flex items-center justify-center w-10 h-10 rounded-lg hover:bg-accent/50 transition-colors"
           >
             <img src="/images/logo-br_128x128.png" alt="" className="w-6 h-6" />
@@ -198,16 +202,16 @@ export function MenuBar() {
         {/* Main nav — scrolls on vertically small screens so the bottom
             section (logout) never overlaps the rail toggle below the card. */}
         <nav className="flex flex-col items-center gap-1 py-2 flex-1 min-h-0 overflow-y-auto">
-          {(!runtime.local || runtime.workspace !== false) && <MenuItem section="contexts" icon={<Layers3 className="w-5 h-5" />} label="Contexts" />}
-          {(!runtime.local || runtime.workspace !== false) && <MenuItem section="canvases" icon={<LayoutDashboard className="w-5 h-5" />} label="Canvases" />}
-          {(!runtime.local || runtime.workspace !== false) && <MenuItem section="workspaces" icon={<LayoutGrid className="w-5 h-5" />} label="Workspaces" />}
+          {showAll && (!runtime.local || runtime.workspace !== false) && <MenuItem section="contexts" icon={<Layers3 className="w-5 h-5" />} label="Contexts" />}
+          {showAll && (!runtime.local || runtime.workspace !== false) && <MenuItem section="canvases" icon={<LayoutDashboard className="w-5 h-5" />} label="Canvases" />}
+          {(!runtime.local || runtime.workspace !== false) && <MenuItem section="workspaces" icon={simplified ? <FolderOpen className="w-5 h-5" /> : <LayoutGrid className="w-5 h-5" />} label="Workspaces" />}
           {(!runtime.local || runtime.agent) && <MenuItem section="agents" icon={<Brain className="w-5 h-5" />} label="Agents" />}
-          <MenuItem section="apps" icon={<AppWindow className="w-5 h-5" />} label="Apps" />
+          {showAll && <MenuItem section="apps" icon={<AppWindow className="w-5 h-5" />} label="Apps" />}
           {/* Roles have no M1 list of their own — the page is the surface. */}
-          {(!runtime.local || runtime.workspace !== false) && <NavItem path="/roles" section={null} icon={<Shield className="w-5 h-5" />} label="Roles" />}
+          {showAll && (!runtime.local || runtime.workspace !== false) && <NavItem path="/roles" section={null} icon={<Shield className="w-5 h-5" />} label="Roles" />}
 
           {/* Admin section */}
-          {isAdmin && (
+          {showAll && isAdmin && (
             <>
               <div className="w-6 h-px bg-border my-2" />
               <NavItem path="/admin/users" icon={<Users className="w-5 h-5" />} label="All Users" />

@@ -455,6 +455,7 @@ export async function removeWorkspace(id: string): Promise<Workspace> {
 
 // Summary row of a workspace tree as returned by GET /workspaces/:id/trees.
 export interface WorkspaceTreeSummary {
+  settings?: { directoryProjection?: { nodeId: string; path: string } };
   id: string;
   name: string;
   type: 'context' | 'directory' | string;
@@ -464,7 +465,7 @@ export interface WorkspaceTreeSummary {
 }
 
 export async function createWorkspaceTree(workspaceId: string, input: {
-  name: string; type: 'directory' | 'context'; projectFrom?: string
+  name: string; type: 'directory' | 'context'; projectFrom?: string; follow?: boolean
 }): Promise<WorkspaceTreeSummary> {
   const tree = await api.post<WorkspaceTreeSummary>(`${API_ROUTES.workspaces}/${workspaceId}/trees`, input, { quiet: true })
   window.dispatchEvent(new CustomEvent('workspace:tree:refresh', { detail: { workspaceName: workspaceId, treeName: tree.name } }))

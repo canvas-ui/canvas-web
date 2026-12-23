@@ -1,3 +1,6 @@
+import { useLayoutMode } from '@/lib/layout-mode';
+import { SimplifiedFolderBar } from '@/components/workspace/simplified-folder-bar';
+import { ArrowLeftRight, Link2 } from 'lucide-react';
 import { usePublishAgentView } from '@/hooks/usePublishAgentView';
 import { buildAgentViewContext } from '@/lib/agent-view-context';
 import { useContentWindow } from '@/components/common/content-window-context';
@@ -128,6 +131,7 @@ export default function WorkspaceDetailPage() {
 }
 
 function WorkspaceContent() {
+  const simplified = useLayoutMode() === 'simplified';
   const { workspaceName, treeName } = useParams<{ workspaceName: string; treeName?: string; '*'?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -1309,6 +1313,14 @@ function WorkspaceContent() {
     const left: WorkspaceSidePane = { treeName: selectedTreeName, path: selectedPath };
     const source = focusedPane === 'left' ? left : sidePane;
     const target = focusedPane === 'left' ? sidePane : left;
+    if (target.treeName === 'backends' || (move && source.treeName === 'backends')) {
+      showToast({ title: 'Link from Storage to a folder', description: 'Select files in Storage, then link them to the other pane.' });
+      return;
+    }
+    if (source.treeName === target.treeName && source.path === target.path) {
+      showToast({ title: 'Choose a different destination folder' });
+      return;
+    }
     const ids = focusedPane === 'left' ? leftSelection : rightSelection;
     if (ids.length === 0) {
       showToast({ title: 'Nothing selected', description: 'Tick documents in the focused pane first.' });
@@ -1548,6 +1560,35 @@ function WorkspaceContent() {
         </div>
       )}
 
+      {simplified && workspaceName && !isLayerView && (
+        <SimplifiedFolderBar
+          key={`${workspaceName}/${selectedTreeName}/${selectedPath}`}
+          workspace={workspaceName} tree={selectedTreeName} path={selectedPath}
+          folder={selectedPath === '/' ? tree : selectedNode}
+          onNavigate={path => navigate(buildWorkspaceUrl(workspaceName, path, selectedTreeName))}
+          onNewCanvas={() => setCreateCanvas({ parentPath: selectedPath, captureView: false })}
+          split={!!sidePane}
+          onSplit={() => {
+            setSidePane(sidePane ? null : { treeName: isBackendsPath ? 'directory' : 'backends', path: '/' });
+            setFocusedPane('left');
+            setRightSelection([]);
+          }}
+        >
+          {sidePane && (focusedPane === 'left' ? sidePane.treeName : selectedTreeName) !== 'backends' && (focusedPane === 'left' ? leftSelection : rightSelection).length > 0 && (
+            <>
+              <button type="button" className="flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-accent" onClick={() => transferBetweenPanes(false)}>
+                <Link2 className="size-4" /> Link {focusedPane === 'left' ? 'right' : 'left'}
+              </button>
+              {sidePane.treeName !== 'backends' && !isBackendsPath && (
+                <button type="button" className="flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-accent" onClick={() => transferBetweenPanes(true)}>
+                  <ArrowLeftRight className="size-4" /> Move {focusedPane === 'left' ? 'right' : 'left'}
+                </button>
+              )}
+            </>
+          )}
+        </SimplifiedFolderBar>
+      )}
+
       {/* Canvas — dual-pane is pure local focus; the left pane stays URL-bound,
           the right is self-contained, so switching focus never refetches. */}
       {/* data-canvas-panes / data-canvas-pane: hooks for the strip layout,
@@ -1559,10 +1600,8 @@ function WorkspaceContent() {
             'flex-1 min-w-0 bg-background overflow-hidden',
             sidePane && (focusedPane === 'left' ? 'ring-2 ring-primary' : 'ring-1 ring-primary/20'),
           )}
-          onMouseDown={(e) => {
-            if ((e.target as HTMLElement).closest('button,input,textarea,select,a')) return;
-            setFocusedPane('left');
-          }}
+          onPointerDownCapture={() => setFocusedPane('left')}
+          onFocusCapture={() => setFocusedPane('left')}
         >
           {currentCanvas}
         </div>
@@ -1796,10 +1835,8 @@ function SideWorkspaceCanvas({
         'relative flex-1 min-w-0 rounded-(--sheet-radius) border bg-background overflow-hidden',
         isFocused ? 'ring-2 ring-primary' : 'ring-1 ring-primary/20',
       )}
-      onMouseDown={(event) => {
-        if ((event.target as HTMLElement).closest('button,input,textarea,select,a')) return;
-        onFocus();
-      }}
+      onPointerDownCapture={onFocus}
+      onFocusCapture={onFocus}
     >
       {onClose && (
         <button

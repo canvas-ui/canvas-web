@@ -1,3 +1,4 @@
+import { useLayoutMode } from '@/lib/layout-mode'
 import { useEffect, useState, useCallback } from 'react'
 import { Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -18,6 +19,7 @@ import type { TreeNode } from '@/types/workspace'
 export function ContextM2Detail() {
   const { state, closeM2, closeM1, closeM0, openM2 } = useMenu()
   const isMobile = useIsMobile()
+  const simplified = useLayoutMode() === 'simplified'
   const navigate = useNavigate()
   const entityId = state.selectedEntityId
   const { showToast } = useToast()
@@ -64,6 +66,7 @@ export function ContextM2Detail() {
         setPendingPath(null)
         setSelectedPath(ctx.path || '/')
 
+        if (simplified) return
         setIsLoadingTree(true)
         try {
           const treeData = await getContextTree(id)
@@ -84,7 +87,7 @@ export function ContextM2Detail() {
     window.addEventListener('contexts:refresh', refresh)
     return () => { cancelled = true; window.removeEventListener('contexts:refresh', refresh) }
     // showToast is stable (useCallback with no deps in ToastContainer).
-  }, [entityId, showToast])
+  }, [entityId, showToast, simplified])
 
   const ops = useTreeOperations({
     contextId: entityId ?? undefined,
@@ -115,7 +118,7 @@ export function ContextM2Detail() {
       setDestinationTree(undefined)
       window.dispatchEvent(new CustomEvent('contexts:refresh'))
       // Refetch tree so newly auto-locked layers along the new URL render with the locked tint
-      await loadTree(id)
+      if (!simplified) await loadTree(id)
       showToast({ title: 'Saved', description: 'Context URL updated' })
       // Mobile: the M1/M2 drawer covers the page — setting the URL is the end
       // of the task, so return to the document view underneath.
@@ -188,6 +191,7 @@ export function ContextM2Detail() {
       </div>
 
       {destinationTree && <p className="px-3 py-1 text-xs text-muted-foreground">Destination tree: {destinationTree} · press Set to apply</p>}
+      {!simplified && <>
       <div className="px-3 py-2 border-b shrink-0">
         <Input type="search" name="context-tree-filter" autoComplete="off" data-lpignore="true" data-1p-ignore="true" aria-label="Search context tree" placeholder="Search paths…" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="h-7 text-xs" />
       </div>
@@ -210,6 +214,7 @@ export function ContextM2Detail() {
           {...ops}
         />
       </div>
+      </>}
     </div>
   )
 }

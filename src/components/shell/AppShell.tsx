@@ -34,14 +34,14 @@ export function AppShell() {
               and on mobile closing it is the only way to see the results). */}
           <LensFeedProvider>
           <SideViewProvider>
-            <ScreenHost canvasPane={layout === 'classic'} />
+            <ScreenHost canvasPane={layout !== 'strip'} />
             {layout === 'strip' ? (
               <CanvasRowProvider><DocumentModalProvider><StripShell /></DocumentModalProvider></CanvasRowProvider>
             ) : (<DocumentModalProvider>
             {/* h-viewport (not h-screen) so the shell tracks the real visible height
                 when mobile browser chrome expands/collapses */}
             <div className="flex h-viewport w-full overflow-hidden surface-desk gap-shell p-shell">
-              <MenuBar />
+              <MenuBar simplified={layout === 'simplified'} />
               <MenuPanelArea />
               {/* Toolbox now docks inside ContentArea as a card, shrinking main content */}
               <ContentArea />

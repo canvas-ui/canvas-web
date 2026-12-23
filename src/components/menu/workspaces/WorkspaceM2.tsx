@@ -1,3 +1,4 @@
+import { useLayoutMode } from '@/lib/layout-mode'
 import { WorkspaceAreaMenu } from '@/components/workspace/workspace-area-menu'
 import { setDocumentClipboard, useDocumentClipboard } from '@/lib/document-clipboard'
 import { pasteDocuments } from '@/services/document-paste'
@@ -104,6 +105,7 @@ export function WorkspaceM2() {
 }
 
 function WorkspaceM2Content() {
+  const simplified = useLayoutMode() === 'simplified'
   const { state, closeM2, openM2, openM1Drawer, navigateFromMenu } = useMenu()
   const canvasRow = useCanvasRow()
   const isMobile = useIsMobile()
@@ -117,7 +119,7 @@ function WorkspaceM2Content() {
   const [catalog, setCatalog] = useState<WorkspaceTreeSummary[]>([])
   const selected = catalog.find(row => row.name === urlTree)
   const directoryName = selected?.type === 'directory' && urlTree !== 'backends' ? urlTree : 'directory'
-  const contextName = selected?.type === 'context' ? urlTree : catalog.find(row => row.name === 'context')?.name
+  const contextName = simplified ? undefined : selected?.type === 'context' ? urlTree : catalog.find(row => row.name === 'context')?.name
   const treeNameForTab = useCallback((tab: TreeTab): string =>
     tab === 'context' || tab === 'layers' ? contextName ?? 'context' : tab === 'backends' ? tab : directoryName,
   [directoryName, contextName])
@@ -132,7 +134,8 @@ function WorkspaceM2Content() {
   const [wsLabel, setWsLabel] = useState<string | null>(null)
   const [wsId, setWsId] = useState<string | null>(null)
   const [wsStyle, setWsStyle] = useState<{ icon: string | null; color: string | null }>({ icon: null, color: null })
-  const [activeTab, setActiveTab] = useState<TreeTab>(initialTab)
+  const [chosenTab, setActiveTab] = useState<TreeTab>(initialTab)
+  const activeTab = simplified && (chosenTab === 'context' || chosenTab === 'layers') ? 'directory' : chosenTab
   useEffect(() => {
     if (!wsName) return
     let cancelled = false
@@ -200,7 +203,7 @@ function WorkspaceM2Content() {
   const [tabOrder, setTabOrder] = useState<TreeTab[]>(DEFAULT_TAB_ORDER)
   // Mount-time snapshot: the stored default only applies to the tab the panel
   // OPENED on (URL without a tree); later URL changes are the sync below.
-  const applyStoredDefault = !urlHasTreeSignal
+  const applyStoredDefault = !simplified && !urlHasTreeSignal
   useEffect(() => {
     let cancelled = false
     getWebuiConfig()
@@ -431,7 +434,7 @@ function WorkspaceM2Content() {
     } else if (hasSignal || tabTouched) {
       setActiveTab(hasSignal ? tabForTree(tree, layerId) : activeTab)
     } else {
-      setActiveTab(tabOrder[0])
+      setActiveTab(simplified ? 'directory' : tabOrder[0])
     }
     setSelectedPath(path)
     setContentPath(path !== '/' ? path : null)
@@ -558,16 +561,20 @@ function WorkspaceM2Content() {
     setSearchQuery(saved.searchQuery)
   }, [treeViews])
 
-  const visibleTabs = tabOrder.filter(tab => contextName || (tab !== 'context' && tab !== 'layers'))
+  const visibleTabs = (simplified ? DEFAULT_TAB_ORDER : tabOrder).filter(tab => contextName || (tab !== 'context' && tab !== 'layers'))
   const cycleTab = useCallback((direction: number) => {
     handleTabChange(cycleTree(visibleTabs, activeTab, direction))
   }, [visibleTabs, activeTab, handleTabChange])
   const treeNavigation = useTreeNavigation(state.m2Open, cycleTab)
 
   const handlePathSelect = (path: string) => {
+    const treeName = treeNameForTab(activeTab)
+    if (simplified && !isMobile && findTreeNodeByPath(activeTree, path)?.type === 'canvas') {
+      openCanvasToSide({ workspace: wsName!, tree: treeName, path })
+      return
+    }
     setContentPath(null)
     setSelectedPath(path)
-    const treeName = treeNameForTab(activeTab)
     // Path is the URL truth — leaf type / canvas id are derived from the path
     // by the workspace page itself. No type-specific query params here.
     canvasRow?.setFocus('main')
@@ -659,11 +666,16 @@ function WorkspaceM2Content() {
           <button
             key={tab}
             type="button"
-            onClick={() => handleTabChange(tab)}
-            title={`${TAB_LABELS[tab]} — drag to reorder; the first tab opens by default`}
+            onClick={() => {
+              handleTabChange(tab)
+              if (simplified && wsName && tab !== 'pins' && !isMobile) {
+                navigateFromMenu(buildWorkspaceUrl(wsName, treeViews[tab].selectedPath, treeNameForTab(tab)))
+              }
+            }}
+            title={simplified ? TAB_LABELS[tab] : `${TAB_LABELS[tab]} — drag to reorder; the first tab opens by default`}
             aria-label={TAB_LABELS[tab]}
             aria-pressed={activeTab === tab}
-            draggable
+            draggable={!simplified}
             onDragStart={e => {
               e.dataTransfer.setData('text/plain', tab)
               e.dataTransfer.effectAllowed = 'move'
@@ -681,6 +693,7 @@ function WorkspaceM2Content() {
             onDrop={e => { e.preventDefault(); handleTabDrop() }}
             className={cn(
               'relative flex-1 flex items-center justify-center py-2 transition-colors',
+              simplified && 'gap-1.5 text-xs font-medium min-h-10',
               activeTab === tab
                 ? 'text-foreground border-b-2 border-foreground -mb-px'
                 : 'text-muted-foreground hover:text-foreground',
@@ -690,7 +703,8 @@ function WorkspaceM2Content() {
             )}
           >
             {TAB_ICONS[tab]}
-            {tab === 'pins' && pins.length > 0 && (
+            {simplified && TAB_LABELS[tab]}
+            {!simplified && tab === 'pins' && pins.length > 0 && (
               <span className="absolute top-1 right-[calc(50%-14px)] min-w-[14px] h-[14px] px-0.5 rounded-full bg-primary text-primary-foreground text-[9px] leading-[14px] text-center font-medium">
                 {pins.length}
               </span>
