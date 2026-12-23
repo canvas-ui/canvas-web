@@ -26,3 +26,17 @@
   font-size: 0.875rem;
   color: var(--foreground);
 }
+
+/* Keep touch controls usable in narrow grid cells and embedded composers. */
+.canvas-a2ui :is(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (pointer: coarse) {
+  .canvas-a2ui :is(button, input:not([type="checkbox"]), select) {
+    min-height: 44px;
+  }
+  .canvas-a2ui :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,72 @@
+<div id="mount"></div>
+<script type="module">
+  import React from 'react'
+  import { createRoot } from 'react-dom/client'
+  import View from '/src/components/canvas/a2ui/A2uiSurfaceView'
+  import { ToastContext } from '/src/components/ui/use-toast'
+  import '/src/index.css'
+  const root = createRoot(document.querySelector('#mount'))
+  const children = [
+    { id: 'photos', component: 'ImageGallery', documentIds: [3, 4] },
+    { id: 'map', component: 'Map', latitude: 43.7, longitude: 7.26, label: 'Nice map' },
+    { id: 'app', component: 'McpApp', documentId: 12, input: { '@path': '/app' } },
+    { id: 'weather', component: 'Weather', label: 'Nice', latitude: 43.7, longitude: 7.26 },
+    { id: 'music', component: 'MediaPlayer', documentIds: [1, 2] },
+    { id: 'approve', component: 'Approval', actionId: 'pa_123' },
+    { id: 'reject', component: 'Approval', actionId: 'pa_456' },
+    { id: 'chart', component: 'Chart', kind: 'bar', title: 'Forecast', points: { '@path': '/points' } },
+    ...['graph', 'heatmap', 'line', 'scatter', 'pie'].map((kind) => ({
+      id: kind,
+      component: 'Chart',
+      kind,
+      points: [
+        { label: 'A', group: 'B', value: 2 },
+        { label: 'B', group: 'C', value: 5 },
+      ],
+    })),
+    { id: 'source', component: 'DataSource', name: 'tracks' },
+    {
+      id: 'count',
+      component: 'Metric',
+      label: 'Tracks',
+      history: { '@path': '/points' },
+      value: { '@path': '/tracks/count' },
+    },
+    { id: 'reply', component: 'EmailReply', documentId: 10, text: { '@path': '/draft' } },
+    { id: 'table', component: 'DataTable', columns: [{ key: 'title' }], rows: { '@path': '/tracks/rows' } },
+  ]
+  const components = [{ id: 'root', component: 'Column', children: children.map((c) => c.id) }, ...children]
+  const canvas = {
+    workspaceId: 'test',
+    interactive: true,
+    layerId: 'abc',
+    treeName: 'main',
+    fetchDocuments: async () => ({
+      payload: [
+        { id: 1, schema: 'data/schema/file', metadata: { title: 'Track A' }, data: { title: 'Test track' } },
+      ],
+    }),
+  }
+  window.draw = (temp, interactive = true) =>
+    root.render(
+      React.createElement(
+        ToastContext.Provider,
+        { value: { showToast: console.log } },
+        React.createElement(View, {
+          canvas: { ...canvas, interactive },
+          config: {
+            components,
+            dataModel: {
+              app: { temp },
+              points: [
+                { label: 'Now', value: temp },
+                { label: 'Later', value: 21 },
+              ],
+              draft: 'Prepared reply',
+            },
+          },
+        }),
+      ),
+    )
+  if (localStorage.getItem('authToken') === 'canvas-dummy-local-token') window.draw(18)
+</script>

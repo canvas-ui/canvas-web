@@ -23,7 +23,7 @@ type Attached = { documentId: number; name: string }
 
 const TITLES: Record<ComposeMode, string> = { reply: 'Reply', replyAll: 'Reply all', forward: 'Forward' }
 
-export function MessageComposer({ workspaceId, replyToDocumentId, mode = 'reply', originalSubject, initialAccount, files, testEmail = false, embedded = false, wide = false, onClose }: {
+export function MessageComposer({ workspaceId, replyToDocumentId, mode = 'reply', preparedReply, originalSubject, initialAccount, files, testEmail = false, embedded = false, wide = false, onClose }: {
   workspaceId: string
   /** File documents of the workspace sent as attachments of a new message. */
   files?: Array<{ documentId: number; name: string }>
@@ -34,6 +34,8 @@ export function MessageComposer({ workspaceId, replyToDocumentId, mode = 'reply'
   mode?: ComposeMode
   /** The original's subject, for the Re:/Fwd: placeholder. */
   originalSubject?: string
+  /** Canvas-suggested text is editable plain text, isolated from the regular reply draft. */
+  preparedReply?: string
   /** Hosted by a surface that has its own title bar and frame (the add panel). */
   embedded?: boolean
   /** Full editor: subject and body on the left at full height, addressing and pictures on the right. */
@@ -41,10 +43,10 @@ export function MessageComposer({ workspaceId, replyToDocumentId, mode = 'reply'
   onClose: () => void
 }) {
   const forward = !!replyToDocumentId && mode === 'forward'
-  const key = testEmail ? `${draftKey(workspaceId)}:smtp-test:${initialAccount?.address}`
+  const key = preparedReply !== undefined ? draftKey(workspaceId, replyToDocumentId) + ':prepared' : testEmail ? `${draftKey(workspaceId)}:smtp-test:${initialAccount?.address}`
     : files ? `${draftKey(workspaceId)}:send:${initialAccount?.driver}:${initialAccount?.address}:${files.map((file) => file.documentId).join(',')}`
       : draftKey(workspaceId, replyToDocumentId, forward)
-  const fresh = (): MessageSend => ({ requestId: crypto.randomUUID(), text: testEmail ? 'This is a test email sent from Canvas to check the SMTP configuration.' : '', replyToDocumentId,
+  const fresh = (): MessageSend => ({ requestId: crypto.randomUUID(), text: testEmail ? 'This is a test email sent from Canvas to check the SMTP configuration.' : preparedReply ?? '', replyToDocumentId,
     ...initialAccount, ...(testEmail ? { subject: 'Canvas SMTP test' } : {}),
     ...(forward ? { forward: true } : replyToDocumentId ? { replyAll: mode === 'replyAll', quote: true } : {}) })
   const [draft, setDraft] = useState<MessageSend>(() => {
@@ -94,6 +96,10 @@ export function MessageComposer({ workspaceId, replyToDocumentId, mode = 'reply'
     Promise.all([messageAccounts(workspaceId), replyToDocumentId ? messageReplyTarget(workspaceId, replyToDocumentId) : Promise.resolve(null)])
       .then(([list, target]) => {
         if (!active) return
+        if (preparedReply !== undefined && target?.driver !== 'imap') {
+          setError('This document has no email reply account.')
+          return
+        }
         setReplyTarget(target)
         setAccounts(list.filter((a) => a.canSend && (!target || (a.driver === target.driver && a.address === target.address))))
         if (replyToDocumentId && !target) setError('This message has no supported reply account.')
@@ -108,7 +114,7 @@ export function MessageComposer({ workspaceId, replyToDocumentId, mode = 'reply'
         })
       }).catch((e) => { if (active) setError(e.message) })
     return () => { active = false }
-  }, [workspaceId, replyToDocumentId, forward, attempted])
+  }, [workspaceId, replyToDocumentId, forward, attempted, preparedReply])
   useEffect(() => { try { if (receipt?.status === 'accepted') localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify({ draft, attempted, ...(files ? { attached } : {}) })) } catch { /* keep the in-memory draft */ } }, [key, draft, attempted, receipt, attached, files])
   const account = accounts.find((a) => a.driver === draft.driver && a.address === draft.address)
   const isEmail = account?.driver === 'imap'
@@ -219,8 +225,10 @@ export function MessageComposer({ workspaceId, replyToDocumentId, mode = 'reply'
         <label className="flex gap-2"><input type="checkbox" disabled={locked} checked={draft.quote || false} onChange={(e) => patch({ quote: e.target.checked })} />Quote original message</label>
       </div>}
       {forward && <p className="text-xs text-muted-foreground">The original message and its attachments are included below your note.</p>}
-      <div className={editorHost}><LazyMarkdownEditor format="html" editable={!locked} value={draft.html || ''} placeholder={forward ? 'Add a note (optional)…' : 'Write a message…'} fill={wide}
-        onChange={(html, text) => patch({ html, text: text.slice(0, 32000) })} /></div>
+      {preparedReply !== undefined
+        ? <textarea aria-label="Reply body" className="w-full rounded border bg-background p-2 text-base" rows={6} maxLength={32000} disabled={locked} value={draft.text} onChange={event => patch({ text: event.target.value })} />
+        : <div className={editorHost}><LazyMarkdownEditor format="html" editable={!locked} value={draft.html || ''} placeholder={forward ? 'Add a note (optional)…' : 'Write a message…'} fill={wide}
+        onChange={(html, text) => patch({ html, text: text.slice(0, 32000) })} /></div>}
     </> : isWhatsApp
       ? <div className={editorHost}><LazyMarkdownEditor format="markdown" editable={!locked} value={draft.text} placeholder="Write a message…" fill={wide} onChange={(text) => patch({ text: text.slice(0, 32000) })} /></div>
       : <textarea aria-label="Message text" className={cn('w-full rounded border bg-background p-2 text-sm', wide && 'md:min-h-0 md:flex-1 md:resize-none')} rows={5} maxLength={32000} disabled={locked} value={draft.text} onChange={(e) => patch({ text: e.target.value })} placeholder="Write a message…" />}

@@ -187,7 +187,7 @@ export interface PendingAction {
   actionId: string
   ts: string
   status: PendingActionStatus
-  handlerType: 'rule' | 'hook'
+  handlerType: 'rule' | 'hook' | 'question'
   handler: string
   event: string | null
   envelope: { event: string | null; payload: Record<string, unknown> }
@@ -298,7 +298,7 @@ export interface HookRun {
   origin: string
   depth: number
   batch: boolean
-  handlerType: 'hook' | 'rule' | 'dispatch'
+  handlerType: 'hook' | 'rule' | 'question' | 'dispatch'
   handler: string
   docIds: number[]
   /** The documents of `docIds` as they are now; one that is gone has its id alone. */

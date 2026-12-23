@@ -21,3 +21,4 @@ overrides:
   "semver@6": ^6.3.2
   "es-toolkit": ^1.53.1
   "eslint-plugin-react-hooks>zod": ^4.6.6
+  "@a2ui/markdown-it": 0.2.6

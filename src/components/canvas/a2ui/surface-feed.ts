@@ -10,7 +10,7 @@ import { canvasCatalog } from './canvas-catalog'
 
 const SURFACE_ID = 'surface'
 
-export interface SurfaceState {
+interface SurfaceState {
   surface: SurfaceModel<ReactCatalogComponent> | null
   error: string | null
 }
@@ -47,7 +47,8 @@ export class SurfaceFeed {
   /** Draws the surface for this config; JSON strings so an unchanged config costs nothing. */
   apply(components: string, data: string) {
     if (!this.#processor || (components === this.#components && data === this.#data)) return
-    const rebuild = components !== this.#components
+    const previous = this.#data
+    const rebuild = components !== this.#components || !!this.#state.error
     this.#components = components
     this.#data = data
     try {
@@ -57,7 +58,15 @@ export class SurfaceFeed {
         const list = JSON.parse(components) as unknown[]
         if (list.length) this.#send({ createSurface: { surfaceId: SURFACE_ID, catalogId: CANVAS_A2UI_CATALOG_ID, components: list, dataModel: JSON.parse(data) } })
       } else if (surfaces.has(SURFACE_ID)) {
-        this.#send({ updateDataModel: { surfaceId: SURFACE_ID, path: '/', value: JSON.parse(data) } })
+        // Only replace keys changed by the publisher. Form edits and live
+        // query results belong to the running surface.
+        const before = JSON.parse(previous)
+        const after = JSON.parse(data)
+        for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+          if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue
+          const path = '/' + key.replace(/~/g, '~0').replace(/\//g, '~1')
+          this.#send({ updateDataModel: { surfaceId: SURFACE_ID, path, value: after[key] ?? null } })
+        }
       }
       this.#set({ surface: surfaces.get(SURFACE_ID) ?? null, error: null })
     } catch (err) {

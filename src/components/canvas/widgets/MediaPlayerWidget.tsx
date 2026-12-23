@@ -129,7 +129,7 @@ function YouTubePlayer({ doc, autoplay }: { doc: Document; autoplay: boolean }) 
   return <YouTubeFrame videoId={videoId} title={getDocumentDisplayInfo(doc).title} autoplay={autoplay} />
 }
 
-export function MediaPlayerWidget({ config, canvas }: WidgetProps) {
+export function MediaPlayerWidget({ config, canvas }: Pick<WidgetProps, 'config' | 'canvas'>) {
   const ids = useMemo(() => pickedIds(config), [config])
   const { documents, isLoading, error } = useWidgetDocuments(canvas, ids, PLAYABLE)
   const tracks = useMemo(
@@ -178,11 +178,11 @@ export function MediaPlayerWidget({ config, canvas }: WidgetProps) {
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {tracks.length > 1 && (
-          <button type="button" aria-label="Previous" onClick={() => step(-1)} className="rounded p-1 hover:bg-accent"><SkipBack className="h-4 w-4" /></button>
+          <button type="button" aria-label="Previous" onClick={() => step(-1)} className="grid size-11 place-items-center rounded hover:bg-accent"><SkipBack className="h-4 w-4" /></button>
         )}
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{getDocumentDisplayInfo(current.doc).title}</span>
         {tracks.length > 1 && (
-          <button type="button" aria-label="Next" onClick={() => step(1)} className="rounded p-1 hover:bg-accent"><SkipForward className="h-4 w-4" /></button>
+          <button type="button" aria-label="Next" onClick={() => step(1)} className="grid size-11 place-items-center rounded hover:bg-accent"><SkipForward className="h-4 w-4" /></button>
         )}
       </div>
       {tracks.length > 1 && (
