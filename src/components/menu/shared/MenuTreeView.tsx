@@ -1,7 +1,7 @@
 import { selectTreeRange, topLevelTreeSelection } from '@/lib/tree-selection'
 import { useLongPressContextMenu } from '@/hooks/use-long-press-context-menu'
 /**
- * MenuTreeView — card-style tree for M2 panels.
+ * MenuTreeView — folder tree for M2 panels.
  * Supports full tree operations via context-menu: new folder (inline),
  * rename, remove, copy/cut/paste, lock/unlock layer, show layer content,
  * merge/subtract layers. Ctrl/⌘-click to multi-select source + targets.
@@ -126,7 +126,11 @@ type ClipboardMode = 'copy' | 'cut'
 type Clip = { mode: ClipboardMode; path: string; treeName: string }
 type LayerRef = { path: string; id: string }
 
-const TREE_BRANCH_GUTTER = 22
+const TREE_BRANCH_GUTTER = 18
+const treeRow = 'group relative flex min-h-10 max-md:min-h-11 items-center gap-2 px-2.5 py-1.5 cursor-pointer select-none text-sm transition-[background-color,box-shadow] duration-150 motion-reduce:transition-none before:absolute before:inset-y-0 before:left-0 before:w-[3px]'
+const raisedRow = 'z-[2] bg-card shadow-elevation-3 before:bg-primary'
+const idleRow = 'hover:z-[1] hover:bg-foreground/[0.04] hover:shadow-elevation-1 active:bg-foreground/10'
+
 // Accordion style (lib/tree-style): fixed row height so open parents can stack
 // as sticky headers at `depth * ACCORDION_ROW_H`. Capped — four stuck rows is
 // already 176px of a phone viewport.
@@ -500,7 +504,7 @@ function InlineCreateInput({ onConfirm, onCancel, placeholder = 'folder name…'
   }
 
   return (
-    <div className="flex min-h-11 items-center gap-2 rounded-(--card-radius) px-3 py-2.5 bg-card ring-1 ring-primary/50 shadow-elevation-3 text-sm font-medium">
+    <div className="flex min-h-11 items-center gap-2 px-3 py-2 bg-card ring-1 ring-inset ring-primary/50 text-sm font-medium">
       <ChevronRight className="w-4 h-4 opacity-0 shrink-0" />
       <input
         ref={inputRef}
@@ -790,11 +794,11 @@ function CardNode({
         className="pointer-events-none absolute top-0 w-px bg-border"
         style={{
           left: `-${TREE_BRANCH_GUTTER / 2}px`,
-          ...(isLast ? { height: '1.375rem' } : { bottom: 0 }),
+          ...(isLast ? { height: 'var(--tree-mid)' } : { bottom: 0 }),
         }}
       />
       <div
-        className="pointer-events-none absolute top-[1.375rem] h-px bg-border"
+        className="pointer-events-none absolute top-[var(--tree-mid)] h-px bg-border"
         style={{
           left: `-${TREE_BRANCH_GUTTER / 2}px`,
           width: `${TREE_BRANCH_GUTTER / 2}px`,
@@ -803,18 +807,17 @@ function CardNode({
 
       <div
         data-tree-path={path}
-      data-selected={selectedPaths.has(path) || undefined}
-      data-active={isSelected || undefined}
+        data-selected={selectedPaths.has(path) || undefined}
+        data-active={isSelected || undefined}
+        aria-current={selectedPath === path ? 'location' : undefined}
         className={cn(
-          'group relative flex min-h-11 items-center gap-2 rounded-(--card-radius) px-3 py-2.5 cursor-pointer transition-all select-none overflow-hidden',
-          'shadow-elevation-3 hover:shadow-elevation-4 text-sm',
-          'before:absolute before:left-0 before:top-0 before:bottom-0 before:w-1.5 before:transition-colors',
+          treeRow, 'overflow-hidden',
+          isSelected && raisedRow,
           isSource && 'ring-1 ring-info/40 bg-info/10 before:bg-info',
           isTarget && !isSource && 'ring-1 ring-warning/40 bg-warning/10 before:bg-warning',
-          !isSource && !isTarget && isSelected && !node.locked && 'bg-primary/[0.08] hover:bg-primary/[0.12] before:bg-primary',
-          !isSource && !isTarget && isSelected && node.locked && 'bg-warning/15 hover:bg-warning/20 before:bg-primary',
+          !isSource && !isTarget && isSelected && node.locked && 'bg-warning/15',
           !isSource && !isTarget && !isSelected && isPending && 'bg-primary/[0.03] before:bg-transparent',
-          !isSource && !isTarget && !isSelected && !isPending && !node.locked && 'bg-card hover:bg-primary/[0.04] before:bg-transparent',
+          !isSource && !isTarget && !isSelected && !isPending && !node.locked && idleRow,
           !isSource && !isTarget && !isSelected && node.locked && 'bg-warning/15 hover:bg-warning/20 before:bg-warning',
           dragOverPath === path && !readOnly && !isCopyDrag && 'ring-2 ring-info bg-info-subtle/50',
           dragOverPath === path && !readOnly && isCopyDrag && 'ring-2 ring-success bg-success-subtle/50',
@@ -834,12 +837,12 @@ function CardNode({
       >
         <button
           type="button"
-          className={cn('shrink-0 text-muted-foreground hover:text-foreground', !hasChildren && inlineCreateParent !== path && 'invisible')}
+          className={cn('shrink-0 -m-1 p-1 text-muted-foreground hover:text-foreground', !hasChildren && inlineCreateParent !== path && 'invisible')}
           aria-label={shouldExpand ? 'Collapse' : 'Expand'}
           aria-expanded={shouldExpand}
           onClick={e => { e.stopPropagation(); setExpanded(v => !v) }}
         >
-          {shouldExpand ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          <ChevronRight className={cn('size-4 transition-transform duration-150 motion-reduce:transition-none', shouldExpand && 'rotate-90')} />
         </button>
 
         {(() => {
@@ -872,7 +875,7 @@ function CardNode({
         })()}
 
         <span
-          className="flex-1 truncate font-medium"
+          className={cn('flex-1 truncate', isSelected ? 'font-semibold' : 'font-medium', onSelectedRoute && 'text-primary')}
           title={node.description || undefined}
         >
           {node.label || node.name}
@@ -906,7 +909,7 @@ function CardNode({
       </>)}
 
       {shouldExpand && (hasChildren || inlineCreateParent === path) && (
-        <div className={accordion ? undefined : 'ml-[22px] mt-2 mb-1 space-y-1.5'}>
+        <div style={accordion ? undefined : { marginLeft: TREE_BRANCH_GUTTER }}>
           {inlineCreateParent === path && (
             <InlineCreateInput
               onConfirm={name => onConfirmCreate(path, name)}
@@ -1403,7 +1406,7 @@ export function MenuTreeView({
   return (
     // Mobile: long names in deep trees widen the tree instead of truncating;
     // the M2 scroller pans it sideways (overflow-y-auto implies x auto).
-    <div data-menu-tree className="px-3 py-2 space-y-1.5 outline-none min-h-full max-md:w-max max-md:min-w-full" tabIndex={0} onKeyDown={handleTreeKeyDown}
+    <div data-menu-tree className="py-2 [--tree-mid:1.25rem] max-md:[--tree-mid:1.375rem] outline-none min-h-full max-md:w-max max-md:min-w-full" tabIndex={0} onKeyDown={handleTreeKeyDown}
       onContextMenu={e => {
         if (e.defaultPrevented || readOnly) return
         e.preventDefault()
@@ -1420,7 +1423,7 @@ export function MenuTreeView({
         </div>
       )}
       {!readOnly && (
-        <div className="flex items-center justify-end px-1 pb-0.5 text-[10px]">
+        <div className="flex items-center justify-end px-2 pb-1 text-[10px]">
           <button
             type="button"
             onClick={toggleCopyMode}
@@ -1471,10 +1474,10 @@ export function MenuTreeView({
       {/* Root "/" node — always shown, children indented below */}
       <div
         data-active={(selectedPath === '/' && !contentPath) || undefined}
+        aria-current={selectedPath === '/' && !contentPath ? 'location' : undefined}
         className={cn(
-          'group relative flex min-h-11 items-center gap-2 rounded-(--card-radius) px-3 py-2.5 cursor-pointer transition-all select-none',
-          'shadow-elevation-3 hover:shadow-elevation-4 text-sm',
-          selectedPath === '/' && !contentPath ? 'bg-primary/[0.06]' : 'bg-card hover:bg-primary/[0.04]',
+          treeRow,
+          selectedPath === '/' && !contentPath ? raisedRow : idleRow,
           dragOverPath === '/' && !readOnly && !isCopyDrag && 'ring-2 ring-info bg-info-subtle/50',
           dragOverPath === '/' && !readOnly && isCopyDrag && 'ring-2 ring-success bg-success-subtle/50',
         )}
@@ -1494,7 +1497,7 @@ export function MenuTreeView({
         }}
       >
         <ChevronDown className="w-4 h-4 shrink-0 text-muted-foreground" />
-        <span className="flex-1 font-medium truncate">
+        <span className={cn('flex-1 truncate', selectedPath === '/' && !contentPath ? 'font-semibold' : 'font-medium')}>
           / {rootLabel && <span className="text-muted-foreground font-normal">[{rootLabel}]</span>}
         </span>
         {!readOnly && onInsertPath && (
@@ -1513,7 +1516,7 @@ export function MenuTreeView({
       </div>
 
       {/* Children indented under root */}
-      <div className={accordion ? 'mt-1.5 border-t border-border/60' : 'ml-[22px] mt-1.5 space-y-1.5'}>
+      <div style={accordion ? undefined : { marginLeft: TREE_BRANCH_GUTTER }}>
         {inlineCreateParent === '/' && (
           <InlineCreateInput
             onConfirm={name => handleConfirmCreate('/', name)}

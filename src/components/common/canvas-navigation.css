@@ -1,4 +1,4 @@
-.canvas-navigation { flex-shrink: 0; min-width: 0; border-top: 2px solid var(--border); border-bottom: 1px solid var(--border); background: var(--background); }
+.canvas-navigation { container: address / inline-size; flex-shrink: 0; min-width: 0; border-top: 2px solid var(--border); border-bottom: 1px solid var(--border); background: var(--background); }
 .canvas-navigation.has-tabs { border-top: 0; }
 /* The strip belongs to the full sheet. The active tab shares the workspace
    colour with its divider, joining the tab to the canvas below. */
@@ -37,7 +37,7 @@
 .canvas-add-button > svg { position: relative; width: 18px; height: 18px; }
 .canvas-add-button:hover { background: transparent; color: var(--primary-foreground); }
 .canvas-add-button:hover::before { opacity: .85; }
-.canvas-filter-button[data-active="true"] { background: var(--accent); color: var(--foreground); }
+.canvas-split-button[aria-pressed="true"], .canvas-filter-button[data-active="true"] { background: var(--accent); color: var(--foreground); }
 .canvas-nav-dot { position: absolute; top: 7px; right: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
 .canvas-search-input { position: relative; display: flex; min-width: 0; flex: 1; align-items: center; }
 .canvas-search-input input { flex: 1; width: 100%; min-width: 0; height: 44px; padding: 0 10px; outline: none; background: transparent; font-size: 16px; }
@@ -67,9 +67,14 @@
 }
 
 .desk-sheet.surface-sheet {
-  border-radius: max(var(--sheet-radius), 12px);
+  border-radius: var(--panel-radius);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 9%, transparent), var(--shadow-elevation-3);
 }
 .desk-sheet:has([data-canvas-pane][data-focused="true"]) {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 38%, transparent), var(--shadow-elevation-4);
+}
+
+@container address (max-width: 26rem) {
+  .canvas-address-row { gap: 2px; padding-inline: 3px; }
+  .canvas-nav-button { flex-basis: 36px; width: 36px; }
 }

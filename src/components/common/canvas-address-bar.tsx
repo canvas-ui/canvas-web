@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, FolderTree, Search, SlidersHorizontal, Plus, X } from 'lucide-react'
+import { ArrowLeft, Columns2, FolderTree, Search, SlidersHorizontal, Plus, X } from 'lucide-react'
 import { Icon } from '@iconify/react'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { DEFAULT_WORKSPACE_ICON } from '@/lib/layer-style'
@@ -27,6 +27,7 @@ export interface CanvasAddressBarProps {
   onNavigatePath?: (path: string) => void
   onDocument?: () => void
   onSection?: () => void
+  splitView?: { active: boolean; toggle: () => void }
   onFilter?: () => void
   filtersActive?: boolean
   filtersOpen?: boolean
@@ -38,7 +39,7 @@ export interface CanvasAddressBarProps {
   actions?: ReactNode
 }
 
-export function CanvasAddressBar({ workspace, workspaceIcon, tree, path, document: documentTitle, section, onBack, onBrowseWorkspaces, onBrowseTree, onNavigatePath, onDocument, onSection, onFilter, filtersActive, filtersOpen, onAdd, search, onDraftChange, tabs, accentColor, actions }: CanvasAddressBarProps) {
+export function CanvasAddressBar({ workspace, workspaceIcon, tree, path, document: documentTitle, section, onBack, onBrowseWorkspaces, onBrowseTree, onNavigatePath, onDocument, onSection, splitView, onFilter, filtersActive, filtersOpen, onAdd, search, onDraftChange, tabs, accentColor, actions }: CanvasAddressBarProps) {
   const mobile = useIsMobile()
   const [searching, setSearching] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -90,6 +91,9 @@ export function CanvasAddressBar({ workspace, workspaceIcon, tree, path, documen
           <Search size={17} />{search.queries.length > 0 && <span className="canvas-nav-dot" />}
         </button>}
       </div>
+      {splitView && !mobile && <button type="button" className="canvas-nav-button canvas-split-button"
+        aria-label="Split view" aria-pressed={splitView.active} title={splitView.active ? 'Single view' : 'Split view'}
+        onClick={splitView.toggle}><Columns2 size={19} /></button>}
       {onFilter && <button type="button" className="canvas-nav-button canvas-filter-button" onClick={onFilter} aria-label={filtersActive ? 'Filters active' : 'Filters'} aria-expanded={!!filtersOpen} data-active={!!filtersActive} title={filtersActive ? 'Filters active' : 'Filters'}><SlidersHorizontal size={19} />{filtersActive && <span className="canvas-nav-dot" />}</button>}
       {onAdd && <button type="button" className="canvas-nav-button canvas-add-button" onClick={onAdd} aria-label="Add here" title="Add here"><Plus size={21} /></button>}
       {actions}

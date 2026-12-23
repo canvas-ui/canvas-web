@@ -133,6 +133,7 @@ interface DocumentListProps {
   // and documents as separate primitives on purpose, so the list composes them
   // here, exactly like the WebDAV/FUSE renderers do. Hidden while a local
   // search query is typed (folders are not searched).
+  folderActions?: React.ReactNode
   folders?: FolderEntry[]
   // Navigate the content area to a folder (also used by the ".." parent row).
   onOpenFolder?: (path: string) => void
@@ -1090,7 +1091,7 @@ function DocumentGroupHeader({ label, count, collapsed, allSelected, someSelecte
   )
 }
 
-export function DocumentList({ readingPane = false, externalSearchQuery, toolbarActions, documents, isLoading, contextPath, treeName, workspaceId, totalCount, onRemoveDocument, onDeleteDocument, onDestroyDocument, onRemoveDocuments, onDeleteDocuments, onDestroyDocuments, onCopyDocuments, onCutDocuments, onPasteDocuments, onImportDocuments, splitControls, onSelectionChange, pastedDocumentIds, viewMode = 'card', allowViewToggle = false, activeContextUrl, currentContextUrl, currentPage = 1, pageSize = 50, onPageChange, onPageSizeChange, onPurgeDocuments, disablePurgeDocuments = false, backendSearchQueries = [], onBackendSearch, onRemoveBackendQuery, serverSort, onServerSortChange, scope = 'path', onScopeChange, canSaveChanges = false, isSavingChanges = false, onSaveChanges, linkTree, folders, onOpenFolder }: DocumentListProps) {
+export function DocumentList({ readingPane = false, externalSearchQuery, toolbarActions, documents, isLoading, contextPath, treeName, workspaceId, totalCount, onRemoveDocument, onDeleteDocument, onDestroyDocument, onRemoveDocuments, onDeleteDocuments, onDestroyDocuments, onCopyDocuments, onCutDocuments, onPasteDocuments, onImportDocuments, splitControls, onSelectionChange, pastedDocumentIds, viewMode = 'card', allowViewToggle = false, activeContextUrl, currentContextUrl, currentPage = 1, pageSize = 50, onPageChange, onPageSizeChange, onPurgeDocuments, disablePurgeDocuments = false, backendSearchQueries = [], onBackendSearch, onRemoveBackendQuery, serverSort, onServerSortChange, scope = 'path', onScopeChange, canSaveChanges = false, isSavingChanges = false, onSaveChanges, linkTree, folderActions, folders, onOpenFolder }: DocumentListProps) {
   const contentWindow = useContentWindow()
   const tileStyle = useTileStyle()
   // View switcher (table/tile/card). Only active when allowViewToggle; the
@@ -1441,7 +1442,6 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     return [...folders].sort((a, b) => Number(Boolean(b.isParent)) - Number(Boolean(a.isParent))
       || (a.label || a.name).localeCompare(b.label || b.name, undefined, { numeric: true, sensitivity: 'base' }) * direction)
   }, [folders, deferredQuery, serverSort?.order])
-  const hasFolders = visibleFolders.length > 0
   // Folder right-click menu — directory-type trees of a workspace only.
   const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; path: string } | null>(null)
   const onFolderMenu = useMemo<FolderMenuHandler | undefined>(() => (
@@ -1449,7 +1449,9 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
       ? (path, e) => setFolderMenu({ x: e.clientX, y: e.clientY, path })
       : undefined
   ), [workspaceId, treeName, onOpenFolder])
-  const folderStripProps = { folders: visibleFolders, onOpen: onOpenFolder, onMenu: onFolderMenu, onPasteDocuments, contextPath, treeName, workspaceId }
+  const parentFolder = folderActions && visibleFolders[0]?.isParent ? visibleFolders[0] : null
+  const listedFolders = parentFolder ? visibleFolders.slice(1) : visibleFolders
+  const folderStripProps = { folders: listedFolders, onOpen: onOpenFolder, onMenu: onFolderMenu, onPasteDocuments, contextPath, treeName, workspaceId }
 
   // Column sort for the table view
   const sortAccessors = useMemo(() => ({
@@ -2274,14 +2276,18 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         )}
       </div>
 
+      {folderActions && <div role="group" aria-label="Folder actions" className="mb-2 flex shrink-0 flex-wrap items-center gap-1">
+        {parentFolder && <FolderChip folder={parentFolder} {...folderStripProps} />}
+        {folderActions}
+      </div>}
       <DocumentSelectionArea scope={JSON.stringify([selectionScope, view, visibleSelectionOrder])}
         selected={selectedDocuments} onSelectionChange={handleRectangleSelection} onContextMenu={handleEmptyAreaRightClick}>
-      {filteredDocuments.length === 0 && !hasFolders ? (
+      {filteredDocuments.length === 0 && !listedFolders.length ? (
         <div className="min-h-full flex items-center justify-center">
           <div className="text-center space-y-2">
             <File className="h-12 w-12 text-muted-foreground/50 mx-auto" />
             <p className="text-sm text-muted-foreground">
-              {searchQuery ? 'No documents match your search' : 'No documents found in this context'}
+              {searchQuery ? 'No documents match your search' : folderActions ? 'No documents in this folder' : 'No documents found in this context'}
             </p>
             <p className="text-xs text-muted-foreground">
               {searchQuery ? (
@@ -2348,7 +2354,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visibleFolders.map((folder) => (
+              {listedFolders.map((folder) => (
                 <FolderTableRow key={folder.path} folder={folder} onOpen={onOpenFolder} onMenu={onFolderMenu} onPasteDocuments={onPasteDocuments} contextPath={contextPath} treeName={treeName} workspaceId={workspaceId} />
               ))}
               {sortedDocuments.map((document) => (

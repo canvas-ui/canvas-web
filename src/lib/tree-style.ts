@@ -1,6 +1,6 @@
 // Tree rendering style — an Appearance setting, device-local like the layout.
 //
-//   cards             nested cards with connector lines; every level indents
+//   cards             flat rows with connector lines; every level indents
 //                     (the default)
 //   accordion-mobile  EXPERIMENT: accordion on phones, cards elsewhere
 //   accordion         EXPERIMENT: accordion everywhere
@@ -13,14 +13,14 @@
 import { useSyncExternalStore } from 'react'
 import { useIsMobile } from '@/hooks/use-mobile'
 
-export type TreeStyle = 'cards' | 'accordion-mobile' | 'accordion'
+type TreeStyle = 'cards' | 'accordion-mobile' | 'accordion'
 
 export const TREE_STYLE_OPTIONS: Array<{ id: TreeStyle; name: string; description: string }> = [
-  { id: 'cards', name: 'Cards', description: 'Nested cards with connector lines. Each level indents.' },
+  { id: 'cards', name: 'Indented', description: 'Branch lines connect folders. Selected rows appear raised.' },
   {
     id: 'accordion-mobile',
     name: 'Accordion on phones (beta)',
-    description: 'Experimental. Full-width accordion rows on a phone, cards on wider screens.',
+    description: 'Experimental. Full-width accordion rows on a phone, indented rows on wider screens.',
   },
   {
     id: 'accordion',
@@ -45,7 +45,7 @@ function read(): TreeStyle {
 let current: TreeStyle = read()
 const listeners = new Set<() => void>()
 
-export function loadTreeStyle(): TreeStyle {
+function loadTreeStyle(): TreeStyle {
   return current
 }
 

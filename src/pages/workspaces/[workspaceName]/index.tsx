@@ -1377,11 +1377,31 @@ function WorkspaceContent() {
       className="min-h-10 rounded-md border px-2 text-xs">{isStartingWorkspace ? 'Starting…' : 'Start'}</button>}
   </> : undefined;
 
+  const splitView = simplified && !isLayerView ? {
+    active: !!sidePane,
+    toggle: () => {
+      setSidePane(sidePane ? null : { treeName: isBackendsPath ? 'directory' : 'backends', path: '/' });
+      setFocusedPane('left');
+    },
+  } : undefined;
+  const folder = selectedPath === '/' ? tree : selectedNode;
+  const folderActions = simplified && workspaceName && !isLayerView && !isBackendsPath && folder && (
+    <SimplifiedFolderBar
+      key={`${workspaceName}/${selectedTreeName}/${selectedPath}`}
+      workspace={workspaceName} tree={selectedTreeName} path={selectedPath}
+      folder={folder}
+      onNavigate={path => navigate(buildWorkspaceUrl(workspaceName, path, selectedTreeName))}
+      onNewCanvas={() => setCreateCanvas({ parentPath: selectedPath, captureView: false })}
+    />
+  );
+
   const currentCanvas = backendTrashLocation(selectedTreeName, selectedPath) ? (
     selectedPath === '/Trash' ? <div className="h-full overflow-auto p-4"><TrashPanel workspaceName={workspaceName || workspace.id} /></div> : <BackendTrashBrowser key={workspaceName} workspace={workspaceName || workspace.id} path={selectedPath}
       onNavigate={path => navigate(buildWorkspaceUrl(workspaceName!, path, 'backends'))} />
   ) : (
     <DefaultCanvas
+      splitView={splitView}
+      folderActions={folderActions}
       navigationTabs={navigationTabs}
       navigationActions={navigationActions}
       onBack={goBack}
@@ -1511,6 +1531,7 @@ function WorkspaceContent() {
         <ManifestSnapshotIndicator key={`manifest:${workspace.id}`} workspaceId={workspace.id} workspaceName={workspace.label || workspace.name} />
       </div>
       {backendTrashLocation(selectedTreeName, selectedPath) && <CanvasAddressBar
+        splitView={splitView}
         workspace={workspace.label || workspace.name} workspaceIcon={workspace.icon} tree={selectedTreeName} path={selectedPath}
         onBack={goBack} onBrowseTree={() => openM2Drawer('workspaces', 'detail', workspaceName || workspace.id)}
         onBrowseWorkspaces={() => openM1Drawer('workspaces')}
@@ -1568,21 +1589,6 @@ function WorkspaceContent() {
             </form>
           </FormPanel>
         </div>
-      )}
-
-      {simplified && workspaceName && !isLayerView && (
-        <SimplifiedFolderBar
-          key={`${workspaceName}/${selectedTreeName}/${selectedPath}`}
-          workspace={workspaceName} tree={selectedTreeName} path={selectedPath}
-          folder={selectedPath === '/' ? tree : selectedNode}
-          onNavigate={path => navigate(buildWorkspaceUrl(workspaceName, path, selectedTreeName))}
-          onNewCanvas={() => setCreateCanvas({ parentPath: selectedPath, captureView: false })}
-          split={!!sidePane}
-          onSplit={() => {
-            setSidePane(sidePane ? null : { treeName: isBackendsPath ? 'directory' : 'backends', path: '/' });
-            setFocusedPane('left');
-          }}
-        />
       )}
 
       {/* Canvas — dual-pane is pure local focus; the left pane stays URL-bound,

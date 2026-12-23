@@ -23,6 +23,8 @@ export interface CanvasInfo {
 }
 
 interface DefaultCanvasProps {
+  folderActions?: ReactNode
+  splitView?: { active: boolean; toggle: () => void }
   navigationTabs?: ReactNode
   frameContent?: boolean
   navigationActions?: ReactNode
@@ -101,7 +103,7 @@ interface DefaultCanvasProps {
 }
 
 export function DefaultCanvas({
-  navigationTabs, navigationActions, onBack, accentColor, frameContent = true,
+  folderActions, splitView, navigationTabs, navigationActions, onBack, accentColor, frameContent = true,
   urlType,
   urlDisplay,
   contextPath,
@@ -193,6 +195,7 @@ export function DefaultCanvas({
         section={sideView.location ? `document/${sideView.location.documentId}/${sideView.location.section}` : undefined}
         onSection={sideView.location ? () => sideView.update?.({ section: 'view' }) : undefined}
         onBrowseWorkspaces={onBrowseWorkspaces} onBrowseTree={onBrowseTree} onNavigatePath={onNavigatePath}
+        splitView={splitView}
         onFilter={() => toggleView('tools')} filtersActive={hasActiveFilters}
         filtersOpen={toolbox.t1Open && toolbox.t1View === 'tools'} onAdd={event => openAddPicker({ modal: event.shiftKey, fresh: true })}
         search={onBackendSearch || !children ? { workspaceId, queries: backendSearchQueries || [], onSearch: onBackendSearch ?? setDraft, localOnly: !onBackendSearch, onRemoveQuery: onRemoveBackendQuery, scope, onScopeChange } : undefined}
@@ -286,6 +289,7 @@ export function DefaultCanvas({
           (context menu, marquee, drop target); other views keep block flow. */}
       <div className={`flex-1 min-h-0 overflow-y-auto${children ? '' : ' flex flex-col'}`}>
         {contentBanner}
+        {children && folderActions && <div className="flex flex-wrap items-center gap-1 px-3 py-2">{folderActions}</div>}
         {/* ⚠️ `children ||` means ANY children replace the document list — and an
             array of children is truthy even when every element is false. Never
             add a second child here to show something ALONGSIDE the list; use
@@ -293,6 +297,7 @@ export function DefaultCanvas({
         {children || (
         <DocumentList
           readingPane
+          folderActions={folderActions}
           key={documentSchema ?? 'documents'}
           externalSearchQuery={draft}
           toolbarActions={listActions}
