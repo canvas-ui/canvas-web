@@ -1,6 +1,9 @@
 import { useLayoutMode } from '@/lib/layout-mode';
 import { SimplifiedFolderBar } from '@/components/workspace/simplified-folder-bar';
-import { ArrowLeftRight, Link2 } from 'lucide-react';
+import { Folder, HardDrive, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { SplitHost } from '@/components/shell/split-host';
+import { splitPermissions, type SplitControls } from '@/lib/split-shortcuts';
 import { usePublishAgentView } from '@/hooks/usePublishAgentView';
 import { buildAgentViewContext } from '@/lib/agent-view-context';
 import { useContentWindow } from '@/components/common/content-window-context';
@@ -13,7 +16,7 @@ import { backendTrashLocation } from '@/lib/backend-trash';
 import { WorkspaceContentGate } from '@/components/workspace/workspace-content-gate';
 import { StorageScanIndicator } from '@/components/notifications/StorageScanIndicator';
 import { ManifestSnapshotIndicator } from '@/components/notifications/ManifestSnapshotIndicator';
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import type { FolderEntry } from '@/components/common/document-list';
 import { folderEntriesForPath } from '@/lib/tree-folders';
@@ -251,9 +254,8 @@ function WorkspaceContent() {
   const sidePaneRef = useRef<WorkspaceSidePane | null>(null);
   useEffect(() => { sidePaneRef.current = sidePane; }, [sidePane]);
   const [focusedPane, setFocusedPane] = useState<FocusedPane>('left');
-  const [leftSelection, setLeftSelection] = useState<number[]>([]);
+  const splitHost = useContext(SplitHost);
   const { openM1Drawer, openM2Drawer, goBack } = useMenu();
-  const [rightSelection, setRightSelection] = useState<number[]>([]);
   const selectedNode = useMemo(() => {
     if (!tree || selectedPath === '/' || isLayerView) return null;
     const segments = selectedPath.split('/').filter(Boolean);
@@ -308,9 +310,9 @@ function WorkspaceContent() {
     layerId: isLayerView ? selectedLayerId : undefined, unfiledOnly,
   }, { ...toolboxState.filters, features: { ...toolboxState.filters.features, allOf: viewAllOf } }, toolboxState.geoSelection, serverSearchQueries));
 
-  const selectContentView = (id: string) => { const view = contentViews.find(view => view.id === id); if (view) contentWindow?.selectView(view); setCurrentPage(1); setLeftSelection([]); setViewsState({ key: viewsKey, views: contentViews, activeId: id }); };
+  const selectContentView = (id: string) => { const view = contentViews.find(view => view.id === id); if (view) contentWindow?.selectView(view); setCurrentPage(1); setViewsState({ key: viewsKey, views: contentViews, activeId: id }); };
   const saveContentViews = (views: ContentView[], nextActiveId?: string) => {
-    if (nextActiveId && nextActiveId !== activeContentViewId) { setCurrentPage(1); setLeftSelection([]); }
+    if (nextActiveId && nextActiveId !== activeContentViewId) { setCurrentPage(1); }
     const nextView = views.find(view => view.id === (nextActiveId ?? activeContentViewId));
     if (nextView) contentWindow?.selectView(nextView);
     setViewsState({ key: viewsKey, views, activeId: nextActiveId ?? activeContentViewId });
@@ -1306,58 +1308,45 @@ function WorkspaceContent() {
     }
   };
 
-  // Midnight-Commander transfer: move the focused pane's selection into the
-  // other pane's path/tree in one keystroke (F5 = copy/link, F6 = move).
-  const transferBetweenPanes = useCallback(async (move: boolean) => {
+  // Link existing document IDs first. Storage is a source only and its
+  // physical placements must never be removed by a pane transfer.
+  function controlsFor(side: FocusedPane): SplitControls | undefined {
     if (!workspaceName || !sidePane) return;
-    const left: WorkspaceSidePane = { treeName: selectedTreeName, path: selectedPath };
-    const source = focusedPane === 'left' ? left : sidePane;
-    const target = focusedPane === 'left' ? sidePane : left;
-    if (target.treeName === 'backends' || (move && source.treeName === 'backends')) {
-      showToast({ title: 'Link from Storage to a folder', description: 'Select files in Storage, then link them to the other pane.' });
-      return;
-    }
-    if (source.treeName === target.treeName && source.path === target.path) {
-      showToast({ title: 'Choose a different destination folder' });
-      return;
-    }
-    const ids = focusedPane === 'left' ? leftSelection : rightSelection;
-    if (ids.length === 0) {
-      showToast({ title: 'Nothing selected', description: 'Tick documents in the focused pane first.' });
-      return;
-    }
-    const targetType: 'context' | 'directory' = focusedPane === 'left' ? sideTreeType : selectedTreeType;
-    const progress = showProgress({ title: move ? 'Moving…' : 'Copying…', description: `${ids.length} document(s) → "${target.path}"` });
-    try {
-      const ok = await pasteDocumentsToWorkspacePath(workspaceName, target.path, ids, target.treeName, targetType);
-      if (!ok) { progress.done(); return; }
-      invalidateDocumentCache(workspaceName, target.treeName, target.path);
-      if (move) {
-        const sourceType: 'context' | 'directory' = focusedPane === 'left' ? selectedTreeType : sideTreeType;
-        await removeWorkspaceDocuments(workspaceName, ids, source.path, [], source.treeName, sourceType);
-        invalidateDocumentCache(workspaceName, source.treeName, source.path);
-      }
-      [source, target].forEach(p => window.dispatchEvent(new CustomEvent('workspace:documents:refresh', {
-        detail: { workspaceName, path: p.path, treeName: p.treeName },
-      })));
-      progress.done({ title: move ? 'Moved' : 'Copied', description: `${ids.length} document(s) → "${target.path}"` });
-    } catch (err) {
-      progress.fail({ title: 'Error', description: err instanceof Error ? err.message : 'Transfer failed', variant: 'destructive' });
-    }
-  }, [workspaceName, sidePane, focusedPane, selectedTreeName, selectedTreeType, sideTreeType, selectedPath, leftSelection, rightSelection, showToast, showProgress]);
-
-  useEffect(() => {
-    if (!sidePane) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'F5' && e.key !== 'F6') return;
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
-      e.preventDefault();
-      transferBetweenPanes(e.key === 'F6');
+    const left = { treeName: selectedTreeName, path: selectedPath };
+    const source = side === 'left' ? left : sidePane;
+    const target = side === 'left' ? sidePane : left;
+    const permissions = splitPermissions(source, target);
+    return {
+      ...permissions,
+      direction: side === 'left' ? 'right' : 'left',
+      destination: target.treeName + ':' + target.path,
+      async transfer(ids, move) {
+        if (!ids.length || !(move ? permissions.canMove : permissions.canLink)) return false;
+        const targetType: 'context' | 'directory' = side === 'left' ? sideTreeType : selectedTreeType;
+        const folder = target.path === '/' ? target.treeName === 'directory' ? 'Folders' : target.treeName : target.path;
+        const description = `${ids.length} ${ids.length === 1 ? 'document' : 'documents'} → ${folder}`;
+        const progress = showProgress({ title: move ? 'Moving…' : 'Linking…', description });
+        try {
+          const ok = await pasteDocumentsToWorkspacePath(workspaceName, target.path, ids, target.treeName, targetType);
+          if (!ok) { progress.done(); return false; }
+          invalidateDocumentCache(workspaceName, target.treeName, target.path);
+          if (move) {
+            const sourceType: 'context' | 'directory' = side === 'left' ? selectedTreeType : sideTreeType;
+            await removeWorkspaceDocuments(workspaceName, ids, source.path, [], source.treeName, sourceType);
+            invalidateDocumentCache(workspaceName, source.treeName, source.path);
+          }
+          [source, target].forEach(p => window.dispatchEvent(new CustomEvent('workspace:documents:refresh', {
+            detail: { workspaceName, path: p.path, treeName: p.treeName },
+          })));
+          progress.done({ title: move ? 'Moved' : 'Linked', description });
+          return true;
+        } catch (err) {
+          progress.fail({ title: 'Error', description: err instanceof Error ? err.message : 'Transfer failed', variant: 'destructive' });
+          return false;
+        }
+      },
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sidePane, transferBetweenPanes]);
+  }
 
   if (isLoadingWorkspace) {
     return (
@@ -1423,7 +1412,8 @@ function WorkspaceContent() {
       onCutDocuments={handleCutDocuments}
       onPasteDocuments={handlePasteDocuments}
       onImportDocuments={isBackendsPath ? undefined : handleImportDocuments}
-      onSelectionChange={setLeftSelection}
+      frameContent={!simplified}
+      splitControls={controlsFor('left')}
       onBrowseTree={() => openM2Drawer('workspaces', 'detail', workspaceName ?? null)}
       onBrowseWorkspaces={() => openM1Drawer('workspaces')}
       onNavigatePath={(path) => navigate(buildWorkspaceUrl(workspaceName!, path, selectedTreeName))}
@@ -1491,6 +1481,26 @@ function WorkspaceContent() {
         />
       ) : null}
     </DefaultCanvas>
+  );
+
+  const rightSheet = sidePane && workspaceName && (
+    <SideWorkspaceCanvas
+      workspaceName={workspaceName}
+      workspaceLabel={workspace.label || workspace.name}
+      workspaceIcon={workspace.icon}
+      pane={sidePane}
+      treeType={sideTreeType}
+      isFocused={focusedPane === 'right'}
+      onFocus={() => setFocusedPane('right')}
+      splitControls={controlsFor('right')}
+      detached={!!splitHost}
+      onSwitchTree={simplified ? treeName => setSidePane({ treeName, path: '/' }) : undefined}
+      onNavigate={(path) => setSidePane(prev => (prev ? { ...prev, path, viewId: undefined } : prev))}
+      onClose={() => {
+        setSidePane(null);
+        setFocusedPane('left');
+      }}
+    />
   );
 
   return (
@@ -1571,22 +1581,8 @@ function WorkspaceContent() {
           onSplit={() => {
             setSidePane(sidePane ? null : { treeName: isBackendsPath ? 'directory' : 'backends', path: '/' });
             setFocusedPane('left');
-            setRightSelection([]);
           }}
-        >
-          {sidePane && (focusedPane === 'left' ? sidePane.treeName : selectedTreeName) !== 'backends' && (focusedPane === 'left' ? leftSelection : rightSelection).length > 0 && (
-            <>
-              <button type="button" className="flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-accent" onClick={() => transferBetweenPanes(false)}>
-                <Link2 className="size-4" /> Link {focusedPane === 'left' ? 'right' : 'left'}
-              </button>
-              {sidePane.treeName !== 'backends' && !isBackendsPath && (
-                <button type="button" className="flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-accent" onClick={() => transferBetweenPanes(true)}>
-                  <ArrowLeftRight className="size-4" /> Move {focusedPane === 'left' ? 'right' : 'left'}
-                </button>
-              )}
-            </>
-          )}
-        </SimplifiedFolderBar>
+        />
       )}
 
       {/* Canvas — dual-pane is pure local focus; the left pane stays URL-bound,
@@ -1596,33 +1592,17 @@ function WorkspaceContent() {
       <div data-canvas-panes className="flex-1 min-h-0 flex gap-2">
         <div
           data-canvas-pane
+          data-focused={!!sidePane && focusedPane === 'left'}
           className={cn(
             'flex-1 min-w-0 bg-background overflow-hidden',
-            sidePane && (focusedPane === 'left' ? 'ring-2 ring-primary' : 'ring-1 ring-primary/20'),
+            sidePane && !splitHost && (focusedPane === 'left' ? 'ring-2 ring-primary' : 'ring-1 ring-primary/20'),
           )}
           onPointerDownCapture={() => setFocusedPane('left')}
           onFocusCapture={() => setFocusedPane('left')}
         >
           {currentCanvas}
         </div>
-        {sidePane && workspaceName && (
-          <SideWorkspaceCanvas
-            workspaceName={workspaceName}
-            workspaceLabel={workspace.label || workspace.name}
-            workspaceIcon={workspace.icon}
-            pane={sidePane}
-            treeType={sideTreeType}
-            isFocused={focusedPane === 'right'}
-            onFocus={() => setFocusedPane('right')}
-            onSelectionChange={setRightSelection}
-            onNavigate={(path) => setSidePane(prev => (prev ? { ...prev, path, viewId: undefined } : prev))}
-            onClose={() => {
-              setSidePane(null);
-              setFocusedPane('left');
-              setRightSelection([]);
-            }}
-          />
-        )}
+        {rightSheet && (splitHost ? createPortal(rightSheet, splitHost) : rightSheet)}
       </div>
 
     </WorkspaceAreaMenu>
@@ -1647,7 +1627,9 @@ function SideWorkspaceCanvas({
   treeType,
   isFocused = false,
   onFocus,
-  onSelectionChange,
+  splitControls,
+  detached,
+  onSwitchTree,
   onNavigate,
   onClose,
 }: {
@@ -1658,7 +1640,9 @@ function SideWorkspaceCanvas({
   treeType: 'context' | 'directory';
   isFocused?: boolean;
   onFocus: () => void;
-  onSelectionChange?: (documentIds: number[]) => void;
+  splitControls?: SplitControls;
+  detached: boolean;
+  onSwitchTree?: (tree: string) => void;
   // Folder rows re-point the pane at another path of the same tree.
   onNavigate?: (path: string) => void;
   onClose?: () => void;
@@ -1682,11 +1666,22 @@ function SideWorkspaceCanvas({
   const urlDisplay = `${workspaceName}://${pane.path === '/' ? '' : pane.path.replace(/^\//, '')}`;
 
   const documentSchema = contentViewSchema(paneView);
+  const request = useRef(0);
+  const scope = JSON.stringify([workspaceName, pane.treeName, pane.path, documentSchema]);
+  const [previousScope, setPreviousScope] = useState(scope);
+  if (scope !== previousScope) {
+    setPreviousScope(scope);
+    setCurrentPage(1);
+    setDocuments([]);
+    setTotalCount(0);
+  }
   const fetchPaneDocuments = useCallback(async () => {
+    const seq = ++request.current;
     if (backendTrashLocation(pane.treeName, pane.path)) { setDocuments([]); setTotalCount(0); setIsLoading(false); return; }
     const cacheKey = documentKey(workspaceName, pane.treeName, pane.path, currentPage, pageSize, '', documentSchema ?? '');
     const cached = documentCache.get(cacheKey);
     if (cached) {
+      setIsLoading(false);
       setDocuments(cached.documents);
       setTotalCount(cached.totalCount);
       return;
@@ -1699,17 +1694,19 @@ function SideWorkspaceCanvas({
         treeName: pane.treeName,
         treeType,
       });
+      if (seq !== request.current) return;
       const nextDocuments = (response.payload as Document[]) || [];
       const nextTotalCount = response.totalCount || response.count || 0;
       setDocuments(nextDocuments);
       setTotalCount(nextTotalCount);
       documentCache.set(cacheKey, { documents: nextDocuments, totalCount: nextTotalCount });
     } catch (err) {
+      if (seq !== request.current) return;
       showToast({ title: 'Error', description: err instanceof Error ? err.message : 'Failed to fetch side pane documents', variant: 'destructive' });
       setDocuments([]);
       setTotalCount(0);
     } finally {
-      setIsLoading(false);
+      if (seq === request.current) setIsLoading(false);
     }
   }, [workspaceName, pane.path, pane.treeName, treeType, pageSize, currentPage, showToast, documentSchema]);
 
@@ -1742,8 +1739,11 @@ function SideWorkspaceCanvas({
   }, [workspaceName, pane.treeName]);
 
   useEffect(() => {
-    const run = () => fetchPaneDocuments();
-    void run();
+    const pending = request.current;
+    queueMicrotask(() => {
+      if (request.current === pending) void fetchPaneDocuments();
+    });
+    return () => { request.current += 1; };
   }, [fetchPaneDocuments]);
 
   useEffect(() => {
@@ -1830,25 +1830,36 @@ function SideWorkspaceCanvas({
   }, [workspaceName, refreshPane, showProgress]);
 
   return (
-    <div
+    <div data-canvas-pane data-focused={isFocused}
       className={cn(
-        'relative flex-1 min-w-0 rounded-(--sheet-radius) border bg-background overflow-hidden',
-        isFocused ? 'ring-2 ring-primary' : 'ring-1 ring-primary/20',
+        'relative flex flex-col flex-1 min-w-0 overflow-hidden bg-background',
+        !detached && 'rounded-(--sheet-radius) border',
+        !detached && isFocused && 'ring-2 ring-inset ring-primary',
       )}
       onPointerDownCapture={onFocus}
       onFocusCapture={onFocus}
     >
-      {onClose && (
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-2 top-2 z-10 px-2 py-1 text-xs rounded-md border bg-background/90 hover:bg-accent"
-        >
-          Close
-        </button>
-      )}
-      {backendTrashLocation(pane.treeName, pane.path) ? pane.path === '/Trash' ? <div className="h-full overflow-auto p-4"><TrashPanel workspaceName={workspaceName} /></div> : <BackendTrashBrowser workspace={workspaceName} path={pane.path} onNavigate={onNavigate || (() => {})} /> : <DefaultCanvas
+      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs font-medium">
+        {onSwitchTree && ['directory', 'backends'].includes(pane.treeName) ? (
+          <div className="flex items-center gap-1 rounded-lg bg-muted p-0.5" role="group" aria-label="Right pane location">
+            {(['directory', 'backends'] as const).map(name => (
+              <button key={name} type="button" aria-pressed={name === pane.treeName}
+                onClick={() => { if (name !== pane.treeName) onSwitchTree(name); }}
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm">
+                {name === 'directory' ? <Folder className="size-4" /> : <HardDrive className="size-4" />}
+                {name === 'directory' ? 'Folders' : 'Storage'}
+              </button>
+            ))}
+          </div>
+        ) : <span className="truncate">{paneView?.name || pane.treeName}</span>}
+        <span className="flex-1" />
+        {onClose && <button type="button" onClick={onClose} aria-label="Close split view" title="Close split view"
+          className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><X className="size-4" /></button>}
+      </div>
+      <div className="min-h-0 flex-1">
+        {backendTrashLocation(pane.treeName, pane.path) ? pane.path === '/Trash' ? <div className="h-full overflow-auto p-4"><TrashPanel workspaceName={workspaceName} /></div> : <BackendTrashBrowser workspace={workspaceName} path={pane.path} onNavigate={onNavigate || (() => {})} /> : <DefaultCanvas
         frameContent={false}
+        onBack={pane.path !== '/' ? () => onNavigate?.(pane.path.slice(0, pane.path.lastIndexOf('/')) || '/') : undefined}
         onBrowseWorkspaces={() => openM1Drawer('workspaces')}
         onBrowseTree={() => openM2Drawer('workspaces', 'detail', workspaceName)}
         urlType={isCanvas ? 'canvas' : (treeType === 'directory' ? pane.treeName : 'context')}
@@ -1875,7 +1886,7 @@ function SideWorkspaceCanvas({
         onCopyDocuments={(documentIds) => setDocumentClipboard({ workspaceName, documentIds, operation: 'copy', sourcePath: pane.path, sourceTreeName: pane.treeName })}
         onCutDocuments={(documentIds) => setDocumentClipboard({ workspaceName, documentIds, operation: 'cut', sourcePath: pane.path, sourceTreeName: pane.treeName })}
         onPasteDocuments={pastePaneDocuments}
-        onSelectionChange={onSelectionChange}
+        splitControls={splitControls}
         pastedDocumentIds={clipboard?.documentIds}
         linkTree={tree}
         folders={paneFolders}
@@ -1904,6 +1915,7 @@ function SideWorkspaceCanvas({
           />
         ) : null}
       </DefaultCanvas>}
+      </div>
     </div>
   );
 }

@@ -1296,25 +1296,6 @@ export function MenuTreeView({
     }
   }, [clipboard, onMovePath, onCopyPath, treeName, isBackendsTree, onMergeDown])
 
-  useEffect(() => {
-    if (readOnly) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return
-      if (event.key !== 'F6') return
-      event.preventDefault()
-      if (clipboard?.mode === 'cut') {
-        handlePaste(selectedPath)
-        return
-      }
-      const next = { mode: 'cut' as const, path: selectedPath, treeName }
-      setClipboard(next)
-      window.dispatchEvent(new CustomEvent('tree:path-clipboard', { detail: next }))
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [clipboard, handlePaste, readOnly, selectedPath, treeName])
-
   const handleConfirmCreate = useCallback(async (parentPath: string, name: string) => {
     setInlineCreateParent(null)
     const full = parentPath === '/' ? `/${name}` : `${parentPath}/${name}`
@@ -1346,6 +1327,13 @@ export function MenuTreeView({
   // Ctrl/⌘+C / X copy or cut the folder itself, Delete/Backspace removes it.
   const handleTreeKeyDown = useCallback((event: React.KeyboardEvent) => {
     if (readOnly || isTextInteraction(event.target) || (selectedPath && backendTrashLocation(treeName, selectedPath))) return
+    if (!isBackendsTree && selectedPath && matchesShortcut(event, 'F6')) {
+      event.preventDefault()
+      if (event.repeat) return
+      if (clipboard?.mode === 'cut') void handlePaste(selectedPath).catch(err => alert(err instanceof Error ? err.message : String(err)))
+      else if (selectedPath !== '/') copyPath(selectedPath, 'cut')
+      return
+    }
     if (matchesShortcut(event, 'Mod+V')) {
       if (pastedDocumentIds?.length && onPasteDocuments && selectedPath && acceptsDocuments(selectedPath, isBackendsTree)) {
         event.preventDefault()

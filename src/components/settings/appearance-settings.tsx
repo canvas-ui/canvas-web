@@ -1,3 +1,4 @@
+import { useSplitKeys, setSplitKey, splitKeys, splitActions, splitOrder } from '@/lib/split-shortcuts'
 import { useEmailFavicons, setEmailFavicons } from '@/lib/email-favicons'
 import { TILE_STYLES, setTileStyle, useTileStyle } from '@/lib/tile-style'
 import { setAlwaysOnReader, useAlwaysOnReader } from '@/lib/always-on-reader'
@@ -47,6 +48,7 @@ export function AppearanceSettings() {
   const alwaysOnReader = useAlwaysOnReader()
   const documentOpenMode = useDocumentOpenMode()
   const layout = useLayoutMode()
+  const bindings = useSplitKeys()
   const favicons = useEmailFavicons()
   const tileStyle = useTileStyle()
   const treeStyle = useTreeStyle()
@@ -154,6 +156,23 @@ export function AppearanceSettings() {
         <p className="mt-2 text-xs text-muted-foreground">
           {LAYOUT_OPTIONS.find((option) => option.id === layout)?.description}
         </p>
+        <fieldset className="mt-4 rounded-xl border bg-muted/25 px-4 pb-4">
+          <legend className="px-1 text-sm font-medium">Split view shortcuts</legend>
+          <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {splitOrder.map(action => <label key={action} className="flex items-center justify-between gap-2 text-sm">
+              {splitActions[action]}
+              <select className="rounded-md border bg-background px-2 py-1.5" value={bindings[action]}
+                onChange={event => setSplitKey(action, event.target.value)}>
+                <option value="">Off</option>
+                {splitKeys.map(key => <option key={key}>{key}</option>)}
+              </select>
+            </label>)}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>Choosing a key already in use swaps the two shortcuts. Link keeps the original file in place.</span>
+            <button type="button" className="font-medium text-primary hover:underline" onClick={() => setSplitKey()}>Reset shortcuts</button>
+          </div>
+        </fieldset>
         {layout === 'strip' && (
           <div className="mt-4">
             <p className="mb-2 text-sm font-medium">Navigation keys</p>

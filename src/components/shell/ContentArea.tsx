@@ -24,7 +24,7 @@ const MOBILE_DRAWER =
   'max-md:py-0 max-md:mr-0 max-md:rounded-(--panel-radius) max-md:shadow-elevation-5 max-md:animate-enter-right'
 const MOBILE_SCRIM = 'fixed inset-0 z-side-scrim bg-scrim animate-fade-in md:hidden'
 
-export function ContentArea() {
+export function ContentArea({ joined = false }: { joined?: boolean }) {
   const width = useReaderWidth()
   const { pathname, search } = useLocation()
   const { state: menu, openM2Drawer } = useMenu()
@@ -44,7 +44,7 @@ export function ContentArea() {
   const canvasFull = useScreen().canvas?.region === 'full' && !mobile
 
   return (
-    <div className={cn('relative flex flex-col flex-1 min-w-0', !bare && 'surface-sheet')}>
+    <div className={cn('relative flex flex-col flex-1 min-w-0', joined && 'w-0', !bare && !joined && 'surface-sheet')}>
       <div className="flex flex-1 min-h-0 gap-shell">
         {/* id + relative: maximized canvas widgets portal in here and fill
             the content area (full viewport is reserved for public shares). */}
@@ -57,7 +57,8 @@ export function ContentArea() {
           ref={contentRef}
           id="content-area"
           className={cn(
-            'relative flex-1 min-h-0 min-w-0 md:min-w-list-floor overflow-auto',
+            'relative flex-1 min-h-0 min-w-0 overflow-auto',
+            !joined && 'md:min-w-list-floor',
             !fullBleed && !bare && 'p-page max-md:pb-rail-stack',
             canvasFull && 'hidden',
           )}

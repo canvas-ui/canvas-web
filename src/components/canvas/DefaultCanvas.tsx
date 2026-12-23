@@ -1,3 +1,4 @@
+import type { SplitControls } from '@/lib/split-shortcuts'
 import { FileDropArea } from './FileDropArea'
 import { useState, type ReactNode } from 'react'
 import { CanvasAddressBar, CanvasTabStrip } from '@/components/common/canvas-address-bar'
@@ -53,7 +54,7 @@ interface DefaultCanvasProps {
   onCutDocuments?: (documentIds: number[]) => void
   onPasteDocuments?: (path: string, documentIds: number[], options?: DocumentPasteOptions) => Promise<boolean>
   onImportDocuments?: (documents: Record<string, unknown>[], contextPath: string) => Promise<boolean>
-  onSelectionChange?: (documentIds: number[]) => void
+  splitControls?: SplitControls
   pastedDocumentIds?: number[]
   onPurgeDocuments?: () => void
   disablePurgeDocuments?: boolean
@@ -126,7 +127,7 @@ export function DefaultCanvas({
   onCutDocuments,
   onPasteDocuments,
   onImportDocuments,
-  onSelectionChange,
+  splitControls,
   pastedDocumentIds,
   onPurgeDocuments,
   disablePurgeDocuments,
@@ -319,7 +320,7 @@ export function DefaultCanvas({
           onCutDocuments={onCutDocuments}
           onPasteDocuments={onPasteDocuments}
           onImportDocuments={onImportDocuments}
-          onSelectionChange={onSelectionChange}
+          splitControls={splitControls}
           pastedDocumentIds={pastedDocumentIds}
           onPurgeDocuments={documentSchema ? undefined : onPurgeDocuments}
           disablePurgeDocuments={disablePurgeDocuments}

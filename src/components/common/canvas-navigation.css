@@ -65,3 +65,11 @@
   .canvas-address-crumbs .canvas-address-workspace { max-width: none; padding-left: 4px; }
   .canvas-address-segment button { max-width: none; }
 }
+
+.desk-sheet.surface-sheet {
+  border-radius: max(var(--sheet-radius), 12px);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 9%, transparent), var(--shadow-elevation-3);
+}
+.desk-sheet:has([data-canvas-pane][data-focused="true"]) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 38%, transparent), var(--shadow-elevation-4);
+}

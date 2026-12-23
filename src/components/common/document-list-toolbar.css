@@ -65,13 +65,13 @@
   max-width: 12rem;
 }
 
+@container document-toolbar (min-width: 30rem) {
+  .document-toolbar-secondary { flex-basis: auto; }
+}
+
 @container document-toolbar (min-width: 48rem) {
   .document-toolbar-controls {
     column-gap: .75rem;
-  }
-
-  .document-toolbar-secondary {
-    flex-basis: auto;
   }
 
   .document-toolbar-label,

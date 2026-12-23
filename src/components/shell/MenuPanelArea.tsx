@@ -42,7 +42,7 @@ export function M2Content() {
   return null
 }
 
-export function MenuPanelArea() {
+export function MenuPanelArea({ joined = false }: { joined?: boolean }) {
   const { state, closeM1, closeM2, toggleM0 } = useMenu()
   const isMobile = useIsMobile()
   const treeSwipe = useMobileTreeSwipe(isMobile && state.m1Open && state.m2Open && state.activeSection === 'workspaces' && state.m2View === 'detail', 'left', state.m0Open ? toggleM0 : closeM1)
@@ -68,9 +68,10 @@ export function MenuPanelArea() {
       <div
         style={state.m1Open && !mobileOverlay ? { width } : undefined}
         className={cn(
-          'flex-shrink-0 overflow-hidden bg-card surface-glass',
+          'flex-shrink-0 overflow-hidden',
+          joined ? 'bg-muted/35' : 'bg-card surface-glass',
           !isDragging && !mobileOverlay && 'transition-[width] duration-navigation ease-emphasized',
-          state.m1Open ? 'rounded-[var(--panel-radius)] shadow-elevation-2' : 'w-0',
+          !state.m1Open ? 'w-0' : joined ? 'border-r' : 'rounded-[var(--panel-radius)] shadow-elevation-2',
           mobileOverlay
             // Left offset is derived, not hardcoded: the rail is 2.75/3/3.5rem
             // depending on density, so a fixed `left-16` closed the gap to zero

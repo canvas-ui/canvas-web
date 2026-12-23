@@ -1,3 +1,8 @@
+import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { isBare } from './route-chrome'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { SplitHost } from './split-host'
 import { MenuProvider } from './menu-context'
 import { MenuBar, MobileMenuToggle } from './MenuBar'
 import { MenuPanelArea } from './MenuPanelArea'
@@ -24,6 +29,10 @@ export function AppShell() {
   // (components/shell/strip); everything below the providers is swapped, the
   // providers and routes are shared.
   const layout = useLayoutMode()
+  const mobile = useIsMobile()
+  const { pathname } = useLocation()
+  const joined = layout === 'simplified' && !mobile && !isBare(pathname)
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
   useNewWindowShortcut()
   return (
     <MenuProvider>
@@ -40,11 +49,17 @@ export function AppShell() {
             ) : (<DocumentModalProvider>
             {/* h-viewport (not h-screen) so the shell tracks the real visible height
                 when mobile browser chrome expands/collapses */}
-            <div className="flex h-viewport w-full overflow-hidden surface-desk gap-shell p-shell">
+            <div className={joined
+              ? 'flex h-viewport w-full overflow-hidden surface-desk gap-3 p-3 pl-1'
+              : 'flex h-viewport w-full overflow-hidden surface-desk gap-shell p-shell'}>
               <MenuBar simplified={layout === 'simplified'} />
-              <MenuPanelArea />
-              {/* Toolbox now docks inside ContentArea as a card, shrinking main content */}
-              <ContentArea />
+              <SplitHost.Provider value={joined ? host : null}>
+                <div className={joined ? 'desk-sheet surface-sheet flex min-w-0 flex-auto' : 'contents'}>
+                  <MenuPanelArea joined={joined} />
+                  <ContentArea joined={joined} />
+                </div>
+                {joined && <div ref={setHost} className="desk-sheet surface-sheet flex min-w-0 flex-1 empty:hidden" />}
+              </SplitHost.Provider>
               {/* Slim creation panel — opens beside the main content (workspace or context) */}
               <AddPanel />
               {/* Toolbox (Filters/Agents/Notifications) — its own card, pinned as the

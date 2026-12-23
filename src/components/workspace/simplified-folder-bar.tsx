@@ -14,12 +14,11 @@ interface Props {
   onSplit: () => void
   onNewCanvas: () => void
   onNavigate: (path: string) => void
-  children?: React.ReactNode
 }
 
 const action = 'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium hover:bg-accent disabled:opacity-50'
 
-export function SimplifiedFolderBar({ workspace, tree, path, folder, split, onSplit, onNewCanvas, onNavigate, children }: Props) {
+export function SimplifiedFolderBar({ workspace, tree, path, folder, split, onSplit, onNewCanvas, onNavigate }: Props) {
   const { onInsertPath } = useTreeOperations({ workspaceId: workspace, treeName: tree })
   const mobile = useIsMobile()
   const [name, setName] = useState<string | null>(null)
@@ -31,15 +30,14 @@ export function SimplifiedFolderBar({ workspace, tree, path, folder, split, onSp
   const cancel = () => { setName(null); setError('') }
 
   return <>
-    <div className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1.5" role="group" aria-label="File browsing">
+    <div className="@container/bar flex items-center gap-1 overflow-x-auto border-b px-2 py-1.5" role="group" aria-label="File browsing">
       {canCreate && <>
-        <button type="button" className={action} onClick={() => setName('')}><FolderPlus className="size-4" /> New folder</button>
-        <button type="button" className={action} onClick={onNewCanvas}><Plus className="size-4" /> New Canvas</button>
+        <button type="button" title="New folder" className={action} onClick={() => setName('')}><FolderPlus className="size-4" /><span className="@max-[15rem]/bar:sr-only">New folder</span></button>
+        <button type="button" title="New Canvas" className={action} onClick={onNewCanvas}><Plus className="size-4" /><span className="@max-[15rem]/bar:sr-only">New Canvas</span></button>
       </>}
       <span className="flex-1" />
-      {children}
-      <button type="button" aria-pressed={split} className={action + ' hidden border bg-background md:inline-flex'} onClick={onSplit}>
-        <Columns2 className="size-4" /> {split ? 'Close split view' : 'Split view'}
+      <button type="button" title={split ? 'Single view' : 'Split view'} aria-pressed={split} className={action + ' hidden border bg-background md:inline-flex aria-pressed:bg-primary/10 aria-pressed:text-primary'} onClick={onSplit}>
+        <Columns2 className="size-4" /><span className="@max-[23rem]/bar:sr-only">{split ? 'Single view' : 'Split view'}</span>
       </button>
     </div>
     {name !== null && <form className="flex flex-wrap items-center gap-1 border-b p-2" onSubmit={async event => {

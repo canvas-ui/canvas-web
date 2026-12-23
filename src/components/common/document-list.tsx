@@ -1,3 +1,4 @@
+import { matchSplitKey, splitActions, splitOrder, useSplitKeys, type SplitAction, type SplitControls } from '@/lib/split-shortcuts'
 import { EMAIL_SCHEMA } from '@/components/renderers/types'
 import { EmailSummary } from './email-summary'
 import { DownloadLinkDialog, type LinkToDownload } from './DownloadLinkDialog'
@@ -91,6 +92,7 @@ interface DocumentListProps {
   onCutDocuments?: (documentIds: number[]) => void
   onPasteDocuments?: (path: string, documentIds: number[], options?: DocumentPasteOptions) => Promise<boolean>
   onImportDocuments?: (documents: Record<string, unknown>[], contextPath: string) => Promise<boolean>
+  splitControls?: SplitControls
   onSelectionChange?: (documentIds: number[]) => void
   pastedDocumentIds?: number[]
   viewMode?: 'card' | 'table' | 'tile'
@@ -541,10 +543,9 @@ function DocumentTableRow({ document, isSelected, workspaceId, onSelect, onRight
             `truncate` (white-space: nowrap) makes that the full title string —
             which pushed the table past a phone's viewport and clipped the
             Actions column off-screen. max-w-0 lets the cell shrink; w-full then
-            hands it whatever the fixed-width columns leave over. Below md
-            only: from md up the other columns reappear and the old auto layout
-            (max-w-xs) is what keeps them all readable. */}
-        <TableCell className="font-medium w-full max-w-0 md:w-auto md:max-w-xs">
+            hands it whatever the fixed-width columns leave over. Wider panes
+            show the other columns and cap the title at max-w-xs. */}
+        <TableCell className="font-medium w-full max-w-0 @min-[42rem]/files:w-auto @min-[42rem]/files:max-w-xs">
           {document.schema === EMAIL_SCHEMA ? <EmailSummary data={document.data} display={display} /> : (
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -552,16 +553,16 @@ function DocumentTableRow({ document, isSelected, workspaceId, onSelect, onRight
                 <ExternalDocumentLink document={document} />
                 <ReplicatingBadge document={document} />
               </div>
-              {display.subtitle && (
+              {display.subtitle && display.subtitle !== display.title && (
                 <div className="truncate text-xs text-muted-foreground" title={display.subtitle}>{display.subtitle}</div>
               )}
             </div>
           )}
         </TableCell>
-        <TableCell className="hidden md:table-cell"><span className="px-2 py-1 text-xs bg-muted rounded border">{display.schemaLabel}</span></TableCell>
-        <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">{document.id}</TableCell>
-        <TableCell className="hidden text-xs text-muted-foreground lg:table-cell">{primaryChecksum && (<span className="font-mono" title={`${primaryChecksum.algo} checksum`}>{primaryChecksum.hash}</span>)}</TableCell>
-        <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">{formatDate(document.createdAt)}</TableCell>
+        <TableCell className="hidden @min-[42rem]/files:table-cell"><span className="px-2 py-1 text-xs bg-muted rounded border">{display.schemaLabel}</span></TableCell>
+        <TableCell className="hidden text-xs text-muted-foreground @min-[60rem]/files:table-cell">{document.id}</TableCell>
+        <TableCell className="hidden text-xs text-muted-foreground @min-[60rem]/files:table-cell">{primaryChecksum && (<span className="font-mono" title={`${primaryChecksum.algo} checksum`}>{primaryChecksum.hash}</span>)}</TableCell>
+        <TableCell className="hidden text-xs text-muted-foreground @min-[32rem]/files:table-cell">{formatDate(document.createdAt)}</TableCell>
         <TableCell className="w-12 text-right">
           <RowActionsButton documentId={document.id} onOpenActions={onOpenActions} />
         </TableCell>
@@ -659,7 +660,7 @@ function DocumentRow({ document, isSelected, workspaceId, onSelect, onRightClick
                 <ReplicatingBadge document={document} />
               </div>
 
-              {display.subtitle && (<p className="text-xs text-muted-foreground mb-2 truncate" title={display.subtitle}>{display.subtitle}</p>)}
+              {display.subtitle && display.subtitle !== display.title && (<p className="text-xs text-muted-foreground mb-2 truncate" title={display.subtitle}>{display.subtitle}</p>)}
 
               {display.preview && (<p className="text-sm text-muted-foreground mb-3 line-clamp-2 break-all overflow-hidden">{display.preview}</p>)}
 
@@ -831,7 +832,7 @@ function DocumentTile({ document, isSelected, workspaceId, onSelect, onOpenToSid
                 <ExternalDocumentLink document={document} />
               </div>
               <div className="line-clamp-2 text-sm font-semibold leading-snug">{display.title}</div>
-              {display.subtitle && (
+              {display.subtitle && display.subtitle !== display.title && (
                 <div className="truncate text-[11px] text-info">{display.subtitle}</div>
               )}
               {/* The "CSS magic": -webkit-line-clamp — up to 8 body lines,
@@ -1031,14 +1032,14 @@ function FolderTableRow({ folder, onOpen, onMenu, onPasteDocuments, contextPath,
     >
       <TableCell className="w-10" />
       <TableCell className="w-12"><FolderIcon folder={folder} /></TableCell>
-      <TableCell className="w-full max-w-0 md:w-auto md:max-w-none">
+      <TableCell className="w-full max-w-0 @min-[42rem]/files:w-auto @min-[42rem]/files:max-w-none">
         <span className="block truncate font-medium">{folder.isParent ? '..' : (folder.label || folder.name)}</span>
       </TableCell>
-      <TableCell className="hidden md:table-cell text-xs text-muted-foreground">{folder.isParent ? '' : 'Folder'}</TableCell>
-      <TableCell className="hidden lg:table-cell" />
-      <TableCell className="hidden lg:table-cell" />
-      <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{!folder.isParent && !!folder.childCount ? `${folder.childCount} subfolder${folder.childCount === 1 ? '' : 's'}` : ''}</TableCell>
-      <TableCell className="w-12 md:w-auto" />
+      <TableCell className="hidden @min-[42rem]/files:table-cell text-xs text-muted-foreground">{folder.isParent ? '' : 'Folder'}</TableCell>
+      <TableCell className="hidden @min-[60rem]/files:table-cell" />
+      <TableCell className="hidden @min-[60rem]/files:table-cell" />
+      <TableCell className="hidden @min-[32rem]/files:table-cell text-xs text-muted-foreground">{!folder.isParent && !!folder.childCount ? `${folder.childCount} subfolder${folder.childCount === 1 ? '' : 's'}` : ''}</TableCell>
+      <TableCell className="w-12 @min-[42rem]/files:w-auto" />
     </TableRow>
   )
 }
@@ -1089,7 +1090,7 @@ function DocumentGroupHeader({ label, count, collapsed, allSelected, someSelecte
   )
 }
 
-export function DocumentList({ readingPane = false, externalSearchQuery, toolbarActions, documents, isLoading, contextPath, treeName, workspaceId, totalCount, onRemoveDocument, onDeleteDocument, onDestroyDocument, onRemoveDocuments, onDeleteDocuments, onDestroyDocuments, onCopyDocuments, onCutDocuments, onPasteDocuments, onImportDocuments, onSelectionChange, pastedDocumentIds, viewMode = 'card', allowViewToggle = false, activeContextUrl, currentContextUrl, currentPage = 1, pageSize = 50, onPageChange, onPageSizeChange, onPurgeDocuments, disablePurgeDocuments = false, backendSearchQueries = [], onBackendSearch, onRemoveBackendQuery, serverSort, onServerSortChange, scope = 'path', onScopeChange, canSaveChanges = false, isSavingChanges = false, onSaveChanges, linkTree, folders, onOpenFolder }: DocumentListProps) {
+export function DocumentList({ readingPane = false, externalSearchQuery, toolbarActions, documents, isLoading, contextPath, treeName, workspaceId, totalCount, onRemoveDocument, onDeleteDocument, onDestroyDocument, onRemoveDocuments, onDeleteDocuments, onDestroyDocuments, onCopyDocuments, onCutDocuments, onPasteDocuments, onImportDocuments, splitControls, onSelectionChange, pastedDocumentIds, viewMode = 'card', allowViewToggle = false, activeContextUrl, currentContextUrl, currentPage = 1, pageSize = 50, onPageChange, onPageSizeChange, onPurgeDocuments, disablePurgeDocuments = false, backendSearchQueries = [], onBackendSearch, onRemoveBackendQuery, serverSort, onServerSortChange, scope = 'path', onScopeChange, canSaveChanges = false, isSavingChanges = false, onSaveChanges, linkTree, folders, onOpenFolder }: DocumentListProps) {
   const contentWindow = useContentWindow()
   const tileStyle = useTileStyle()
   // View switcher (table/tile/card). Only active when allowViewToggle; the
@@ -1276,7 +1277,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     setMenu(null)
   }
 
-  // Expose selection to parent (for cross-pane F5/F6 transfers)
+  // Collection widgets can track the current selection.
   useEffect(() => {
     onSelectionChange?.(Array.from(selectedDocuments))
   }, [selectedDocuments, onSelectionChange])
@@ -1828,13 +1829,41 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     setMenu({ anchor: menuAnchor(event), ids: null })
   }
 
+  const bindings = useSplitKeys()
+  const [transferring, setTransferring] = useState(false)
+  const splitIds = Array.from(selectedDocuments)
+  const runSplitAction = async (action: SplitAction, ids: number[]) => {
+    if (!splitControls || transferring || !ids.length) return
+    if (action === 'view' || action === 'edit') {
+      if (ids.length === 1) await documentActions(ids).find(item => item.id === action)?.run?.()
+      return
+    }
+    const move = action === 'move'
+    if (move ? !splitControls.canMove : !splitControls.canLink) return
+    setTransferring(true)
+    try {
+      if (await splitControls.transfer(ids, move) && move) {
+        setSelectedDocuments(current => current === selectedDocuments ? new Set() : current)
+      }
+    } finally { setTransferring(false) }
+  }
+
   // Keyboard model for the whole list (scoped to it — focus must be inside,
   // so split panes never both react): Shift+F10 / Menu key opens the menu,
   // ↑/↓ walk the documents (Shift extends), Esc clears the selection, and
   // every action's shortcut fires against the selection.
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || isTextInteraction(event.target)) return
+    const checkbox = event.target instanceof HTMLInputElement && event.target.type === 'checkbox'
+    if (event.defaultPrevented || (!checkbox && isTextInteraction(event.target))) return
     const row = (event.target as HTMLElement).closest?.<HTMLElement>('[data-document-id]') ?? null
+    const action = splitControls && matchSplitKey(event.nativeEvent)
+    if (action) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) void runSplitAction(action, !splitIds.length && row ? [Number(row.dataset.documentId)] : splitIds)
+      return
+    }
+    if (checkbox) return
     if (isMenuKey(event)) {
       event.preventDefault()
       if (row) openDocumentMenu(Number(row.dataset.documentId), anchorFromElement(row, 'inside'))
@@ -2291,8 +2320,8 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
           ))}
         </div>
       ) : view === 'table' ? (
-        <div>
-          <Table>
+        <div className="@container/files">
+          <Table className="@max-[42rem]/files:[&_:is(td,th)]:px-2">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10">
@@ -2305,17 +2334,17 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
                     title="Select all on this page"
                   />
                 </TableHead>
-                {/* Below md the header labels for the two icon-only columns are
+                {/* In narrow panes the header labels for the two icon-only columns are
                     screen-reader-only: "Type" and "Actions" are each wider than
                     the column they head, and that width comes straight out of
                     the title. */}
-                <SortableTableHead label={<span className="max-md:sr-only">Type</span>} sortKey="type" sort={sort} onSort={toggleSort} className="w-12" />
-                <SortableTableHead label="Title" sortKey="title" sort={sort} onSort={toggleSort} className="w-full max-w-0 md:w-auto md:max-w-none" />
-                <SortableTableHead label="Schema" sortKey="schema" sort={sort} onSort={toggleSort} className="hidden md:table-cell" />
-                <SortableTableHead label="ID" sortKey="id" sort={sort} onSort={toggleSort} className="hidden lg:table-cell" />
-                <TableHead className="hidden lg:table-cell">Checksum</TableHead>
-                <SortableTableHead label="Created" sortKey="created" sort={sort} onSort={toggleSort} className="hidden sm:table-cell" />
-                <TableHead className="w-12 md:w-auto"><span className="max-md:sr-only">Actions</span></TableHead>
+                <SortableTableHead label={<span className="@max-[42rem]/files:sr-only">Type</span>} sortKey="type" sort={sort} onSort={toggleSort} className="w-12" />
+                <SortableTableHead label="Title" sortKey="title" sort={sort} onSort={toggleSort} className="w-full max-w-0 @min-[42rem]/files:w-auto @min-[42rem]/files:max-w-none" />
+                <SortableTableHead label="Schema" sortKey="schema" sort={sort} onSort={toggleSort} className="hidden @min-[42rem]/files:table-cell" />
+                <SortableTableHead label="ID" sortKey="id" sort={sort} onSort={toggleSort} className="hidden @min-[60rem]/files:table-cell" />
+                <TableHead className="hidden @min-[60rem]/files:table-cell">Checksum</TableHead>
+                <SortableTableHead label="Created" sortKey="created" sort={sort} onSort={toggleSort} className="hidden @min-[32rem]/files:table-cell" />
+                <TableHead className="w-12 @min-[42rem]/files:w-auto"><span className="@max-[42rem]/files:sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -2346,6 +2375,24 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         </div>
       )}
       </DocumentSelectionArea>
+      {splitControls && (
+        <div role="group" aria-label="Split view actions" className="mt-2 flex shrink-0 flex-wrap items-center gap-1 border-t pt-2 text-xs">
+          {splitOrder.map(action => {
+            const transfer = action === 'link' || action === 'move'
+            if ((action === 'edit' && !bulkEditAllowed) || (action === 'move' && !splitControls.canMove) || (action === 'link' && !splitControls.canLink)) return null
+            const label = splitActions[action]
+            const key = bindings[action]
+            return <button key={action} type="button" aria-keyshortcuts={key || undefined}
+              disabled={transferring || (transfer ? !splitIds.length : splitIds.length !== 1)}
+              title={transfer ? label + ' to ' + splitControls.destination : label + ' selected document'}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 font-medium hover:bg-accent disabled:opacity-45 enabled:cursor-pointer"
+              onClick={() => void runSplitAction(action, splitIds)}>
+              {key && <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{key}</kbd>}
+              {label}{transfer && (splitControls.direction === 'left' ? ' ←' : ' →')}
+            </button>
+          })}
+        </div>
+      )}
       {sendTo && workspaceId && (
         <MessageComposerDialog
           key={`${sendTo.account.driver}:${sendTo.account.address}:${sendTo.files.map(file => file.documentId).join(',')}`}
