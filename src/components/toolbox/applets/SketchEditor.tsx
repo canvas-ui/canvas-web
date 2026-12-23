@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { Excalidraw, exportToBlob, serializeAsJSON } from '@excalidraw/excalidraw'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Excalidraw, exportToBlob, serializeAsJSON, CaptureUpdateAction, convertToExcalidrawElements } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from '@excalidraw/excalidraw/types'
+import { useSocket } from '@/hooks/useSocket'
+import { useSocketSubscription } from '@/hooks/useSocketSubscription'
 import { Save, Sun, Moon } from 'lucide-react'
 import '@excalidraw/excalidraw/index.css'
 import { Button } from '@/components/ui/button'
@@ -15,6 +17,46 @@ import { buildDrawingDocument, DRAWING_SCHEMA_VERSION } from './sketch-doc'
 import { DRAWING_SCHEMA } from '@/components/renderers/types'
 import { appScheme, readSketchTheme, writeSketchTheme } from './sketch-theme'
 import type { Document } from '@/types/workspace'
+
+interface Shape {
+  type: 'rectangle' | 'diamond' | 'ellipse' | 'text' | 'line' | 'arrow'
+  x: number
+  y: number
+  width?: number
+  height?: number
+  text?: string
+  strokeColor?: string
+}
+
+function sketchElement({ type, x, y, width = 160, height = 80, text, strokeColor }: Shape): NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>[number] {
+  const style = { x, y, ...(strokeColor && { strokeColor }) }
+  if (type === 'text') return { ...style, type, text: text! }
+  const label = text ? { text } : undefined
+  if (type === 'arrow' || type === 'line') return { ...style, type, points: [[0, 0], [width, height]], label }
+  return { ...style, type, width, height, label }
+}
+
+function DrawingSuggestions({ workspace, id, insert }: { workspace: string; id: number; insert: (shapes: Shape[]) => void }) {
+  const socket = useSocket()
+  const [shapes, setShapes] = useState<Shape[]>([])
+  useSocketSubscription(socket, 'workspace:' + workspace, {
+    'drawing.suggested': (event: { documentId: number; shapes: Shape[] }) => {
+      if (event.documentId === id) setShapes(event.shapes)
+    },
+  })
+  useEffect(() => {
+    if (!socket) return
+    const subscribe = () => { socket.emit('subscribe', { channel: 'workspace:' + workspace }) }
+    socket.io.on('reconnect', subscribe)
+    return () => { socket.io.off('reconnect', subscribe) }
+  }, [socket, workspace])
+  if (!shapes.length) return null
+  return <div className="flex items-center gap-2 border-b bg-muted px-3 py-1 text-sm">
+    <span className="min-w-0 flex-1 truncate">Agent suggestion · {shapes.map(shape => shape.text || shape.type).join(', ')}</span>
+    <Button size="sm" onClick={() => { insert(shapes); setShapes([]) }}>Insert ({shapes.length})</Button>
+    <Button size="sm" variant="ghost" onClick={() => setShapes([])}>Dismiss</Button>
+  </div>
+}
 
 interface SketchEditorProps {
   // null → new sketch; a Drawing document → edit its scene in place.
@@ -142,11 +184,27 @@ export default function SketchEditor({ doc, workspaceName, target, onSaved, onCl
         </>
       }
     >
-      <Excalidraw
-        excalidrawAPI={(api) => { apiRef.current = api }}
-        initialData={initialData ?? undefined}
-        theme={canvasTheme}
-      />
+      <div className="flex h-full flex-col">
+        {doc && (
+          <DrawingSuggestions key={doc.id} workspace={workspaceName} id={doc.id} insert={shapes => {
+            const api = apiRef.current
+            if (!api) return
+            const additions = convertToExcalidrawElements(shapes.map(sketchElement))
+            api.updateScene({
+              elements: [...api.getSceneElementsIncludingDeleted(), ...additions],
+              captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+            })
+            api.scrollToContent(additions, { fitToViewport: true })
+          }} />
+        )}
+        <div className="min-h-0 flex-1">
+          <Excalidraw
+            excalidrawAPI={(api) => { apiRef.current = api }}
+            initialData={initialData ?? undefined}
+            theme={canvasTheme}
+          />
+        </div>
+      </div>
     </EditorOverlay>
   )
 }

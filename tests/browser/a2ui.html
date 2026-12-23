@@ -7,6 +7,7 @@
   import '/src/index.css'
   const root = createRoot(document.querySelector('#mount'))
   const children = [
+    { id: 'sketch', component: 'Drawing', documentId: 7 },
     { id: 'photos', component: 'ImageGallery', documentIds: [3, 4] },
     { id: 'map', component: 'Map', latitude: 43.7, longitude: 7.26, label: 'Nice map' },
     { id: 'app', component: 'McpApp', documentId: 12, input: { '@path': '/app' } },

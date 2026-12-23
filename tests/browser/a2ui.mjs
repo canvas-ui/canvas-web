@@ -23,6 +23,7 @@ const server = await createServer({
     include: [
       '@modelcontextprotocol/ext-apps/app-bridge',
       'leaflet',
+      '@excalidraw/excalidraw',
       'echarts/core',
       'echarts/charts',
       'echarts/components',
@@ -56,6 +57,17 @@ try {
   await p.route('**/v1/forecast*', (r) =>
     r.fulfill({ json: { current: { temperature_2m: 18, wind_speed_10m: 5 } } }),
   )
+  let savedDrawing, suggest
+  await p.routeWebSocket('**/socket.io/**', socket => {
+    socket.send('0' + JSON.stringify({ sid: 'sketch', upgrades: [], pingInterval: 30000, pingTimeout: 20000 }))
+    socket.onMessage(message => {
+      if (message.startsWith('40')) socket.send('40{"sid":"sketch"}')
+      if (!message.startsWith('42["subscribe"')) return
+      const shapes = [{ type: 'rectangle', x: 200, y: 200, text: 'Agent box' }, { type: 'arrow', x: 360, y: 240, width: 80, height: 0 }]
+      suggest = batch => socket.send('42' + JSON.stringify(['drawing.suggested', { documentId: 7, shapes: batch }]))
+      suggest(shapes)
+    })
+  })
   await p.route('**/rest/**', (r) => {
     const req = r.request(),
       path = new URL(req.url()).pathname,
@@ -82,6 +94,13 @@ parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{appInfo:{n
         data: { title: 'Track ' + id },
         metadata: { contentType: +id < 3 ? 'audio/wav' : 'image/svg+xml', title: 'Track ' + id },
       }
+    if (id === '7') payload = {
+      id: 7, schema: 'data/schema/drawing', data: { title: 'Board', scene: JSON.stringify({
+        type: 'excalidraw', version: 2, elements: [{ id: 'user', type: 'ellipse', x: 0, y: 0, width: 100, height: 50 }],
+      }) },
+    }
+    if (id === 'blobs') payload = { url: 'stored://preview', size: req.postDataBuffer().length }
+    if (id === 'documents' && req.method() === 'PUT') savedDrawing = req.postDataJSON().documents[0]
     if (path.endsWith('/accounts')) payload = [{ driver: 'imap', address: 'me@example.org', canSend: true }]
     if (path.includes('reply-target'))
       payload = { driver: 'imap', address: 'me@example.org', recipients: { to: ['test@example.org'], cc: [] } }
@@ -138,6 +157,20 @@ parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{appInfo:{n
   assert.deepEqual(states, { pa_123: 'approved', pa_456: 'declined' })
   assert.equal(await p.locator('figure svg').count(), 6)
   assert.ok(await p.locator('figure svg path').count())
+  await p.getByText('Edit drawing · Board').tap()
+  await p.getByText('Insert (2)').tap()
+  suggest([{ type: 'text', x: 0, y: 0, text: 'Discard me' }])
+  await p.getByText('Dismiss', { exact: true }).tap()
+  assert.equal(savedDrawing, undefined)
+  await p.getByRole('button', { name: 'Save', exact: true }).tap()
+  await p.getByText('Edit drawing · Board').waitFor()
+  await p.locator('.excalidraw').waitFor({ state: 'detached' })
+  const { elements } = JSON.parse(savedDrawing.data.scene)
+  assert.ok(!elements.some(el => el.text === 'Discard me'))
+  assert.ok(elements.some(el => el.id === 'user'))
+  assert.ok(elements.some(el => el.text === 'Agent box'))
+  assert.equal(elements.filter(el => el.type === 'arrow').length, 1)
+  assert.equal(savedDrawing.locations[0].url, 'stored://preview')
   await p.evaluate(() => window.draw(28, false))
   await p.getByText('Sign in to reply.').waitFor()
   assert.equal(await p.getByText('Approve', { exact: true }).count(), 0)

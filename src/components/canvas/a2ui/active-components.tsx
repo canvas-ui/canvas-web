@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createComponentImplementation } from '@a2ui/react'
 import { DynamicStringSchema, DynamicValueSchema, WeightSchema } from '@a2ui/web_core/v1_0'
 import { z } from 'zod'
+import { LazySketchEditor } from '@/components/editors/sketch-lazy'
+import { DRAWING_SCHEMA } from '@/components/renderers/types'
 import { MessageComposer } from '@/components/common/MessageComposer'
 import { decidePendingActions, getPendingAction, type PendingAction } from '@/services/hooks'
 import { pendingActionsForReview } from '@/lib/pending-action-destination'
@@ -254,3 +256,35 @@ export const McpApp = createComponentImplementation(
     )
   },
 )
+
+export const Drawing = createComponentImplementation(
+  { name: 'Drawing', schema: z.object({ documentId, weight }) },
+  ({ props }) => {
+    const canvas = useSurfaceCanvas()
+    const id = documentId.safeParse(props.documentId)
+    if (!canvas.interactive || !id.success) return <p>Choose a drawing in a signed-in workspace.</p>
+    return <DrawingTile key={canvas.workspaceId + ':' + id.data} id={id.data} />
+  },
+)
+
+function DrawingTile({ id }: { id: number }) {
+  const [editing, edit] = useState(false)
+  // Reload the saved scene when entering the editor and its preview when leaving.
+  return <DrawingContent key={String(editing)} id={id} editing={editing} edit={edit} />
+}
+
+function DrawingContent({ id, editing, edit }: { id: number; editing: boolean; edit: (open: boolean) => void }) {
+  const canvas = useSurfaceCanvas()
+  const { documents, isLoading, error } = useWidgetDocuments(canvas, [id], { limit: 1 })
+  const doc = documents[0]
+  if (isLoading || error || doc?.schema !== DRAWING_SCHEMA) return <p>{error || (isLoading ? 'Loading…' : 'Drawing unavailable.')}</p>
+  if (editing) return (
+    <Suspense fallback="Loading drawing…">
+      <LazySketchEditor doc={doc} workspaceName={canvas.workspaceId} onClose={() => edit(false)} onSaved={() => edit(false)} />
+    </Suspense>
+  )
+  return <>
+    <ImageThumb workspaceId={canvas.workspaceId} doc={doc} className="h-48" onClick={() => edit(true)} />
+    <button type="button" className="min-h-11" onClick={() => edit(true)}>Edit drawing · {String(doc.data?.title || id)}</button>
+  </>
+}
