@@ -20,8 +20,8 @@ import type { Document } from '@/types/workspace'
 
 /** A cue spec in workspace query terms — the same vocabulary GET /documents takes. */
 export interface SessionSpec {
-  context?: string | null
-  directory?: string | null
+  context?: string | { tree: string; path: string } | null
+  directory?: string | { tree: string; path: string } | null
   features?: string[] | { allOf?: string[]; anyOf?: string[]; noneOf?: string[] }
   filters?: string[]
   /** Literal id-set operand — the external-producer seam (lens/kNN survivors). */

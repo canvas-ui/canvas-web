@@ -44,7 +44,7 @@ export function findTreeNodeByPath(root: TreeNode | null, path: string): TreeNod
 const workspaceTreeCache = new Map<string, TreeNode>()
 const workspaceTreeInflight = new Map<string, Promise<TreeNode>>()
 
-function appendWorkspaceContext(params: URLSearchParams, contextSpec: string = '/', treeName = DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context' | 'directory' = 'context') {
+function appendWorkspaceContext(params: URLSearchParams, contextSpec: string = '/', treeName = DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context' | 'directory' = treeTypeForName(treeName)) {
   params.append('treeNameOrTreeId', treeName)
   params.append('treeType', treeType)
   if (contextSpec) params.append('context', contextSpec)
@@ -463,6 +463,14 @@ export interface WorkspaceTreeSummary {
   color?: string | null;
 }
 
+export async function createWorkspaceTree(workspaceId: string, input: {
+  name: string; type: 'directory' | 'context'; projectFrom?: string
+}): Promise<WorkspaceTreeSummary> {
+  const tree = await api.post<WorkspaceTreeSummary>(`${API_ROUTES.workspaces}/${workspaceId}/trees`, input, { quiet: true })
+  window.dispatchEvent(new CustomEvent('workspace:tree:refresh', { detail: { workspaceName: workspaceId, treeName: tree.name } }))
+  return tree
+}
+
 // List all trees for a workspace
 export async function listWorkspaceTrees(workspaceId: string): Promise<WorkspaceTreeSummary[]> {
   try {
@@ -724,11 +732,11 @@ export async function updateWorkspace(id: string, payload: Partial<CreateWorkspa
 }
 
 // Workspace tree operations
-export async function insertWorkspacePath(workspaceId: string, path: string, autoCreateLayers = true, treeName = DEFAULT_WORKSPACE_TREE_NAME, type: 'context' | 'canvas' = 'context'): Promise<boolean> {
+export async function insertWorkspacePath(workspaceId: string, path: string, autoCreateLayers = true, treeName = DEFAULT_WORKSPACE_TREE_NAME): Promise<boolean> {
   try {
     await api.put<unknown>(
       getWorkspaceTreePathRoute(workspaceId, treeName, path),
-      { type, autoCreateLayers }
+      { autoCreateLayers }
     );
     return true;
   } catch (error) {
@@ -915,7 +923,7 @@ export async function copyWorkspacePath(workspaceId: string, fromPath: string, t
   }
 }
 
-export async function pasteDocumentsToWorkspacePath(workspaceId: string, path: string, documentIds: number[], treeName = DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context' | 'directory' = 'context'): Promise<boolean> {
+export async function pasteDocumentsToWorkspacePath(workspaceId: string, path: string, documentIds: number[], treeName = DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context' | 'directory' = treeTypeForName(treeName)): Promise<boolean> {
   try {
     const ids = normalizeDocumentIds(Array.isArray(documentIds) ? documentIds : [documentIds])
     const started = performance.now()
@@ -936,7 +944,7 @@ export async function pasteDocumentsToWorkspacePath(workspaceId: string, path: s
 // Returns the created document ids — callers that need to link the same
 // document into additional paths (multi-select Save/Link To) reuse the id
 // instead of re-creating the document.
-export async function importDocumentsToWorkspacePath(workspaceId: string, path: string, documents: unknown[], treeName = DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context' | 'directory' = 'context'): Promise<number[]> {
+export async function importDocumentsToWorkspacePath(workspaceId: string, path: string, documents: unknown[], treeName = DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context' | 'directory' = treeTypeForName(treeName)): Promise<number[]> {
   try {
     const docs = Array.isArray(documents) ? documents : [documents]
     const response = await api.post<number[]>(
@@ -1117,7 +1125,7 @@ export async function removeWorkspaceDocuments(
   contextSpec: string = '/',
   featureArray: string[] = [],
   treeName = DEFAULT_WORKSPACE_TREE_NAME,
-  treeType: 'context' | 'directory' = 'context',
+  treeType: 'context' | 'directory' = treeTypeForName(treeName),
   options: { trashIfOrphaned?: boolean } = {}
 ): Promise<boolean> {
   const params = new URLSearchParams()
@@ -1138,7 +1146,7 @@ export async function deleteWorkspaceDocuments(
   contextSpec: string = '/',
   featureArray: string[] = [],
   treeName = DEFAULT_WORKSPACE_TREE_NAME,
-  treeType: 'context' | 'directory' = 'context'
+  treeType: 'context' | 'directory' = treeTypeForName(treeName)
 ): Promise<boolean> {
   const params = new URLSearchParams()
   appendWorkspaceContext(params, contextSpec, treeName, treeType)

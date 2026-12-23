@@ -40,21 +40,24 @@ export interface Screen {
   revision: number
 }
 
-export interface CanvasSummary {
+interface CanvasMenuEntry {
   id: string
   name: string
   label: string
-  description: string
   color: string | null
   workspaceId: string
   workspaceName: string
-  workspaceLabel: string
   workspaceColor: string | null
+  address: string
+}
+
+export interface CanvasSummary extends CanvasMenuEntry {
+  workspaceActive: true
+  workspaceLabel: string
+  description: string
   tree: string
   paths: string[]
   widgetCount: number
-  /** name@workspace */
-  address: string
   shownOn: Array<{ screen: string; online: boolean; path: string; region: CanvasRegion }>
 }
 
@@ -69,7 +72,9 @@ const screenUrl = (screen: string) => `${API_URL}/screens/${encodeURIComponent(s
 
 export const listScreens = async () => (await api.get<Screen[]>(`${API_URL}/screens`)) || []
 
-export const listCanvases = async () => (await api.get<CanvasSummary[]>(`${API_URL}/canvases`, { quiet: true })) || []
+export type MenuCanvas = CanvasSummary | (CanvasMenuEntry & { workspaceActive: false })
+
+export const listCanvases = async () => (await api.get<MenuCanvas[]>(`${API_URL}/canvases?includeInactive=true`, { quiet: true })) || []
 
 export const renameScreen = (screen: string, name: string) => api.patch<Screen>(screenUrl(screen), { name })
 

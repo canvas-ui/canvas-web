@@ -20,7 +20,7 @@ export function EventDocumentEditor({ document, workspaceId, onClose }: {
     start: new Date(), end: new Date(), allDay: false, calendar: '', recurring: false, unsupportedRule: false, done: false,
   }, [document])
   // Only an existing document is edited here; the target is never written to.
-  const target = useMemo<AddTarget>(() => ({ mode: 'workspace', workspaceName: workspaceId, path: '/', treeName: DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context' }), [workspaceId])
+  const target = useMemo<AddTarget>(() => ({ mode: 'workspace', workspaceName: workspaceId, path: '/', treeName: DEFAULT_WORKSPACE_TREE_NAME, treeType: 'directory' }), [workspaceId])
   return (
     <div className="h-full min-h-0 overflow-hidden rounded-lg border bg-card">
       <EventPanel

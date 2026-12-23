@@ -5,7 +5,7 @@ import { ContextMenuShell } from '@/components/common/context-menu-shell'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 
 /** Shared actions for the current folder, including empty menu and header space. */
-export function WorkspaceAreaMenu({ workspaceId, treeName = 'context', path = '/', children, className, headerOnly = false, readOnly = false }: {
+export function WorkspaceAreaMenu({ workspaceId, treeName = 'directory', path = '/', children, className, headerOnly = false, readOnly = false }: {
   workspaceId: string; treeName?: string; path?: string; children: ReactNode; className?: string; headerOnly?: boolean; readOnly?: boolean
 }) {
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null)

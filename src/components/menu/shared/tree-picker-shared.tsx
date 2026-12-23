@@ -1,3 +1,4 @@
+import { useContextTreeAvailable } from '@/hooks/useContextTreeAvailable'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, ChevronDown, CornerDownRight, Search, X } from 'lucide-react'
 import { Icon } from '@iconify/react'
@@ -5,7 +6,7 @@ import type { TreeNode, Document } from '@/types/workspace'
 import { getLayerStyle, DEFAULT_FOLDER_ICON, DEFAULT_CANVAS_ICON, DEFAULT_WORKSPACE_ICON } from '@/lib/layer-style'
 import { visibleAccentColor } from '@/utils/color'
 import { cn } from '@/lib/utils'
-import { getCachedWorkspaceTreeByName, getCanvasPathDocuments, getWorkspaceDocuments, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
+import { getCachedWorkspaceTreeByName, getCanvasPathDocuments, getWorkspaceDocuments } from '@/services/workspace'
 import { getDocumentDisplayInfo } from '@/lib/document-display'
 import { DocumentIcon } from '@/components/common/DocumentIcon'
 import { TreeBreadcrumbs } from '@/components/common/tree-breadcrumbs'
@@ -276,6 +277,7 @@ export function DocumentPathBrowser({
   const [docSearch, setDocSearch] = useState('')
 
   // Own the tree when the host has no switch of its own.
+  const hasContext = useContextTreeAvailable(onTreeTabChange ? null : workspaceName)
   const [ownTab, setOwnTab] = useState<TreeTab>(treeTab)
   const activeTab = onTreeTabChange ? treeTab : ownTab
   const setActiveTab = (tab: TreeTab) => {
@@ -326,7 +328,7 @@ export function DocumentPathBrowser({
   useEffect(() => {
     if (step !== 'documents') return
     let cancelled = false
-    const treeName = activeTab === 'directory' ? 'directory' : DEFAULT_WORKSPACE_TREE_NAME
+    const treeName = activeTab
     const treeType = activeTab === 'context' ? 'context' : 'directory'
 
     async function loadDocs() {
@@ -367,7 +369,7 @@ export function DocumentPathBrowser({
               already speaks. Hidden when the host owns the switch. */}
           {!onTreeTabChange && (
             <div className="flex items-center gap-1 rounded-md border border-input p-0.5">
-              {VIRTUAL_TREE_TABS.map((tab) => (
+              {VIRTUAL_TREE_TABS.filter(tab => tab !== 'context' || hasContext).map((tab) => (
                 <button
                   key={tab}
                   type="button"

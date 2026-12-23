@@ -1,3 +1,4 @@
+import { WorkspaceTreesPanel } from '@/components/workspace/workspace-trees-panel'
 import { WorkspaceBackupsPanel } from '@/components/workspace/workspace-backups-panel'
 import { WorkspaceManifestPanel } from '@/components/workspace/workspace-manifest-panel'
 import { dbJobLabel, dbJobSummary, followDbMaintenance, getDbMaintenance, isDbJobActive, startDbMaintenance, type DbMaintenanceAction, type DbMaintenanceJob } from '@/services/db-maintenance'
@@ -973,6 +974,7 @@ function WorkspaceSettingsContent() {
 
           <WorkspaceProtectionPanel currentMode={workspace.protection?.mode} workspaceId={workspaceId} isActive={workspace.status === 'active'} onChanged={() => setReloadKey(k => k + 1)} />
           {workspace.status === 'active' && <DefaultFoldersSection workspaceName={workspaceName!} />}
+          {workspace.status === 'active' && <WorkspaceTreesPanel key={workspaceName} workspaceName={workspaceName!} />}
 
           {workspace.status === 'active' && <WorkspaceUsageSection workspaceId={workspaceId} />}
 

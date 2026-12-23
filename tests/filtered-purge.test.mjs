@@ -30,7 +30,7 @@ function setup() {
       post: async (url, body) => { requests.push({ method: 'POST', url, body: plain(body) }); return { requested: 501, deleted: 501 } },
       delete: () => assert.fail('unsafe DELETE must never be used'),
     },
-    workspace: { id: 'test' }, workspaceName: 'test', selectedPath: '/Photos', selectedTreeName: 'context',
+    workspace: { id: 'test' }, workspaceName: 'test', selectedPath: '/Photos', selectedTreeName: 'context', selectedTreeType: 'context', treeType: 'context',
     treeTypeForName: name => name === 'directory' ? 'directory' : 'context', docScope: 'path',
     tbAllOf: ['data/mime/image'], viewAllOf: ['data/mime/image', 'data/schema/file'],
     tbAnyOf: ['tag/a', 'tag/b'], tbNoneOf: ['tag/keep'], tbScopeFilters: ['t:crud:created:today', 'geo:near:48,17,5m'],

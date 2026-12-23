@@ -247,7 +247,7 @@ export function OfflineSettings() {
               </Button>
               <select aria-label="Pin a whole workspace" className="ml-2 max-w-full rounded-md border bg-background p-2 text-sm"
                 disabled={busy} value="" onChange={event => {
-                  setPicked([{ workspaceName: event.target.value, treeName: DEFAULT_WORKSPACE_TREE_NAME, treeType: 'context', path: '/', wholeWorkspace: true }])
+                  setPicked([{ workspaceName: event.target.value, treeName: DEFAULT_WORKSPACE_TREE_NAME, treeType: 'directory', path: '/', wholeWorkspace: true }])
                   setSelected([])
                 }}>
                 <option disabled value="">Pin a whole workspace…</option>

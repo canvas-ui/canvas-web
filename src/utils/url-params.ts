@@ -50,7 +50,7 @@ export function filtersToUrlParams(filters: UrlFilters): URLSearchParams {
   return params;
 }
 
-const DEFAULT_TREE = 'context';
+const DEFAULT_TREE = 'directory';
 
 /**
  * Parse tree name and path from workspace URL pathname.
@@ -74,7 +74,7 @@ export function parseWorkspacePathFromUrl(pathname: string): { treeName: string;
     const treeName = decode(segments[3]);
     // /trees/:tree (no /path segment) is the named tree's root — buildWorkspaceUrl
     // omits the path segment for '/', so the parser must accept it or root clicks
-    // on a named tree silently fall back to the default (context) tree.
+    // on a named tree silently fall back to the default (directory) tree.
     if (segments[4] !== 'path') {
       return { treeName, path: '/' };
     }

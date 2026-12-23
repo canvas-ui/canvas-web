@@ -47,6 +47,7 @@ function contextUrlToPath(url: string, workspaceName?: string): string {
 }
 
 interface ContextData {
+  treeId?: string;
   id: string;
   userId: string;
   url: string;
@@ -136,16 +137,17 @@ export default function ContextDetailPage() {
   // can't read/patch the owner's workspace tree — no tabs there.
   // Keyed by workspace so a stale tree never leaks across context switches
   // (derived at render; the effect only does the async fetch).
+  const boundTree = context?.treeId || DEFAULT_WORKSPACE_TREE_NAME;
   const treeKey = !isSharedContext ? (context?.workspaceName ?? null) : null;
   const [wsTreeState, setWsTreeState] = useState<{ key: string; tree: TreeNode | null } | null>(null);
   useEffect(() => {
     if (!treeKey) return;
     let cancelled = false;
-    getCachedWorkspaceTreeByName(treeKey, DEFAULT_WORKSPACE_TREE_NAME)
+    getCachedWorkspaceTreeByName(treeKey, boundTree)
       .then((tree) => { if (!cancelled) setWsTreeState({ key: treeKey, tree }); })
       .catch(() => { if (!cancelled) setWsTreeState({ key: treeKey, tree: null }); });
     return () => { cancelled = true; };
-  }, [treeKey]);
+  }, [treeKey, boundTree]);
   const wsTree = treeKey && wsTreeState?.key === treeKey ? wsTreeState.tree : null;
 
   const nodeForViews = !layerParam && !isSharedContext && wsTree
@@ -155,7 +157,7 @@ export default function ContextDetailPage() {
   // Opening one proposes it as the context's new path (same as breadcrumbs).
   const showFolders = !layerParam && !isSharedContext && serverSearchQueries.length === 0;
   const contentFolders = useMemo(() => (showFolders ? folderEntriesForPath(wsTree, selectedPath) : []), [showFolders, wsTree, selectedPath]);
-  const viewsKey = `${context?.workspaceName ?? ''}\0${selectedPath}`;
+  const viewsKey = `${boundTree}\0${context?.workspaceName ?? ''}\0${selectedPath}`;
   const [viewsState, setViewsState] = useState<{ key: string; views: ContentView[]; activeId: string } | null>(null);
   const contentViews = viewsState?.key === viewsKey ? viewsState.views : viewsFromLayerMetadata(nodeForViews?.metadata);
   const activeContentViewId = viewsState?.key === viewsKey ? viewsState.activeId : contentViews[0]?.id ?? DEFAULT_VIEW.id;
@@ -163,7 +165,7 @@ export default function ContextDetailPage() {
   const documentSchema = contentViewSchema(activeContentView);
   usePublishAgentView(buildAgentViewContext({
     workspace: context?.workspaceName || context?.workspaceId || null,
-    treeNameOrId: toolboxState.activeTreeName, path: selectedPath,
+    treeNameOrId: boundTree, path: selectedPath,
     contextId: contextId ?? null, scope: 'context',
   }, { ...toolboxState.filters, features: { ...toolboxState.filters.features,
     allOf: documentSchema ? [...tbAllOf, documentSchema] : tbAllOf } }, toolboxState.geoSelection, serverSearchQueries));
@@ -177,7 +179,7 @@ export default function ContextDetailPage() {
       context.workspaceName,
       selectedPath,
       { metadata: { ...(nodeForViews?.metadata ?? {}), views } },
-      DEFAULT_WORKSPACE_TREE_NAME,
+      boundTree,
     ).catch(() => {
       showToast({ title: 'View not saved', description: 'Could not persist views to the layer', variant: 'destructive' });
     });
@@ -230,6 +232,7 @@ export default function ContextDetailPage() {
 
       setContext({
         id: fetched.id,
+        treeId: fetched.treeId,
         userId: fetched.userId,
         url: fetched.url,
         baseUrl: fetched.baseUrl || null,
@@ -405,7 +408,8 @@ export default function ContextDetailPage() {
       const url = data?.url || data?.context?.url;
       if (id !== contextId || typeof url !== 'string') return;
       if (!shouldProcess('ctx:url', data)) return;
-      setContext(prev => prev ? { ...prev, url } : null);
+      const treeId = data?.treeId || data?.context?.treeId;
+      setContext(prev => prev ? { ...prev, url, treeId: treeId || prev.treeId } : null);
       fetchDocuments();
     };
 
@@ -514,7 +518,7 @@ export default function ContextDetailPage() {
   const handleImportDocuments = async (docs: Record<string, unknown>[], contextPath: string): Promise<boolean> => {
     if (!context) return false;
     try {
-      const success = await importDocumentsToContext(context.workspaceId, contextPath, docs);
+      const success = await importDocumentsToContext(context.workspaceId, contextPath, docs, boundTree);
       if (success) {
         refreshWorkspaceAfterImport(context.workspaceName || context.workspaceId, 'context', contextPath);
         showToast({ title: 'Success', description: `Imported ${docs.length} document(s) to "${contextPath}"` });
@@ -577,7 +581,7 @@ export default function ContextDetailPage() {
           onSelect={selectContentView} onSave={saveContentViews} accentColor={accent} /> : undefined}
         workspaceLabel={workspace?.label || context.workspaceName || context.workspaceId}
         workspaceIcon={workspace?.icon}
-        treeName={DEFAULT_WORKSPACE_TREE_NAME}
+        treeName={boundTree}
         urlType={urlType}
         urlDisplay={context.url}
         contextPath={selectedPath}
@@ -641,7 +645,7 @@ export default function ContextDetailPage() {
             app={activeContentView.app}
             contextId={contextId}
             workspaceId={context.workspaceName || context.workspaceId}
-            treeName={DEFAULT_WORKSPACE_TREE_NAME}
+            treeName={boundTree}
             path={selectedPath}
           />
         ) : null}

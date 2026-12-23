@@ -965,7 +965,7 @@ function CardNode({
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
 export function MenuTreeView({
-  root, expansionState, workspaceId, treeName = 'context', isBackendsTree = false, onRestoreTrash, onDiscardTrash, selectedPath, pendingPath, onSelect, isLoading = false, readOnly = false,
+  root, expansionState, workspaceId, treeName = 'directory', isBackendsTree = false, onRestoreTrash, onDiscardTrash, selectedPath, pendingPath, onSelect, isLoading = false, readOnly = false,
   onFileInto, onStoreOnBackend, onFolderRule, onDownloadRule, renderStorageMenu, policyBadgeFor,
   rootLabel, contentPath, onShowContent, onOpenToSide, onAltSelect,
   onInsertPath, onNewCanvas, onAddDocument, onShareCanvas, onRemovePath, onRenamePath, onMovePath, onCopyPath,

@@ -1,9 +1,10 @@
+import { useContextTreeAvailable } from '@/hooks/useContextTreeAvailable'
 import { useEffect, useState } from 'react'
 import { X, FileSearch, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Loader } from '@/components/ui/loader'
 import { cn } from '@/lib/utils'
-import { listWorkspaces, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
+import { listWorkspaces } from '@/services/workspace'
 import { DocumentPathBrowser, WorkspaceListStep } from './tree-picker-shared'
 import { type TreeTab, TAB_ICONS, TAB_LABELS, VIRTUAL_TREE_TABS } from './tree-picker-utils'
 // Workspace is a global type declared in src/types/api.d.ts
@@ -36,6 +37,7 @@ export function PickDocumentsCard({ onClose, onConfirm, fixedWorkspaceName, savi
   // workspace) — the fetch effect below only ever clears it.
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(!fixedWorkspaceName)
   const [workspaceName, setWorkspaceName] = useState<string | null>(fixedWorkspaceName ?? null)
+  const hasContext = useContextTreeAvailable(workspaceName)
   const [activeTab, setActiveTab] = useState<TreeTab>(VIRTUAL_TREE_TABS[0])
   const [selectedDocIds, setSelectedDocIds] = useState<Set<number>>(new Set())
 
@@ -72,7 +74,7 @@ export function PickDocumentsCard({ onClose, onConfirm, fixedWorkspaceName, savi
     if (!workspaceName || selectedDocIds.size === 0 || saving) return
     await onConfirm(Array.from(selectedDocIds), {
       workspaceName,
-      treeName: activeTab === 'directory' ? 'directory' : DEFAULT_WORKSPACE_TREE_NAME,
+      treeName: activeTab,
       treeType: activeTab,
     })
   }
@@ -107,7 +109,7 @@ export function PickDocumentsCard({ onClose, onConfirm, fixedWorkspaceName, savi
                   <ChevronRight className="h-4 w-4 rotate-180" />
                 </button>
               )}
-              {VIRTUAL_TREE_TABS.map(tab => (
+              {VIRTUAL_TREE_TABS.filter(tab => tab !== 'context' || hasContext).map(tab => (
                 <button
                   key={tab}
                   type="button"

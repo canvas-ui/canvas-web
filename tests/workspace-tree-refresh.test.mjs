@@ -146,6 +146,7 @@ function menu() {
   const loading = []
   const data = { backends: { id: 'visible-tree' } }
   const context = {
+    treeNameForTab: tab => tab, contextName: 'context',
     loadRequests: { current: new Map() },
     invalidateWorkspaceTreeCache() {},
     getCachedWorkspaceTreeByName: (workspace, tree) => new Promise((resolve, reject) => requests.push({ workspace, tree, resolve, reject })),

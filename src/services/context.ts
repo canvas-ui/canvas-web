@@ -440,12 +440,12 @@ export async function subtractContextLayer(contextId: string, layerId: string, t
 }
 
 // Import new documents to context via workspace (since contexts use workspace documents API)
-export async function importDocumentsToContext(workspaceId: string, contextPath: string, documents: UnknownRecord[]): Promise<boolean> {
+export async function importDocumentsToContext(workspaceId: string, contextPath: string, documents: UnknownRecord[], treeNameOrTreeId: string): Promise<boolean> {
   try {
     const docs = Array.isArray(documents) ? documents : [documents];
     await api.post<ApiPayload>(
       `${API_ROUTES.workspaces}/${workspaceId}/documents`,
-      { documents: docs, treeType: 'context', context: contextPath }
+      { documents: docs, treeNameOrTreeId, context: contextPath }
     );
     return true;
   } catch (error) {

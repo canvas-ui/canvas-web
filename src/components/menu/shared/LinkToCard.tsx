@@ -1,3 +1,4 @@
+import { useContextTreeAvailable } from '@/hooks/useContextTreeAvailable'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { X, Search, Link2, ChevronRight, ChevronDown, FolderPlus, FolderTree, Pin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,6 @@ import {
   getCachedWorkspaceTreeByName,
   invalidateWorkspaceTreeCache,
   insertWorkspacePath,
-  DEFAULT_WORKSPACE_TREE_NAME,
 } from '@/services/workspace'
 import type { TreeNode } from '@/types/workspace'
 import { backendUploadLabel, backendUploadRoots, isBackendUploadPath, takesUploads } from '@/lib/backend-upload'
@@ -120,7 +120,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
   // workspace) — the fetch effect below only ever clears it.
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(!fixedWorkspaceName)
   const [workspaceName, setWorkspaceName] = useState<string | null>(fixedWorkspaceName ?? null)
-  const startTab = initialTab && tabs.includes(initialTab) ? initialTab : tabs.includes('context') || tabs.includes('directory') ? 'pins' : (tabs[0] ?? 'context')
+  const startTab = initialTab && tabs.includes(initialTab) ? initialTab : tabs.includes('directory') ? 'directory' : (tabs[0] ?? 'pins')
   const [activeTab, setActiveTab] = useState<PickerTab | 'pins'>(startTab)
   // Relations tab state — the destination is a document + a typed predicate
   // rather than a path, so it keeps its own selection.
@@ -168,7 +168,8 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
     [offersUploads, activeTab, tree, uploadBackends],
   )
   // Nothing to upload to: the backends tab would be an empty list.
-  const visibleTabs = tabs.filter(tab => tab !== 'backends' || !uploadRoots || uploadRoots.length > 0)
+  const hasContext = useContextTreeAvailable(tabs.includes('context') ? workspaceName : null)
+  const visibleTabs = tabs.filter(tab => tab === 'context' ? hasContext : tab !== 'backends' || !uploadRoots || uploadRoots.length > 0)
   const hasPinsTab = tabs.includes('context') || tabs.includes('directory')
   // The card is about a phone wide. More than three labelled tabs push the
   // last ones out of sight there, so the tabs that are not open show their
@@ -228,7 +229,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
     setCreatingFolder(true)
     try {
       const path = `${parent === '/' ? '' : parent}/${name}`
-      const treeName = activeTab === 'context' ? DEFAULT_WORKSPACE_TREE_NAME : activeTab
+      const treeName = activeTab
       if (activeTab === 'backends') await folderCreation!.create(parent, name)
       else await insertWorkspacePath(workspaceName, path, true, treeName)
       invalidateWorkspaceTreeCache(workspaceName, treeName)
@@ -330,7 +331,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
 
   // The tab a pin's path is picked in; null when this picker cannot take it.
   const pinTab = (pin: WorkspacePathPin): TreeTab | null => {
-    const tab = (pin.tree === DEFAULT_WORKSPACE_TREE_NAME ? 'context' : pin.tree) as TreeTab
+    const tab = pin.tree as TreeTab
     if (!visibleTabs.includes(tab)) return null
     return tab === 'backends' && uploadRoots && !isBackendUploadPath(pin.path, uploadRoots) ? null : tab
   }
@@ -342,7 +343,7 @@ export function LinkToCard({ onClose, onConfirm, onConfirmAll, documentCount, fi
   }
 
   const targetOf = (tree: string): Omit<LinkToTarget, 'workspaceName'> => ({
-    treeName: tree === 'context' ? DEFAULT_WORKSPACE_TREE_NAME : tree,
+    treeName: tree,
     treeType: tree === 'context' ? 'context' : 'directory',
   })
 

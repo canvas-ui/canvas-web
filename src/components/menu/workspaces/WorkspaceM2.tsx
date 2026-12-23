@@ -22,7 +22,7 @@ import { isMobileNavigation, useMenu } from '@/components/shell/use-menu'
 import { useCanvasRow } from '@/components/shell/strip/use-canvas-row'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { workspaceResumeUrl } from '@/lib/last-path'
-import { getWorkspace, getCachedWorkspaceTreeByName, invalidateWorkspaceTreeCache, listWorkspaceLayers, lockWorkspaceLayer, unlockWorkspaceLayer, renameWorkspaceLayer, destroyWorkspaceLayer, createPublicCanvasShare, listBackends, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, reorderWorkspacePins, workspacePinKey as pinKey, DEFAULT_WORKSPACE_TREE_NAME } from '@/services/workspace'
+import { getWorkspace, getCachedWorkspaceTreeByName, invalidateWorkspaceTreeCache, listWorkspaceLayers, lockWorkspaceLayer, unlockWorkspaceLayer, renameWorkspaceLayer, destroyWorkspaceLayer, createPublicCanvasShare, listBackends, listWorkspacePins, pinWorkspacePath, unpinWorkspacePin, reorderWorkspacePins, workspacePinKey as pinKey, listWorkspaceTrees, type WorkspaceTreeSummary } from '@/services/workspace'
 import { isDocumentPin, findTreeNodeByPath } from '@/services/workspace'
 import { openCanvasToSide } from '@/lib/screen'
 import type { Layer, WorkspacePin, WorkspacePathPin, Backend } from '@/services/workspace'
@@ -65,11 +65,11 @@ function expandSavedBranch(expansion: Map<string, boolean>, root: TreeNode | nul
   }
 }
 
-// Default display order: Pins, Directory tree, Context tree, Context layers,
+// Default display order: Directory tree, Pins, Context tree, Context layers,
 // Backends tree. The user can drag the tabs into their own order; it is kept
 // in the per-user webui config (m2.tabOrder) and the FIRST tab is the one the
 // panel opens on when the URL says nothing about a tree.
-const DEFAULT_TAB_ORDER: TreeTab[] = ['pins', 'directory', 'context', 'layers', 'backends']
+const DEFAULT_TAB_ORDER: TreeTab[] = ['directory', 'pins', 'context', 'layers', 'backends']
 const isTreeTab = (v: unknown): v is TreeTab => typeof v === 'string' && (DEFAULT_TAB_ORDER as string[]).includes(v)
 // Stored orders may predate a tab (or carry a removed one): keep the known
 // ones in the stored order, append the rest in default order.
@@ -90,13 +90,9 @@ const TAB_LABELS: Record<TreeTab, string> = {
   pins: 'Pins',
   context: 'Context tree',
   layers: 'Context layers',
-  directory: 'Directory tree',
-  backends: 'Backends tree',
+  directory: 'Folders',
+  backends: 'Storage',
 }
-
-// The tree a tab's paths live in (pins/layers act on the context tree).
-const treeNameForTab = (tab: TreeTab): string =>
-  tab === 'directory' || tab === 'backends' ? tab : DEFAULT_WORKSPACE_TREE_NAME
 
 const tabForTree = (treeName: string, layerId?: string | null): TreeTab =>
   layerId ? 'layers' : treeName === 'directory' ? 'directory' : treeName === 'backends' ? 'backends' : 'context'
@@ -118,6 +114,13 @@ function WorkspaceM2Content() {
 
   // Derive tab and path from URL pathname; UI-only state from query params
   const { treeName: urlTree, path: urlPath } = parseWorkspacePathFromUrl(location.pathname)
+  const [catalog, setCatalog] = useState<WorkspaceTreeSummary[]>([])
+  const selected = catalog.find(row => row.name === urlTree)
+  const directoryName = selected?.type === 'directory' && urlTree !== 'backends' ? urlTree : 'directory'
+  const contextName = selected?.type === 'context' ? urlTree : catalog.find(row => row.name === 'context')?.name
+  const treeNameForTab = useCallback((tab: TreeTab): string =>
+    tab === 'context' || tab === 'layers' ? contextName ?? 'context' : tab === 'backends' ? tab : directoryName,
+  [directoryName, contextName])
   const urlIsLayer = new URLSearchParams(location.search).get('layer') === '1'
   const urlLayerId = new URLSearchParams(location.search).get('layerId')
   // A bare /workspaces/<name> carries no tree — that's where the user's own
@@ -130,6 +133,21 @@ function WorkspaceM2Content() {
   const [wsId, setWsId] = useState<string | null>(null)
   const [wsStyle, setWsStyle] = useState<{ icon: string | null; color: string | null }>({ icon: null, color: null })
   const [activeTab, setActiveTab] = useState<TreeTab>(initialTab)
+  useEffect(() => {
+    if (!wsName) return
+    let cancelled = false
+    listWorkspaceTrees(wsName).then(rows => {
+      if (cancelled) return
+      setCatalog(rows)
+      const current = rows.find(row => row.name === urlTree)
+      if (current && !urlLayerId && !['directory', 'backends'].includes(urlTree)) {
+        setActiveTab(current.type === 'directory' ? 'directory' : 'context')
+      } else if (!rows.some(row => row.name === 'context')) {
+        setActiveTab(tab => tab === 'context' || tab === 'layers' ? 'directory' : tab)
+      }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [wsName, urlTree, urlLayerId])
   const [contextTree, setContextTree] = useState<TreeNode | null>(null)
   const [directoryTree, setDirectoryTree] = useState<TreeNode | null>(null)
   const [backendsTree, setBackendsTree] = useState<TreeNode | null>(null)
@@ -234,6 +252,8 @@ function WorkspaceM2Content() {
   const loadRequests = useRef(new Map<string, symbol>())
   const loadTree = useCallback(async (name: string, tab: TreeDataTab, force = false, cacheInvalidated = false) => {
     const request = Symbol()
+    if (tab === 'context' && !contextName) return
+    const treeName = treeNameForTab(tab)
     loadRequests.current.set(tab, request)
     const current = () => loadRequests.current.get(tab) === request
     const setLoading = tab === 'context' ? setIsLoadingContext : tab === 'directory' ? setIsLoadingDirectory : setIsLoadingBackends
@@ -242,15 +262,15 @@ function WorkspaceM2Content() {
     // message also discards expansion, inline editing and scroll state.
     if (!force) setLoading(true)
     try {
-      if (force && !cacheInvalidated) invalidateWorkspaceTreeCache(name, tab)
-      const res = await getCachedWorkspaceTreeByName(name, tab)
+      if (force && !cacheInvalidated) invalidateWorkspaceTreeCache(name, treeName)
+      const res = await getCachedWorkspaceTreeByName(name, treeName)
       if (current()) setData(res)
     } catch {
       // tree unavailable
     } finally {
       if (current()) setLoading(false)
     }
-  }, [])
+  }, [treeNameForTab, contextName])
 
   const loadPins = useCallback(async (name: string, silent = false) => {
     const request = Symbol()
@@ -269,18 +289,19 @@ function WorkspaceM2Content() {
 
   const loadLayers = useCallback(async (name: string, silent = false) => {
     const request = Symbol()
+    if (!contextName) return
     loadRequests.current.set('layers', request)
     const current = () => loadRequests.current.get('layers') === request
     if (!silent) setIsLoadingLayers(true)
     try {
-      const data = await listWorkspaceLayers(name, 'context')
+      const data = await listWorkspaceLayers(name, contextName)
       if (current()) setLayers(data)
     } catch {
       // Keep the last successful list on a transient refresh failure.
     } finally {
       if (current()) setIsLoadingLayers(false)
     }
-  }, [])
+  }, [contextName])
 
   useEffect(() => {
     if (!wsName) return
@@ -304,12 +325,12 @@ function WorkspaceM2Content() {
   const refreshAll = useCallback((name: string, treeName?: string, cacheInvalidated = false) => {
     const trees: TreeDataTab[] = ['context', 'directory', 'backends']
     for (const tab of trees) {
-      if (!treeName || treeName === tab) void loadTree(name, tab, true, cacheInvalidated)
+      if (!treeName || treeName === treeNameForTab(tab)) void loadTree(name, tab, true, cacheInvalidated)
     }
-    if (!treeName || treeName === 'context') void loadLayers(name, true)
+    if (!treeName || treeName === contextName) void loadLayers(name, true)
     // Pins resolve label/color/icon from the live tree — re-read with it.
     loadPins(name, true)
-  }, [loadTree, loadLayers, loadPins])
+  }, [loadTree, loadLayers, loadPins, treeNameForTab, contextName])
 
   const handleRefresh = useCallback(() => {
     if (wsName) refreshAll(wsName)
@@ -537,9 +558,10 @@ function WorkspaceM2Content() {
     setSearchQuery(saved.searchQuery)
   }, [treeViews])
 
+  const visibleTabs = tabOrder.filter(tab => contextName || (tab !== 'context' && tab !== 'layers'))
   const cycleTab = useCallback((direction: number) => {
-    handleTabChange(cycleTree(tabOrder, activeTab, direction))
-  }, [tabOrder, activeTab, handleTabChange])
+    handleTabChange(cycleTree(visibleTabs, activeTab, direction))
+  }, [visibleTabs, activeTab, handleTabChange])
   const treeNavigation = useTreeNavigation(state.m2Open, cycleTab)
 
   const handlePathSelect = (path: string) => {
@@ -564,7 +586,7 @@ function WorkspaceM2Content() {
     if (layerId) uiParams.set('layerId', layerId)
     canvasRow?.setFocus('main')
     navigateFromMenu(`${buildWorkspaceUrl(wsName!, path, treeName)}?${uiParams.toString()}`)
-  }, [wsName, activeTab, navigateFromMenu, canvasRow])
+  }, [wsName, activeTab, navigateFromMenu, canvasRow, treeNameForTab])
 
   const handleOpenToSide = useCallback((path: string, treeName: string) => {
     if (!wsName) return
@@ -587,7 +609,7 @@ function WorkspaceM2Content() {
     const url = `${window.location.origin}${share.url}`
     await navigator.clipboard?.writeText(url)
     alert(`Canvas share link copied:\n${url}`)
-  }, [wsName, activeTab])
+  }, [wsName, activeTab, treeNameForTab])
 
   const filteredLayers = layers.filter(l => matchesSearch(searchQuery, l.name, l.label, l.description))
 
@@ -633,7 +655,7 @@ function WorkspaceM2Content() {
 
       {/* Tab bar — icon only, drag to reorder (first tab = default) */}
       <div {...treeNavigation} className="flex border-b border-border shrink-0 touch-pan-y" aria-label="Workspace trees">
-        {tabOrder.map(tab => (
+        {visibleTabs.map(tab => (
           <button
             key={tab}
             type="button"
@@ -718,20 +740,20 @@ function WorkspaceM2Content() {
               navigateFromMenu(`${buildWorkspaceUrl(wsName!, '/')}?${uiParams.toString()}`)
             }}
             onLock={async layer => {
-              await lockWorkspaceLayer(wsName!, layer.id, wsName!, 'context')
+              await lockWorkspaceLayer(wsName!, layer.id, wsName!, activeTreeName)
               refreshAll(wsName!)
             }}
             onUnlock={async layer => {
-              await unlockWorkspaceLayer(wsName!, layer.id, wsName!, 'context')
+              await unlockWorkspaceLayer(wsName!, layer.id, wsName!, activeTreeName)
               refreshAll(wsName!)
             }}
             onRename={async (layer, newName) => {
-              await renameWorkspaceLayer(wsName!, layer.id, newName, 'context')
+              await renameWorkspaceLayer(wsName!, layer.id, newName, activeTreeName)
               refreshAll(wsName!)
             }}
             onDestroy={async layer => {
               if (!confirm(`Destroy layer "${layer.label || layer.name}"? This cannot be undone.`)) return
-              await destroyWorkspaceLayer(wsName!, layer.id, 'context')
+              await destroyWorkspaceLayer(wsName!, layer.id, activeTreeName)
               refreshAll(wsName!)
             }}
           />
@@ -741,7 +763,7 @@ function WorkspaceM2Content() {
             expansionState={treeViews[activeTab].expansion}
             root={activeTree}
             workspaceId={wsName ?? undefined}
-            treeName={activeTab}
+            treeName={activeTreeName}
             isBackendsTree={activeTab === 'backends'}
             onRestoreTrash={wsName ? path => restoreBackendTrashPath(wsName, path) : undefined}
             onDiscardTrash={wsName ? path => discardBackendTrashPath(wsName, path) : undefined}
@@ -756,7 +778,7 @@ function WorkspaceM2Content() {
               // Select the parent path and ask the content area to open the
               // create form there — canvases capture the current view, so the
               // form has to live where that view is.
-              navigate(`${buildWorkspaceUrl(wsName, parentPath, activeTab)}?createCanvas=1`)
+              navigate(`${buildWorkspaceUrl(wsName, parentPath, activeTreeName)}?createCanvas=1`)
             } : undefined}
             onAddDocument={wsName && toolbox ? (path, kind) => {
               const treeName = treeNameForTab(activeTab)

@@ -25,7 +25,7 @@ function build() {
   const pending = []
   const cache = new Map()
   const context = {
-    workspaceName: 'universe', selectedTreeName: 'backends', selectedPath: '/imap/me/inbox',
+    workspaceName: 'universe', selectedTreeName: 'backends', get selectedTreeType() { return this.selectedTreeName === 'context' ? 'context' : 'directory' }, selectedPath: '/imap/me/inbox',
     sessionActiveRef: { current: false }, fetchSeqRef: { current: 0 }, fetchIdentityRef: { current: '' },
     documentFetchRef: { current: null }, purgeSelectionKey: 'loaded',
     setLoadedSelectionKey: value => { state.selectionKey = value },

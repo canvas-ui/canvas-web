@@ -204,8 +204,12 @@ function WorkspaceContent() {
   // non-ASCII lossily ("Náš Domček" → "N Domek" on submit). Using the same
   // decoder as the rest of the app keeps every entry point (tree select, address
   // bar submit, reload, shared link) consistent.
-  const selectedPath = parseWorkspacePathFromUrl(location.pathname).path;
+  const selectedPath = String(parseWorkspacePathFromUrl(location.pathname).path);
   const selectedTreeName = treeName ?? DEFAULT_WORKSPACE_TREE_NAME;
+  const [registry, setRegistry] = useState<{ workspace: string; types: Map<string, string> }>();
+  const types = registry?.workspace === workspaceName ? registry?.types : undefined;
+  const knownType = types?.get(selectedTreeName);
+  const selectedTreeType = knownType === 'directory' || knownType === 'context' ? knownType : treeTypeForName(selectedTreeName);
   // Bulk "Purge All" is hidden in the backends tree: backend-mirrored docs
   // are purged via the tree's "Remove and purge documents" (folder-scoped) or
   // the per-doc Delete/Destroy context menu. The toolbar button queries the
@@ -238,6 +242,7 @@ function WorkspaceContent() {
   // the REST API. See `feedback_url_design` memory for rationale.
   const [tree, setTree] = useState<TreeNode | null>(null);
   const [sidePane, setSidePane] = useState<WorkspaceSidePane | null>(null);
+  const sideTreeType = types?.get(sidePane?.treeName ?? '') === 'directory' ? 'directory' : treeTypeForName(sidePane?.treeName);
   // Read by the socket handler, which must not resubscribe when the pane moves.
   const sidePaneRef = useRef<WorkspaceSidePane | null>(null);
   useEffect(() => { sidePaneRef.current = sidePane; }, [sidePane]);
@@ -294,7 +299,7 @@ function WorkspaceContent() {
   const viewAllOf = documentSchema ? [...tbAllOf, documentSchema] : tbAllOf;
   usePublishAgentView(buildAgentViewContext({
     workspace: workspaceName ?? null, treeNameOrId: selectedTreeName,
-    treeType: treeTypeForName(selectedTreeName), path: selectedPath,
+    treeType: selectedTreeType, path: selectedPath,
     scope: docScope === 'workspace' ? 'workspace' : isLayerView ? 'layer' : 'path',
     layerId: isLayerView ? selectedLayerId : undefined, unfiledOnly,
   }, { ...toolboxState.filters, features: { ...toolboxState.filters.features, allOf: viewAllOf } }, toolboxState.geoSelection, serverSearchQueries));
@@ -463,6 +468,7 @@ function WorkspaceContent() {
   // AND-narrowing across separate searches, and a session ranks by one match.
   const lensLive = (tbLensIds?.length ?? 0) > 0;
   const sessionEligible = lensLive
+    && (!!knownType || ['context', 'directory', 'backends'].includes(selectedTreeName))
     && !isLayerView
     && !(unfiledOnly && backendTarget)
     && serverSearchQueries.length <= 1;
@@ -471,26 +477,15 @@ function WorkspaceContent() {
     const scope: SessionSpec = {
       features: { allOf: viewAllOf, anyOf: tbAnyOf, noneOf: tbNoneOf },
       filters: tbScopeFilters,
+      ...(docScope === 'workspace' ? {} : { [selectedTreeType]: { tree: selectedTreeName, path: selectedPath } }),
     };
-    // Whole-workspace scope drops the path bucket entirely (backend mirrors
-    // live in their own tree and are otherwise invisible from a context path).
-    if (docScope !== 'workspace') {
-      if (treeTypeForName(selectedTreeName) === 'directory') {
-        // Tree-qualified: 'directory' and 'backends' are distinct trees.
-        scope.directory = { tree: selectedTreeName, path: selectedPath } as unknown as SessionSpec['directory'];
-      } else {
-        // The default context tree, addressed through the ctx: path grammar —
-        // the same resolution every other Workspace read uses.
-        scope.context = selectedPath;
-      }
-    }
     // The first acknowledgement must not hydrate the entire structural scope
     // while the first frame is still waiting for its session ID.
     return [{ label: 'lens', spec: { ids: [] } }, { label: 'scope', spec: scope }];
   // tbFiltersKeyNoLens encodes every tb* array above; the lens id-set is a
   // separate cue on purpose (changing it must not reopen the session).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tbFiltersKeyNoLens, selectedPath, selectedTreeName, docScope, documentSchema]);
+  }, [tbFiltersKeyNoLens, selectedPath, selectedTreeName, selectedTreeType, docScope, documentSchema]);
 
   const {
     documents: sessionDocuments,
@@ -556,7 +551,7 @@ function WorkspaceContent() {
   );
 
   const purgeSelection = buildWorkspaceDocumentSelection(selectedPath, viewAllOf, {
-    treeName: selectedTreeName, treeType: treeTypeForName(selectedTreeName),
+    treeName: selectedTreeName, treeType: selectedTreeType,
     scope: docScope, queries: serverSearchQueries,
     anyOf: tbAnyOf, noneOf: tbNoneOf, filters: tbScopeFilters, ids: tbLensIds,
     layerId: isLayerView && selectedLayerId ? selectedLayerId : undefined,
@@ -655,7 +650,6 @@ function WorkspaceContent() {
           order: tbSort.order,
         });
       } else {
-        const selectedTreeType = treeTypeForName(selectedTreeName);
         response = await getWorkspaceDocuments(workspaceName, selectedPath, viewAllOf, {
           limit: pageSize,
           page: currentPage,
@@ -720,7 +714,7 @@ function WorkspaceContent() {
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceName, selectedPath, selectedTreeName, selectedLayerId, isLayerView, currentPage, pageSize, workspace?.status, serverSearchQueries, tbFiltersKey, docScope, unfiledOnly, queryDebug, documentSchema]);
+  }, [workspaceName, selectedPath, selectedTreeName, selectedTreeType, selectedLayerId, isLayerView, currentPage, pageSize, workspace?.status, serverSearchQueries, tbFiltersKey, docScope, unfiledOnly, queryDebug, documentSchema]);
 
   useEffect(() => {
     const run = () => fetchDocuments();
@@ -744,7 +738,7 @@ function WorkspaceContent() {
       if (detail?.workspaceName && detail.workspaceName !== workspaceName) return;
       if (workspaceName) invalidateRefreshTarget(workspaceName, detail);
       if (!eventTouchesView(documentRefreshScope(detail), {
-        tree: selectedTreeName, kind: treeTypeForName(selectedTreeName), path: selectedPath, wholeWorkspace: docScope === 'workspace',
+        tree: selectedTreeName, kind: selectedTreeType, path: selectedPath, wholeWorkspace: docScope === 'workspace',
       })) return;
       if (workspaceName) invalidateDocumentCache(workspaceName, selectedTreeName, selectedPath);
       if (sessionActiveRef.current) { void resyncSession(); return; }
@@ -753,7 +747,7 @@ function WorkspaceContent() {
 
     window.addEventListener('workspace:documents:refresh', onDocumentsRefresh);
     return () => window.removeEventListener('workspace:documents:refresh', onDocumentsRefresh);
-  }, [fetchDocuments, workspaceName, selectedPath, selectedTreeName, docScope, resyncSession]);
+  }, [fetchDocuments, workspaceName, selectedPath, selectedTreeName, selectedTreeType, docScope, resyncSession]);
 
   // Live-refresh the content area when documents change in the DB (CLI, agents,
   // hooks, other clients). The backend forwards synapsd document events over the
@@ -774,7 +768,11 @@ function WorkspaceContent() {
     let cancelled = false;
     const loadTreeNames = () => {
       listWorkspaceTrees(workspaceName)
-        .then(trees => { if (!cancelled) treeNames = treeNameLookup(trees); })
+        .then(trees => {
+          if (cancelled) return;
+          treeNames = treeNameLookup(trees);
+          setRegistry({ workspace: workspaceName, types: new Map(trees.map(tree => [tree.name, tree.type])) });
+        })
         .catch(() => { /* unresolved ids just match every tree of their kind */ });
     };
     loadTreeNames();
@@ -814,11 +812,11 @@ function WorkspaceContent() {
       // later, even when the open view is untouched.
       invalidateCacheForEvent(workspaceName, scope);
       const view: ViewScope = {
-        tree: selectedTreeName, kind: treeTypeForName(selectedTreeName), path: selectedPath,
+        tree: selectedTreeName, kind: selectedTreeType, path: selectedPath,
         wholeWorkspace: docScope === 'workspace',
       };
       const side = sidePaneRef.current;
-      if (side && eventTouchesView(scope, { tree: side.treeName, kind: treeTypeForName(side.treeName), path: side.path })) sideDirty = side;
+      if (side && eventTouchesView(scope, { tree: side.treeName, kind: sideTreeType, path: side.path })) sideDirty = side;
       if (eventTouchesView(scope, view, listedIdsRef.current)) mainDirty = true;
       if (!mainDirty && !sideDirty) return;
       if (timer) return;
@@ -851,7 +849,7 @@ function WorkspaceContent() {
       offConnect?.();
       handlers.forEach(([ev, fn]) => socketService.off(ev, fn));
     };
-  }, [workspaceName, wsChannelId, wsChannelName, selectedTreeName, selectedPath, docScope, fetchDocuments, resyncSession]);
+  }, [workspaceName, wsChannelId, wsChannelName, selectedTreeName, selectedTreeType, sideTreeType, selectedPath, docScope, fetchDocuments, resyncSession]);
 
   // Reset pagination / saved-search suppression when the addressed view changes
   // (state adjustment during render, not an effect).
@@ -1130,7 +1128,6 @@ function WorkspaceContent() {
     showToast({ title: 'Cut', description: `${documentIds.length} document(s) cut to clipboard` });
   };
 
-  const selectedTreeType: 'context' | 'directory' = treeTypeForName(selectedTreeName);
 
   const handlePasteDocuments = async (path: string, documentIds: number[], options: DocumentPasteOptions = {}): Promise<boolean> => {
     if (!workspaceName) return false;
@@ -1317,14 +1314,14 @@ function WorkspaceContent() {
       showToast({ title: 'Nothing selected', description: 'Tick documents in the focused pane first.' });
       return;
     }
-    const targetType: 'context' | 'directory' = treeTypeForName(target.treeName);
+    const targetType: 'context' | 'directory' = focusedPane === 'left' ? sideTreeType : selectedTreeType;
     const progress = showProgress({ title: move ? 'Moving…' : 'Copying…', description: `${ids.length} document(s) → "${target.path}"` });
     try {
       const ok = await pasteDocumentsToWorkspacePath(workspaceName, target.path, ids, target.treeName, targetType);
       if (!ok) { progress.done(); return; }
       invalidateDocumentCache(workspaceName, target.treeName, target.path);
       if (move) {
-        const sourceType: 'context' | 'directory' = treeTypeForName(source.treeName);
+        const sourceType: 'context' | 'directory' = focusedPane === 'left' ? selectedTreeType : sideTreeType;
         await removeWorkspaceDocuments(workspaceName, ids, source.path, [], source.treeName, sourceType);
         invalidateDocumentCache(workspaceName, source.treeName, source.path);
       }
@@ -1335,7 +1332,7 @@ function WorkspaceContent() {
     } catch (err) {
       progress.fail({ title: 'Error', description: err instanceof Error ? err.message : 'Transfer failed', variant: 'destructive' });
     }
-  }, [workspaceName, sidePane, focusedPane, selectedTreeName, selectedPath, leftSelection, rightSelection, showToast, showProgress]);
+  }, [workspaceName, sidePane, focusedPane, selectedTreeName, selectedTreeType, sideTreeType, selectedPath, leftSelection, rightSelection, showToast, showProgress]);
 
   useEffect(() => {
     if (!sidePane) return;
@@ -1389,7 +1386,7 @@ function WorkspaceContent() {
       onBack={goBack}
       accentColor={visibleAccentColor(workspace.color)}
       // The chip names the ACTUAL tree ('backends', not its 'directory' type).
-      urlType={isLayerView ? (treeTypeForName(selectedTreeName) === 'directory' ? `${selectedTreeName}-layer` : 'context-layer') : (selectedNodeType === 'canvas' ? 'canvas' : treeTypeForName(selectedTreeName) === 'directory' ? selectedTreeName : 'context')}
+      urlType={isLayerView ? (selectedTreeType === 'directory' ? `${selectedTreeName}-layer` : 'context-layer') : (selectedNodeType === 'canvas' ? 'canvas' : selectedTreeType === 'directory' ? selectedTreeName : 'context')}
       urlDisplay={urlDisplay}
       contextPath={selectedPath}
       treeName={selectedTreeName}
@@ -1575,6 +1572,7 @@ function WorkspaceContent() {
             workspaceLabel={workspace.label || workspace.name}
             workspaceIcon={workspace.icon}
             pane={sidePane}
+            treeType={sideTreeType}
             isFocused={focusedPane === 'right'}
             onFocus={() => setFocusedPane('right')}
             onSelectionChange={setRightSelection}
@@ -1607,6 +1605,7 @@ function SideWorkspaceCanvas({
   workspaceLabel,
   workspaceIcon,
   pane,
+  treeType,
   isFocused = false,
   onFocus,
   onSelectionChange,
@@ -1617,6 +1616,7 @@ function SideWorkspaceCanvas({
   workspaceLabel: string;
   workspaceIcon?: string | null;
   pane: WorkspaceSidePane;
+  treeType: 'context' | 'directory';
   isFocused?: boolean;
   onFocus: () => void;
   onSelectionChange?: (documentIds: number[]) => void;
@@ -1632,7 +1632,6 @@ function SideWorkspaceCanvas({
   const [totalCount, setTotalCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
-  const treeType: 'context' | 'directory' = treeTypeForName(pane.treeName);
   const selectedNode = findTreeNode(tree, pane.path);
   const isCanvas = selectedNode?.type === 'canvas';
   const paneFolders = useMemo<FolderEntry[]>(() => folderEntriesForPath(tree, pane.path), [tree, pane.path]);
@@ -1713,13 +1712,13 @@ function SideWorkspaceCanvas({
       const detail = (event as CustomEvent).detail as { workspaceName?: string; path?: string; treeName?: string } | undefined;
       if (detail?.workspaceName && detail.workspaceName !== workspaceName) return;
       invalidateRefreshTarget(workspaceName, detail);
-      if (!eventTouchesView(documentRefreshScope(detail), { tree: pane.treeName, kind: treeTypeForName(pane.treeName), path: pane.path })) return;
+      if (!eventTouchesView(documentRefreshScope(detail), { tree: pane.treeName, kind: treeType, path: pane.path })) return;
       invalidateDocumentCache(workspaceName, pane.treeName, pane.path);
       fetchPaneDocuments();
     };
     window.addEventListener('workspace:documents:refresh', onRefresh);
     return () => window.removeEventListener('workspace:documents:refresh', onRefresh);
-  }, [fetchPaneDocuments, workspaceName, pane.treeName, pane.path]);
+  }, [fetchPaneDocuments, workspaceName, pane.treeName, pane.path, treeType]);
 
   const clipboard = useDocumentClipboard(workspaceName);
   const pastePaneDocuments = useCallback(async (path: string, documentIds: number[], options: DocumentPasteOptions = {}) => {

@@ -21,7 +21,7 @@ function fixture() {
   const context = {
     documentCache: cache, documentRefreshScope, eventTouchesView,
     treeTypeForName: name => ['directory', 'backends'].includes(name) ? 'directory' : 'context',
-    workspaceName: 'home', selectedTreeName: 'context', selectedPath: '/Apps', docScope: 'path',
+    workspaceName: 'home', selectedTreeName: 'context', selectedTreeType: 'context', treeType: 'context', selectedPath: '/Apps', docScope: 'path',
     pane: { treeName: 'context', path: '/Apps' }, sessionActiveRef: { current: false },
     fetchDocuments: () => calls.push('fetch'), resyncSession: () => calls.push('resync'), fetchPaneDocuments: () => calls.push('side'),
   }

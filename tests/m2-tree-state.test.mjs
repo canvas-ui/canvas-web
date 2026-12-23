@@ -22,7 +22,7 @@ test('tab buttons and keyboard cycling restore independent tree navigation', () 
       context: { selectedPath: '/Projects/Canvas/Screenshot', contentPath: null, searchQuery: 'Canvas' },
       directory: { selectedPath: '/Accounting/Invoices', contentPath: null, searchQuery: '' },
     },
-    tabOrder: ['context', 'directory'], activeTab: 'context',
+    visibleTabs: ['context', 'directory'], activeTab: 'context',
     cycleTree: (order, active, direction) => order[(order.indexOf(active) + direction + order.length) % order.length],
     setTabTouched() {}, setActiveTab(value) { state.tab = value; context.activeTab = value },
     setSelectedPath(value) { state.path = value }, setContentPath(value) { state.content = value }, setSearchQuery(value) { state.search = value },
@@ -126,5 +126,5 @@ test('the directory tree comes before the context tree in the menu and in the fo
     ts.forEachChild(node, visit)
   }
   visit(source)
-  assert.deepEqual([...order], ['pins', 'directory', 'context', 'layers', 'backends'])
+  assert.deepEqual([...order], ['directory', 'pins', 'context', 'layers', 'backends'])
 })
