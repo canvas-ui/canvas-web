@@ -13,7 +13,7 @@ import { runBackendDeletionBatch } from '@/lib/backend-transfer-batch'
 import { splitBackendsPath } from '@/lib/rule-paths'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 import { enqueueUpload } from '@/components/toolbox/add/upload-manager'
-import { documentType, isDocumentFieldSort } from '@/lib/document-sort'
+import { documentType, groupByDocumentType } from '@/lib/document-sort'
 import { parseDocumentIdQuery } from '@/lib/document-id-query'
 import { backendTransferFailureMessage } from '@/lib/backend-transfer-errors'
 import { useLongPressContextMenu } from '@/hooks/use-long-press-context-menu'
@@ -23,7 +23,7 @@ import { DocumentSelectionArea } from './document-selection-area'
 import { CopyToWorkspacePanel } from '@/components/menu/shared/CopyToWorkspacePanel'
 import { BulkEditDialog } from './BulkEditDialog'
 import { Document, TreeNode } from '@/types/workspace'
-import { File, FolderPlus, FileJson, Calendar, CalendarDays, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2, Pin, PinOff } from 'lucide-react'
+import { File, FolderPlus, FileJson, Calendar, CalendarDays, Tags, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2, Pin, PinOff } from 'lucide-react'
 import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
 import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { DocumentActionDialog } from './document-action-dialog'
@@ -880,10 +880,6 @@ function DocumentTile({ document, isSelected, workspaceId, onSelect, onOpenToSid
   )
 }
 
-// Sticky band header for the Explorer-style date grouping. Reads as a divider,
-// not as a row: it must not compete with the documents under it. The chevron
-// collapses the band; the checkbox selects/deselects everything in it (Explorer
-// selects a whole group when you click its header).
 // Shared drop handling for folder entries: the same `application/json`
 // document payload the tree accepts, pasted into the folder. Like a file
 // manager, a plain drop copies (links) and a Shift drop moves.
@@ -1047,7 +1043,18 @@ function FolderTableRow({ folder, onOpen, onMenu, onPasteDocuments, contextPath,
   )
 }
 
-function DateGroupHeader({ label, count, collapsed, allSelected, someSelected, onToggle, onSelectAll }: {
+function useGroupingPreference(key: string) {
+  const [enabled, setEnabled] = useState(() => {
+    try { return localStorage.getItem(key) !== 'off' } catch { return true }
+  })
+  const toggle = () => {
+    setEnabled(!enabled)
+    try { localStorage.setItem(key, enabled ? 'off' : 'on') } catch { /* ignore */ }
+  }
+  return [enabled, toggle] as const
+}
+
+function DocumentGroupHeader({ label, count, collapsed, allSelected, someSelected, onToggle, onSelectAll }: {
   label: string
   count: number
   collapsed: boolean
@@ -1102,20 +1109,8 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     setStoredView(v)
     try { localStorage.setItem('doclist:view', v) } catch { /* ignore */ }
   }, [contentWindow])
-  // Explorer-style date bands (Today / Yesterday / Earlier this week / …) over
-  // the tile and card views. On by default: the folders that hurt are the big
-  // dynamic ones (Downloads, an inbox), and there the bands are the difference
-  // between scanning and scrolling. Remembered like the view choice.
-  const [groupDates, setGroupDates] = useState<boolean>(() => {
-    try { return localStorage.getItem('doclist:groupdates') !== 'off' } catch { return true }
-  })
-  const toggleGroupDates = useCallback(() => {
-    setGroupDates(prev => {
-      const next = !prev
-      try { localStorage.setItem('doclist:groupdates', next ? 'on' : 'off') } catch { /* ignore */ }
-      return next
-    })
-  }, [])
+  const [groupDates, toggleGroupDates] = useGroupingPreference('doclist:groupdates')
+  const [groupTypes, toggleGroupTypes] = useGroupingPreference('doclist:grouptypes')
   // Collapsed bands are per-session and keyed by band, not by folder: "I don't
   // care about last year" holds while you walk the tree.
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
@@ -1459,22 +1454,22 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
   const sortAccessors = useMemo(() => ({
     title: (d: Document) => getDocumentDisplayInfo(d).title?.toLowerCase() ?? '',
     schema: (d: Document) => getDocumentDisplayInfo(d).schemaLabel ?? '',
-    // Group by kind: mime content-type first (jpeg/png/pdf…), else the schema.
     type: documentType,
     id: (d: Document) => d.id,
     created: (d: Document) => Date.parse(d.createdAt) || 0,
   }), [])
   const { sorted: sortedDocuments, sort, toggleSort } = useSortableData(filteredDocuments, sortAccessors)
 
-  // Bands must use the same timeline as the server's sort, including content
-  // dates on email/photos. Falling back to indexing time reorders the results.
-  const groupDateOf = useCallback((doc: Document) => documentTimelineDate(doc, serverSort?.sortBy), [serverSort?.sortBy])
-  const dateGroups = useMemo(
-    () => groupByDate(filteredDocuments, groupDateOf, serverSort?.order === 'asc' ? 'asc' : 'desc'),
-    [filteredDocuments, groupDateOf, serverSort?.order],
-  )
-  // A single band is no band at all — it just costs a header row.
-  const showDateGroups = groupDates && !isDocumentFieldSort(serverSort?.sortBy) && dateGroups.length > 1
+  const sortBy = serverSort?.sortBy
+  const groupBy = sortBy === 'alphabetical' ? null : sortBy === 'type' ? 'type' : 'date'
+  const groupingEnabled = groupBy === 'type' ? groupTypes : groupDates
+  const GroupIcon = groupBy === 'type' ? Tags : CalendarDays
+  const groups = useMemo(() => {
+    if (!groupBy || !groupingEnabled || view === 'table') return []
+    if (groupBy === 'type') return groupByDocumentType(filteredDocuments)
+    return groupByDate(filteredDocuments, doc => documentTimelineDate(doc, sortBy), serverSort?.order)
+  }, [filteredDocuments, groupBy, groupingEnabled, view, sortBy, serverSort?.order])
+  const showGroups = groups.length > 1
 
   // Band header checkbox: additive, like ctrl-clicking every tile in the band.
   const selectGroup = useCallback((ids: number[], selected: boolean) => {
@@ -1487,9 +1482,9 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
 
   const visibleSelectionOrder = useMemo(() => (
     view === 'table' ? sortedDocuments
-      : showDateGroups ? dateGroups.filter(group => !collapsedGroups.has(group.key)).flatMap(group => group.items)
+      : showGroups ? groups.filter(group => !collapsedGroups.has(group.key)).flatMap(group => group.items)
         : filteredDocuments
-  ).map(document => document.id), [view, sortedDocuments, showDateGroups, dateGroups, collapsedGroups, filteredDocuments])
+  ).map(document => document.id), [view, sortedDocuments, showGroups, groups, collapsedGroups, filteredDocuments])
   const selectionAnchor = useRef<{ scope: string; id: number } | null>(null)
   const selectionScope = JSON.stringify([workspaceId, contextPath, treeName, currentPage])
   const handleRectangleSelection = useCallback((ids: Set<number>) => {
@@ -1875,18 +1870,18 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     }
   }, [onImportDocuments, contextPath])
 
-  // Wraps a view's item renderer in the date bands. With grouping off (or only
+  // Wraps a view's item renderer in bands. With grouping off (or only
   // one band present) it renders the flat list it was given, so the tile and
   // card branches have a single code path either way.
   const renderBands = (renderItems: (docs: Document[]) => React.ReactNode): React.ReactNode => {
-    if (!showDateGroups) return renderItems(filteredDocuments)
-    return dateGroups.map(group => {
+    if (!showGroups) return renderItems(filteredDocuments)
+    return groups.map(group => {
       const collapsed = collapsedGroups.has(group.key)
       const ids = group.items.map(doc => doc.id)
       const selectedInGroup = ids.reduce((n, id) => n + (selectedDocuments.has(id) ? 1 : 0), 0)
       return (
         <section key={group.key} className="group mb-4">
-          <DateGroupHeader
+          <DocumentGroupHeader
             label={group.label}
             count={group.items.length}
             collapsed={collapsed}
@@ -2108,17 +2103,17 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
                     ))}
                   </div>
                 )}
-                {/* Date bands on/off. Only offered for the two views that carry
+                {/* Grouping on/off. Only offered for the two views that carry
                     them — the table has its own column sorting and stays flat. */}
-                {allowViewToggle && view !== 'table' && !isDocumentFieldSort(serverSort?.sortBy) && (
+                {allowViewToggle && view !== 'table' && groupBy && (
                   <button
                     type="button"
-                    onClick={toggleGroupDates}
-                    title={groupDates ? 'Grouping by date — click for a flat list' : 'Group by date (Today, Yesterday, …)'}
-                    aria-pressed={groupDates}
-                    className={`touch-target shrink-0 rounded-md border p-1.5 transition-colors focus-ring ${groupDates ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent/50'}`}
+                    onClick={groupBy === 'type' ? toggleGroupTypes : toggleGroupDates}
+                    title={groupingEnabled ? `Grouping by ${groupBy} — click for a flat list` : `Group by ${groupBy}`}
+                    aria-pressed={groupingEnabled}
+                    className={`touch-target shrink-0 rounded-md border p-1.5 transition-colors focus-ring ${groupingEnabled ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent/50'}`}
                   >
-                    <CalendarDays className="h-4 w-4" />
+                    <GroupIcon className="h-4 w-4" />
                   </button>
                 )}
               </div>
@@ -2281,8 +2276,8 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         </div>
       ) : view === 'tile' ? (
         <div>
-          {/* Each date band owns its tile layout so media cannot flow into
-              a neighbouring date group. */}
+          {/* Each band owns its tile layout so media cannot flow into
+              a neighbouring group. */}
           <FolderTileGrid {...folderStripProps} />
           {filteredDocuments.length === 0 && (
             <p className="py-6 text-center text-xs text-muted-foreground">No documents in this folder</p>
@@ -2479,8 +2474,6 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     </DocumentReadingLayout>
   )
 }
-
-export default DocumentList
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function showDocumentImport(onImport: ImportModalProps['onImport']) {

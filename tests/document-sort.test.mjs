@@ -25,7 +25,7 @@ function load(path) {
   )) })
   return exports
 }
-const { sortDocuments, documentType, getFieldSortedDocuments } = load(resolve('src/lib/document-sort.ts'))
+const { sortDocuments, documentType, groupByDocumentType, getFieldSortedDocuments } = load(resolve('src/lib/document-sort.ts'))
 const note = (id, title) => ({ id, schema: 'data/schema/note', data: { title }, metadata: {} })
 const file = (id, filename, contentType) => ({ id, schema: 'data/schema/file', data: {}, metadata: { filename, contentType } })
 const ids = documents => Array.from(documents, doc => doc.id)
@@ -43,6 +43,14 @@ test('type sorts by extension/schema with alphabetical names within each type', 
   assert.equal(documentType(file(5, 'README', 'text/plain')), 'text/plain')
   assert.deepEqual(ids(sortDocuments(documents, 'type', 'asc')), [3, 2, 4, 1])
   assert.deepEqual(ids(sortDocuments(documents, 'type', 'desc')), [1, 4, 2, 3])
+})
+
+test('type groups follow the sorted page, combining extensions and using schema or MIME fallbacks', () => {
+  const docs = [note(1, 'Beta'), file(2, 'zeta.MD'), file(3, 'alpha.md'), note(4, 'Alpha'), file(5, 'README', 'text/plain')]
+  const bands = order => Array.from(groupByDocumentType(sortDocuments(docs, 'type', order)), group => [group.label, ids(group.items)])
+  assert.deepEqual(bands('asc'), [['md', [3, 2]], ['note', [4, 1]], ['text/plain', [5]]])
+  assert.deepEqual(bands('desc'), [['text/plain', [5]], ['note', [1, 4]], ['md', [2, 3]]])
+  assert.equal(groupByDocumentType([file(6, 'a.today')])[0].key, 'type:today')
 })
 
 test('pagination sorts the whole scoped set before slicing, including capped responses', async () => {

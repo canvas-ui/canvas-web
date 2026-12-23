@@ -13,6 +13,19 @@ export function documentType(document: Document): string {
   return document.schema.split('/').pop() || document.schema
 }
 
+// Preserve the current page's sort direction and within-type order.
+export function groupByDocumentType<T extends Document>(documents: T[]) {
+  const groups = new Map<string, { key: string; label: string; items: T[] }>()
+  for (const document of documents) {
+    const label = documentType(document)
+    const key = `type:${label.toLowerCase()}`
+    const group = groups.get(key)
+    if (group) group.items.push(document)
+    else groups.set(key, { key, label, items: [document] })
+  }
+  return [...groups.values()]
+}
+
 export function sortDocuments<T extends Document>(documents: T[], sortBy: string, order = 'asc'): T[] {
   const direction = order === 'desc' ? -1 : 1
   const compare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
