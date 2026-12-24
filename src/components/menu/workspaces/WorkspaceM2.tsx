@@ -11,7 +11,7 @@ import { FolderStorageMenu } from '@/components/workspace/folder-storage-menu'
 import { useStoragePolicies } from '@/hooks/useStoragePolicies'
 import { resumeRuleBackfills } from '@/services/rule-backfill'
 import { describePolicyTargets, policiesForPath } from '@/services/storage-policies'
-import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { Settings, ExternalLink, GitBranch, FolderTree, Layers, LayoutDashboard, Search, Lock, Unlock, Edit2, Trash2, Database, Pin } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { cn } from '@/lib/utils'
@@ -135,7 +135,7 @@ function WorkspaceM2Content() {
   const [wsId, setWsId] = useState<string | null>(null)
   const [wsStyle, setWsStyle] = useState<{ icon: string | null; color: string | null }>({ icon: null, color: null })
   const [chosenTab, setActiveTab] = useState<TreeTab>(initialTab)
-  const activeTab = simplified && (chosenTab === 'context' || chosenTab === 'layers') ? 'directory' : chosenTab
+  const activeTab = simplified && chosenTab !== 'backends' ? 'directory' : chosenTab
   useEffect(() => {
     if (!wsName) return
     let cancelled = false
@@ -496,7 +496,7 @@ function WorkspaceM2Content() {
   }, [wsName, pins, loadPins])
   const handleOpenPin = useCallback((pin: WorkspacePin) => {
     if (!wsName) return
-    setStayOnPins(true)
+    setStayOnPins(!simplified)
     if (isDocumentPin(pin)) { navigateFromMenu(buildDocumentUrl(wsName, pin.document)); return }
     setSelectedPath(pin.path)
     setContentPath(null)
@@ -504,7 +504,7 @@ function WorkspaceM2Content() {
     // Strip layout: a pin is a task container — its own row of canvases.
     if (canvasRow) { canvasRow.activateRow(`pin:${wsName}:${pin.id}`, pin.label || pin.name || pin.path, url); return }
     navigateFromMenu(url)
-  }, [wsName, navigateFromMenu, canvasRow])
+  }, [wsName, navigateFromMenu, canvasRow, simplified])
 
   const handleShowPinInTree = useCallback((pin: WorkspacePathPin) => {
     if (!wsName || pin.resolvable === false) return
@@ -561,7 +561,10 @@ function WorkspaceM2Content() {
     setSearchQuery(saved.searchQuery)
   }, [treeViews])
 
-  const visibleTabs = (simplified ? DEFAULT_TAB_ORDER : tabOrder).filter(tab => contextName || (tab !== 'context' && tab !== 'layers'))
+  const visibleTabs = useMemo<TreeTab[]>(() => simplified
+    ? ['directory', 'backends']
+    : tabOrder.filter(tab => contextName || (tab !== 'context' && tab !== 'layers')),
+  [simplified, tabOrder, contextName])
   const cycleTab = useCallback((direction: number) => {
     handleTabChange(cycleTree(visibleTabs, activeTab, direction))
   }, [visibleTabs, activeTab, handleTabChange])
@@ -668,7 +671,7 @@ function WorkspaceM2Content() {
             type="button"
             onClick={() => {
               handleTabChange(tab)
-              if (simplified && wsName && tab !== 'pins' && !isMobile) {
+              if (simplified && wsName && !isMobile) {
                 navigateFromMenu(buildWorkspaceUrl(wsName, treeViews[tab].selectedPath, treeNameForTab(tab)))
               }
             }}
@@ -720,7 +723,7 @@ function WorkspaceM2Content() {
           <input
             type="search" name="workspace-tree-filter" aria-label="Search workspace tree" autoComplete="off" data-lpignore="true" data-1p-ignore="true"
             className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground min-w-0"
-            placeholder={activeTab === 'layers' ? 'Search layers…' : activeTab === 'pins' ? 'Search pins…' : 'Search paths…'}
+            placeholder={activeTab === 'layers' ? 'Search layers…' : activeTab === 'pins' ? 'Search pins…' : simplified && activeTab === 'directory' && pins.length ? 'Search folders and pins…' : 'Search paths…'}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
@@ -729,8 +732,9 @@ function WorkspaceM2Content() {
 
       <div ref={treeScrollRef} onScroll={event => { scrollPositions.current.set(activeTab, event.currentTarget.scrollTop) }} className="flex-1 overflow-y-auto">
         <WorkspaceAreaMenu workspaceId={wsName!} treeName={treeNameForTab(activeTab)} readOnly={!canManage} className="min-h-full">
-        {activeTab === 'pins' ? (
+        {(activeTab === 'pins' || (simplified && activeTab === 'directory')) && (
           <WorkspacePinsTab
+            compact={simplified}
             pins={pins}
             isLoading={isLoadingPins}
             searchQuery={searchQuery}
@@ -742,7 +746,8 @@ function WorkspaceM2Content() {
             onUnpin={handleUnpin}
             onMove={handleMovePin}
           />
-        ) : activeTab === 'layers' ? (
+        )}
+        {activeTab === 'pins' ? null : activeTab === 'layers' ? (
           <LayersList
             layers={filteredLayers}
             isLoading={isLoadingLayers}

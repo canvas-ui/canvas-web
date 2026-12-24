@@ -31,7 +31,7 @@ export function AppShell() {
   const layout = useLayoutMode()
   const mobile = useIsMobile()
   const { pathname } = useLocation()
-  const joined = layout === 'simplified' && !mobile && !isBare(pathname)
+  const joined = layout !== 'strip' && !mobile && !isBare(pathname)
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   useNewWindowShortcut()
   return (

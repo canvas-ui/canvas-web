@@ -5,7 +5,7 @@ export type LayoutMode = 'simplified' | 'classic' | 'strip'
 
 export const LAYOUT_OPTIONS: Array<{ id: LayoutMode; name: string; description: string }> = [
   { id: 'simplified', name: 'Simplified', description: 'Browse folders, pins and storage. Open a split view to work in two folders at once.' },
-  { id: 'classic', name: 'Classic', description: 'Menu panel on the left, one content sheet.' },
+  { id: 'classic', name: 'Classic', description: 'Full workspace menus, tree tabs and split view.' },
   {
     id: 'strip',
     name: 'Canvas strip (beta)',

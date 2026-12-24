@@ -134,7 +134,8 @@ export default function WorkspaceDetailPage() {
 }
 
 function WorkspaceContent() {
-  const simplified = useLayoutMode() === 'simplified';
+  const layout = useLayoutMode();
+  const simplified = layout === 'simplified';
   const { workspaceName, treeName } = useParams<{ workspaceName: string; treeName?: string; '*'?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -1377,7 +1378,7 @@ function WorkspaceContent() {
       className="min-h-10 rounded-md border px-2 text-xs">{isStartingWorkspace ? 'Starting…' : 'Start'}</button>}
   </> : undefined;
 
-  const splitView = simplified && !isLayerView ? {
+  const splitView = layout !== 'strip' && !isLayerView ? {
     active: !!sidePane,
     toggle: () => {
       setSidePane(sidePane ? null : { treeName: isBackendsPath ? 'directory' : 'backends', path: '/' });
@@ -1432,7 +1433,7 @@ function WorkspaceContent() {
       onCutDocuments={handleCutDocuments}
       onPasteDocuments={handlePasteDocuments}
       onImportDocuments={isBackendsPath ? undefined : handleImportDocuments}
-      frameContent={!simplified}
+      frameContent={layout === 'strip'}
       splitControls={controlsFor('left')}
       onBrowseTree={() => openM2Drawer('workspaces', 'detail', workspaceName ?? null)}
       onBrowseWorkspaces={() => openM1Drawer('workspaces')}
@@ -1514,7 +1515,7 @@ function WorkspaceContent() {
       onFocus={() => setFocusedPane('right')}
       splitControls={controlsFor('right')}
       detached={!!splitHost}
-      onSwitchTree={simplified ? treeName => setSidePane({ treeName, path: '/' }) : undefined}
+      onSwitchTree={layout !== 'strip' ? treeName => setSidePane({ treeName, path: '/' }) : undefined}
       onNavigate={(path) => setSidePane(prev => (prev ? { ...prev, path, viewId: undefined } : prev))}
       onClose={() => {
         setSidePane(null);

@@ -7,7 +7,7 @@
  */
 import { useState } from 'react'
 import { Icon } from '@iconify/react'
-import { GripVertical, PinOff, FolderTree, Lock, AlertTriangle } from 'lucide-react'
+import { ChevronRight, Pin, GripVertical, PinOff, FolderTree, Lock, AlertTriangle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DEFAULT_FOLDER_ICON, DEFAULT_CANVAS_ICON } from '@/lib/layer-style'
 import { visibleAccentColor } from '@/utils/color'
@@ -16,6 +16,7 @@ import { matchesSearch } from '@/lib/search-text'
 import { schemaIcon } from '@/lib/schema-meta'
 
 interface WorkspacePinsTabProps {
+  compact?: boolean
   pins: WorkspacePin[]
   isLoading: boolean
   searchQuery?: string
@@ -61,7 +62,8 @@ function pinView(pin: WorkspacePin) {
   }
 }
 
-export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', isActive: isPinActive, onOpen, onShowInTree, onUnpin, onMove }: WorkspacePinsTabProps) {
+export function WorkspacePinsTab({ compact = false, pins, isLoading, searchQuery = '', isActive: isPinActive, onOpen, onShowInTree, onUnpin, onMove }: WorkspacePinsTabProps) {
+  const [collapsed, setCollapsed] = useState(false)
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string | null; before: boolean } | null>(null)
 
@@ -85,6 +87,7 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', isActive: 
     try { await onMove(id, beforeId) } catch (err) { alert(err instanceof Error ? err.message : String(err)) }
   }
 
+  if (compact && !visible.length) return null
   if (isLoading && !pins.length) return <div className="px-3 py-3 text-xs text-muted-foreground">Loading pins…</div>
   if (!pins.length) {
     return (
@@ -96,9 +99,9 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', isActive: 
   }
   if (!visible.length) return <div className="px-3 py-3 text-xs text-muted-foreground">No pins match “{searchQuery}”</div>
 
-  return (
+  const rows = (
     <div
-      className="p-2 flex flex-col gap-2"
+      className={compact ? 'flex flex-col' : 'p-2 flex flex-col gap-2'}
       // Dropping on the padding below the last tile appends.
       onDragOver={e => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' } }}
       onDrop={e => { e.preventDefault(); if (dragId && !dropTarget) setDropTarget({ id: null, before: false }); void handleDrop() }}
@@ -138,9 +141,10 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', isActive: 
             onKeyDown={e => { if (e.target !== e.currentTarget) return; if ((e.key === 'Enter' || e.key === ' ') && !unresolved) { e.preventDefault(); onOpen(pin) } }}
             title={unresolved ? `${view.subtitle}: ${view.missing.toLowerCase()}` : view.tooltip}
             className={cn(
-              'group relative flex items-stretch gap-2.5 rounded-(--card-radius) border bg-card shadow-elevation-1 text-left transition-colors',
+              'group relative flex items-stretch text-left transition-colors',
+              compact ? 'min-h-10 items-center' : 'gap-2.5 rounded-(--card-radius) border bg-card shadow-elevation-1',
               unresolved ? 'opacity-70 cursor-default' : 'cursor-pointer hover:bg-accent/40',
-              isActive && 'ring-1 ring-primary/60',
+              isActive && (compact ? 'z-[2] bg-card shadow-elevation-3' : 'ring-1 ring-primary/60'),
               dragId === pin.id && 'opacity-40',
               isDropBefore && 'border-t-2 border-t-primary',
               isDropAfter && 'border-b-2 border-b-primary',
@@ -149,24 +153,24 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', isActive: 
           >
             {/* Icon well — tinted with the layer color when it has one. */}
             <div
-              className="flex items-center justify-center w-12 shrink-0 rounded-l-[5px] my-0 self-stretch"
-              style={accent ? { backgroundColor: `${accent}22` } : undefined}
+              className={cn('flex items-center justify-center shrink-0', compact ? 'w-10' : 'w-12 rounded-l-[5px] self-stretch')}
+              style={!compact && accent ? { backgroundColor: `${accent}22` } : undefined}
             >
               {unresolved
                 ? <AlertTriangle className="w-5 h-5 text-warning" />
                 : view.DocIcon ? <view.DocIcon className="w-5 h-5 text-muted-foreground" />
-                : <Icon icon={view.icon!} width={22} height={22} color={accent} className={cn(!accent && (view.isCanvas ? 'text-primary' : 'text-muted-foreground'))} />}
+                : <Icon icon={view.icon!} width={compact ? 17 : 22} height={compact ? 17 : 22} color={accent} className={cn(!accent && (view.isCanvas ? 'text-primary' : 'text-muted-foreground'))} />}
             </div>
 
             <div className="flex flex-col min-w-0 flex-1 py-2 pr-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-sm font-semibold leading-tight truncate">{view.title}</span>
+                <span className={cn('text-sm leading-tight truncate', !compact && 'font-semibold')}>{view.title}</span>
                 {view.locked && <Lock className="w-3 h-3 shrink-0 text-warning" />}
               </div>
-              <span className="text-[11px] text-muted-foreground truncate leading-tight font-mono mt-0.5">
+              {!compact && <span className="text-[11px] text-muted-foreground truncate leading-tight font-mono mt-0.5">
                 {view.subtitle}
-              </span>
-              {view.description && (
+              </span>}
+              {!compact && view.description && (
                 <span className="text-[11px] text-muted-foreground/80 truncate leading-tight mt-1">{view.description}</span>
               )}
               {unresolved && (
@@ -199,11 +203,25 @@ export function WorkspacePinsTab({ pins, isLoading, searchQuery = '', isActive: 
                   <PinOff className="w-3.5 h-3.5" />
                 </button>
               </div>
-              {!searching && <GripVertical className="w-3.5 h-3.5 text-muted-foreground/50 cursor-grab active:cursor-grabbing" aria-hidden />}
+              {!compact && !searching && <GripVertical className="w-3.5 h-3.5 text-muted-foreground/50 cursor-grab active:cursor-grabbing" aria-hidden />}
             </div>
           </div>
         )
       })}
     </div>
+  )
+  if (!compact) return rows
+  const expanded = searching || !collapsed
+  return (
+    <section aria-label="Pins" className="border-b border-border pb-1">
+      <button type="button" aria-expanded={expanded} disabled={searching}
+        onClick={() => setCollapsed(value => !value)}
+        className="flex min-h-10 w-full items-center gap-2 px-3 text-xs font-medium text-muted-foreground enabled:hover:text-foreground">
+        <ChevronRight className={cn('size-4 transition-transform', expanded && 'rotate-90')} />
+        <Pin className="size-3.5" /> Pins
+        <span className="ml-auto tabular-nums">{visible.length}</span>
+      </button>
+      {expanded && rows}
+    </section>
   )
 }
