@@ -56,10 +56,13 @@ test('internal document drags remain untouched and read-only canvases do not imp
   }
 })
 
-test('background uploads outlive their caller: batches run in order, report per file, and failures can be retried', async () => {
+test('background uploads outlive their caller: a long batch never holds back the next one, files report one by one, and failures can be retried', async () => {
   const attempts = [], events = []
+  let finishLong
+  const long = new Promise(resolve => { finishLong = resolve })
   const pipeline = async ({ target: to, items, patch }) => {
     attempts.push(to.path)
+    if (to.path === '/A') await long
     for (const item of items().filter(entry => entry.status !== 'done')) {
       patch(item.id, item.file.name === 'broken.bin' && attempts.length < 3 ? { status: 'error', error: 'offline' } : { status: 'done', docId: 7 })
     }
@@ -90,9 +93,12 @@ test('background uploads outlive their caller: batches run in order, report per 
   let summary
   exports.enqueueUpload([{ name: 'a.txt' }, { name: 'a.txt' }], { ...target, path: '/A' }, { onSettled: value => { summary = value } })
   exports.enqueueUpload([{ name: 'broken.bin' }], { ...target, path: '/B' })
-  assert.equal(exports.useUploadBatches().map(batch => batch.state).join(), 'waiting,waiting')
-  await settled()
+  assert.equal(exports.useUploadBatches().map(batch => batch.state).join(), 'running,running')
+  await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(attempts, ['/A', '/B'])
+  assert.equal(exports.useUploadBatches().find(batch => batch.label.endsWith('/B')).state, 'settled', 'the second batch finished while the first still runs')
+  finishLong()
+  await settled()
   assert.equal(summary.done, 1, 'duplicate picks collapse to one file')
   const failed = exports.useUploadBatches().find(batch => batch.label.endsWith('/B'))
   assert.equal(failed.items[0].error, 'offline')

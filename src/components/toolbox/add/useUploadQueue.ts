@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { backendUploadKey, numberedFilename, type BackendUploadTarget } from '@/lib/backend-upload'
 import { sha256File } from '@/lib/sha256'
+import { transferSlots, type TransferLane } from '@/lib/transfer-slots'
 import {
   RESUMABLE_MIN_BYTES,
   checkWorkspaceBlobs,
@@ -25,6 +26,9 @@ import type { UploadStorage } from './useStorageFields'
 // re-hashes, the exists check marks everything already persisted as done
 // instantly, and only the genuinely missing bytes travel again. Documents
 // insert per file, so a batch that dies at photo 37 still keeps 1–36.
+// Transfers take a slot from the app-wide limiter (lib/transfer-slots.ts), so
+// concurrent batches share the connection budget and a small file is never
+// queued behind large ones.
 
 export type UploadStatus =
   | 'queued'
@@ -55,8 +59,6 @@ export interface UploadSummary {
   /** Ids of the documents created (or resumed) in this run. */
   docIds: number[]
 }
-
-const UPLOAD_CONCURRENCY = 3
 
 export function itemKey(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}`
@@ -132,97 +134,104 @@ export async function runUploadPipeline({ target, destination, storage = null, i
   // Fresh run over previously failed items: clear stale error state.
   for (const it of pending) patch(it.id, { status: 'queued', progress: 0, error: undefined })
 
+  const lane = (file: File): TransferLane => (file.size >= RESUMABLE_MIN_BYTES ? 'large' : 'small')
+  const failure = (err: unknown) => (err instanceof DOMException && err.name === 'AbortError'
+    ? 'Cancelled'
+    : err instanceof Error ? err.message : 'Upload failed')
+
   try {
     if (backend) {
       // Upload bytes straight to the selected backend folder. The server
       // indexes the resulting file, so never import a second DB document.
-      let cursor = 0
-      const worker = async () => {
-        while (cursor < pending.length && !signal.aborted) {
-          const it = pending[cursor++]
+      await Promise.all(pending.map(async (it) => {
+        try {
+          const release = await transferSlots.acquire(lane(it.file), signal)
+          let result: Awaited<ReturnType<typeof uploadToBackend>>
           try {
             patch(it.id, { status: 'uploading', progress: 0, resumed: false })
-            const result = await uploadToBackend(workspaceName, backend, it.file, rename, {
+            result = await uploadToBackend(workspaceName, backend, it.file, rename, {
               signal: signal,
               onProgress: (sent, total) => patch(it.id, { progress: total ? sent / total : 0 }),
             })
-            if (placed && result.docId == null) throw new Error(`Stored as ${result.key}, but the backend has not indexed it yet. Find it in the backends tree.`)
-            if (result.docId != null && (placed || annotate)) {
-              patch(it.id, { status: 'linking', progress: 1, docId: result.docId })
-              if (placed) await linkDocuments(target, [result.docId])
-              await annotate?.(workspaceName, result.docId, it.file)
-            }
-            patch(it.id, { status: 'done', progress: 1, docId: result.docId ?? undefined })
-          } catch (error) {
-            patch(it.id, { status: 'error', error: error instanceof Error ? error.message : 'Upload failed' })
+          } finally {
+            release()
+          }
+          if (placed && result.docId == null) throw new Error(`Stored as ${result.key}, but the backend has not indexed it yet. Find it in the backends tree.`)
+          if (result.docId != null && (placed || annotate)) {
+            patch(it.id, { status: 'linking', progress: 1, docId: result.docId })
+            if (placed) await linkDocuments(target, [result.docId])
+            await annotate?.(workspaceName, result.docId, it.file)
+          }
+          patch(it.id, { status: 'done', progress: 1, docId: result.docId ?? undefined })
+        } catch (error) {
+          patch(it.id, { status: 'error', error: failure(error) })
+        }
+      }))
+    } else {
+      // Small files are hashed locally (sequential, disk/CPU bound) and
+      // checked against the store in one round-trip, so bytes the workspace
+      // already holds never travel. Large files are never hashed in the
+      // browser: they upload through resumable sessions and the server hashes
+      // them, so they start right away instead of waiting for the lookup.
+      const checksums = new Map<string, string>()
+      const lookup = (async (): Promise<Record<string, BlobUploadResult | null>> => {
+        for (const it of pending) {
+          if (signal.aborted) throw new DOMException('cancelled', 'AbortError')
+          if (lane(it.file) === 'large') continue
+          patch(it.id, { status: 'hashing' })
+          try {
+            const sum = await sha256File(it.file, (f) => patch(it.id, { progress: f }))
+            checksums.set(it.id, sum)
+            patch(it.id, { status: 'checking', progress: 0 })
+          } catch (err) {
+            patch(it.id, { status: 'error', error: err instanceof Error ? err.message : 'Failed to read file' })
           }
         }
-      }
-      await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, pending.length) }, worker))
-    } else {
-      // 1. Hash small files locally (sequential, disk/CPU bound) for the
-      // exists check. Large files are never hashed in the browser: they
-      // upload through resumable sessions and the server hashes them.
-      const checksums = new Map<string, string>()
-      for (const it of pending) {
-        if (signal.aborted) throw new DOMException('cancelled', 'AbortError')
-        if (it.file.size >= RESUMABLE_MIN_BYTES) continue
-        patch(it.id, { status: 'hashing' })
+        if (!checksums.size) return {}
         try {
-          const sum = await sha256File(it.file, (f) => patch(it.id, { progress: f }))
-          checksums.set(it.id, sum)
-          patch(it.id, { status: 'checking', progress: 0 })
-        } catch (err) {
-          patch(it.id, { status: 'error', error: err instanceof Error ? err.message : 'Failed to read file' })
-        }
-      }
-
-      // 2. One batch round-trip: which of these does the workspace already hold?
-      let existing: Record<string, BlobUploadResult | null> = {}
-      if (checksums.size) {
-        try {
-          existing = await checkWorkspaceBlobs(workspaceName, [...new Set(checksums.values())])
+          return await checkWorkspaceBlobs(workspaceName, [...new Set(checksums.values())])
         } catch {
-          // Endpoint unavailable (older server) — degrade to plain uploads.
-          existing = {}
+          // Endpoint unavailable: degrade to plain uploads.
+          return {}
         }
-      }
+      })()
+      // Settled through the small files below; this only keeps an abort with none waiting from going unhandled.
+      lookup.catch(() => {})
 
-      // 3. Upload the misses / link the hits, a small pool at a time.
-      const queue = pending.filter((it) => checksums.has(it.id) || it.file.size >= RESUMABLE_MIN_BYTES)
-      let cursor = 0
-      const worker = async () => {
-        while (cursor < queue.length) {
-          if (signal.aborted) return
-          const it = queue[cursor++]
-          const checksum = checksums.get(it.id)
-          try {
-            let blob = checksum ? existing[checksum] ?? null : null
-            if (blob) {
-              patch(it.id, { status: 'linking', progress: 1, resumed: true })
-            } else {
+      await Promise.all(pending.map(async (it) => {
+        try {
+          let checksum: string | undefined
+          let blob: BlobUploadResult | null = null
+          if (lane(it.file) === 'small') {
+            const existing = await lookup
+            checksum = checksums.get(it.id)
+            if (!checksum) return // reading the file failed; the item already shows why
+            blob = existing[checksum] ?? null
+          }
+          if (blob) {
+            patch(it.id, { status: 'linking', progress: 1, resumed: true })
+          } else {
+            const release = await transferSlots.acquire(lane(it.file), signal)
+            try {
               patch(it.id, { status: 'uploading', progress: 0 })
               blob = await uploadWorkspaceBlobWithProgress(workspaceName, it.file, {
                 sha256: checksum,
                 signal: signal,
                 onProgress: (sent, total) => patch(it.id, { progress: total ? sent / total : 0 }),
               })
-              patch(it.id, { status: 'linking', progress: 1 })
+            } finally {
+              release()
             }
-            // Insert immediately so a later failure can't orphan this file's
-            // work. synapsd upserts by checksum, so re-runs are idempotent.
-            const ids = await submitDocuments(target, [buildDoc(blob, it.file)], { refresh: false })
-            patch(it.id, { status: 'done', docId: ids[0] })
-          } catch (err) {
-            const aborted = err instanceof DOMException && err.name === 'AbortError'
-            patch(it.id, {
-              status: 'error',
-              error: aborted ? 'Cancelled' : err instanceof Error ? err.message : 'Upload failed',
-            })
+            patch(it.id, { status: 'linking', progress: 1 })
           }
+          // Insert immediately so a later failure can't orphan this file's
+          // work. synapsd upserts by checksum, so re-runs are idempotent.
+          const ids = await submitDocuments(target, [buildDoc(blob, it.file)], { refresh: false })
+          patch(it.id, { status: 'done', docId: ids[0] })
+        } catch (err) {
+          patch(it.id, { status: 'error', error: failure(err) })
         }
-      }
-      await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, queue.length) }, worker))
+      }))
     }
   } finally {
     if (signal.aborted) {

@@ -7,15 +7,16 @@ import { itemKey, runUploadPipeline, summarizeUpload, type AnnotateUpload, type 
 
 // Background uploads. A batch belongs to the app, not to the form or folder
 // that started it, so it keeps running while the user navigates elsewhere and
-// reports in the upload tray. Batches run one after another; the pipeline
-// already uploads a few files of a batch in parallel.
+// reports in the upload tray. Batches run side by side: the pipeline takes
+// a transfer slot per file from the app-wide limiter, which keeps the total
+// bounded and lets a small file start while large ones are still going.
 
 interface UploadBatch {
   id: number
   /** Where the files go, for the tray. */
   label: string
   items: UploadItem[]
-  state: 'waiting' | 'running' | 'settled'
+  state: 'running' | 'settled'
 }
 
 interface BatchRun {
@@ -33,7 +34,6 @@ let batches: UploadBatch[] = []
 const runs = new Map<number, BatchRun>()
 const listeners = new Set<() => void>()
 let nextId = 1
-let chain: Promise<void> = Promise.resolve()
 
 function emit(): void {
   for (const listener of listeners) listener()
@@ -83,9 +83,7 @@ async function run(id: number): Promise<void> {
 }
 
 function schedule(id: number): void {
-  update(id, batch => ({ ...batch, state: 'waiting' }))
-  // One batch failing unexpectedly must not stall the batches behind it.
-  chain = chain.then(() => run(id)).catch(error => console.error('Upload batch failed', error))
+  run(id).catch(error => console.error('Upload batch failed', error))
 }
 
 /** Start uploading `files` into `target` in the background. */
@@ -116,14 +114,12 @@ export function enqueueUpload(files: File[], target: AddTarget, options: {
     refreshTree: options.refreshTree ?? false,
     abort: null,
   })
-  batches = [...batches, { id, label: targetLabel(target), items, state: 'waiting' }]
+  batches = [...batches, { id, label: targetLabel(target), items, state: 'running' }]
   schedule(id)
 }
 
 export function cancelUploadBatch(id: number): void {
-  const job = runs.get(id)
-  if (job?.abort) job.abort.abort()
-  else if (find(id)?.state === 'waiting') dismissUploadBatch(id)
+  runs.get(id)?.abort?.abort()
 }
 
 /** Re-run what failed; files already stored are skipped by the pipeline. */
