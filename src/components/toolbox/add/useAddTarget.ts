@@ -22,6 +22,7 @@ export type AddTarget =
 export function useAddTarget(): AddTarget {
   const { state } = useToolbox()
   const {
+    addTarget,
     activeContextType,
     activeContextId,
     activeWorkspaceName,
@@ -30,6 +31,7 @@ export function useAddTarget(): AddTarget {
   } = state
 
   return useMemo<AddTarget>(() => {
+    if (addTarget) return addTarget
     if (activeContextType === 'context' && activeContextId) {
       return { mode: 'context', contextId: activeContextId }
     }
@@ -46,7 +48,7 @@ export function useAddTarget(): AddTarget {
       }
     }
     return null
-  }, [activeContextType, activeContextId, activeWorkspaceName, activeTreeName, activeContextPath])
+  }, [addTarget, activeContextType, activeContextId, activeWorkspaceName, activeTreeName, activeContextPath])
 }
 
 // Tree lists barely change while an upload batch runs; memoize briefly so a

@@ -1,3 +1,4 @@
+import { useCreateCanvas } from '@/hooks/useCreateCanvas'
 import { useLayoutMode } from '@/lib/layout-mode'
 import { WorkspaceAreaMenu } from '@/components/workspace/workspace-area-menu'
 import { setDocumentClipboard, useDocumentClipboard } from '@/lib/document-clipboard'
@@ -110,6 +111,7 @@ function WorkspaceM2Content() {
   const canvasRow = useCanvasRow()
   const isMobile = useIsMobile()
   const wsName = state.selectedEntityId
+  const createCanvas = useCreateCanvas()
   const navigate = useNavigate()
   const location = useLocation()
   const toolbox = useToolboxOptional()
@@ -135,7 +137,7 @@ function WorkspaceM2Content() {
   const [wsId, setWsId] = useState<string | null>(null)
   const [wsStyle, setWsStyle] = useState<{ icon: string | null; color: string | null }>({ icon: null, color: null })
   const [chosenTab, setActiveTab] = useState<TreeTab>(initialTab)
-  const activeTab = simplified && chosenTab !== 'backends' ? 'directory' : chosenTab
+  const activeTab = simplified && (chosenTab === 'context' || chosenTab === 'layers') ? 'directory' : chosenTab
   useEffect(() => {
     if (!wsName) return
     let cancelled = false
@@ -496,7 +498,7 @@ function WorkspaceM2Content() {
   }, [wsName, pins, loadPins])
   const handleOpenPin = useCallback((pin: WorkspacePin) => {
     if (!wsName) return
-    setStayOnPins(!simplified)
+    setStayOnPins(true)
     if (isDocumentPin(pin)) { navigateFromMenu(buildDocumentUrl(wsName, pin.document)); return }
     setSelectedPath(pin.path)
     setContentPath(null)
@@ -504,7 +506,7 @@ function WorkspaceM2Content() {
     // Strip layout: a pin is a task container — its own row of canvases.
     if (canvasRow) { canvasRow.activateRow(`pin:${wsName}:${pin.id}`, pin.label || pin.name || pin.path, url); return }
     navigateFromMenu(url)
-  }, [wsName, navigateFromMenu, canvasRow, simplified])
+  }, [wsName, navigateFromMenu, canvasRow])
 
   const handleShowPinInTree = useCallback((pin: WorkspacePathPin) => {
     if (!wsName || pin.resolvable === false) return
@@ -562,9 +564,10 @@ function WorkspaceM2Content() {
   }, [treeViews])
 
   const visibleTabs = useMemo<TreeTab[]>(() => simplified
-    ? ['directory', 'backends']
+    ? ['pins', 'directory', 'backends']
     : tabOrder.filter(tab => contextName || (tab !== 'context' && tab !== 'layers')),
   [simplified, tabOrder, contextName])
+  const tabLabel = (tab: TreeTab) => simplified && tab === 'directory' ? 'Tree' : TAB_LABELS[tab]
   const cycleTab = useCallback((direction: number) => {
     handleTabChange(cycleTree(visibleTabs, activeTab, direction))
   }, [visibleTabs, activeTab, handleTabChange])
@@ -671,12 +674,12 @@ function WorkspaceM2Content() {
             type="button"
             onClick={() => {
               handleTabChange(tab)
-              if (simplified && wsName && !isMobile) {
+              if (simplified && wsName && tab !== 'pins' && !isMobile) {
                 navigateFromMenu(buildWorkspaceUrl(wsName, treeViews[tab].selectedPath, treeNameForTab(tab)))
               }
             }}
-            title={simplified ? TAB_LABELS[tab] : `${TAB_LABELS[tab]} — drag to reorder; the first tab opens by default`}
-            aria-label={TAB_LABELS[tab]}
+            title={simplified ? tabLabel(tab) : `${TAB_LABELS[tab]} — drag to reorder; the first tab opens by default`}
+            aria-label={tabLabel(tab)}
             aria-pressed={activeTab === tab}
             draggable={!simplified}
             onDragStart={e => {
@@ -706,7 +709,7 @@ function WorkspaceM2Content() {
             )}
           >
             {TAB_ICONS[tab]}
-            {simplified && TAB_LABELS[tab]}
+            {simplified && tabLabel(tab)}
             {!simplified && tab === 'pins' && pins.length > 0 && (
               <span className="absolute top-1 right-[calc(50%-14px)] min-w-[14px] h-[14px] px-0.5 rounded-full bg-primary text-primary-foreground text-[9px] leading-[14px] text-center font-medium">
                 {pins.length}
@@ -723,7 +726,7 @@ function WorkspaceM2Content() {
           <input
             type="search" name="workspace-tree-filter" aria-label="Search workspace tree" autoComplete="off" data-lpignore="true" data-1p-ignore="true"
             className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground min-w-0"
-            placeholder={activeTab === 'layers' ? 'Search layers…' : activeTab === 'pins' ? 'Search pins…' : simplified && activeTab === 'directory' && pins.length ? 'Search folders and pins…' : 'Search paths…'}
+            placeholder={activeTab === 'layers' ? 'Search layers…' : activeTab === 'pins' ? 'Search pins…' : 'Search paths…'}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
@@ -732,9 +735,8 @@ function WorkspaceM2Content() {
 
       <div ref={treeScrollRef} onScroll={event => { scrollPositions.current.set(activeTab, event.currentTarget.scrollTop) }} className="flex-1 overflow-y-auto">
         <WorkspaceAreaMenu workspaceId={wsName!} treeName={treeNameForTab(activeTab)} readOnly={!canManage} className="min-h-full">
-        {(activeTab === 'pins' || (simplified && activeTab === 'directory')) && (
+        {activeTab === 'pins' ? (
           <WorkspacePinsTab
-            compact={simplified}
             pins={pins}
             isLoading={isLoadingPins}
             searchQuery={searchQuery}
@@ -746,8 +748,7 @@ function WorkspaceM2Content() {
             onUnpin={handleUnpin}
             onMove={handleMovePin}
           />
-        )}
-        {activeTab === 'pins' ? null : activeTab === 'layers' ? (
+        ) : activeTab === 'layers' ? (
           <LayersList
             layers={filteredLayers}
             isLoading={isLoadingLayers}
@@ -797,7 +798,7 @@ function WorkspaceM2Content() {
               // Select the parent path and ask the content area to open the
               // create form there — canvases capture the current view, so the
               // form has to live where that view is.
-              navigate(`${buildWorkspaceUrl(wsName, parentPath, activeTreeName)}?createCanvas=1`)
+              createCanvas(wsName, parentPath, activeTreeName)
             } : undefined}
             onAddDocument={wsName && toolbox ? (path, kind) => {
               const treeName = treeNameForTab(activeTab)

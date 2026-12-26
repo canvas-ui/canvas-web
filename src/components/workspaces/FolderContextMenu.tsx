@@ -1,3 +1,5 @@
+import { InsertMenu } from '@/components/common/insert-menu'
+import { useCreateCanvas } from '@/hooks/useCreateCanvas'
 import { backendTrashLocation } from '@/lib/backend-trash'
 import { restoreBackendTrashPath, discardBackendTrashPath } from '@/services/backend-trash'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -28,6 +30,7 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
   pastedDocumentIds?: number[]
   onPasteDocuments?: (path: string, documentIds: number[]) => Promise<boolean | void> | boolean | void
 }) {
+  const createCanvas = useCreateCanvas()
   const navigate = useNavigate()
   const ops = useTreeOperations({ workspaceId: workspaceName, treeName })
   const isBackends = treeName === 'backends'
@@ -89,12 +92,14 @@ export function FolderContextMenu({ x, y, workspaceName, treeName, path, onClose
       {onOpenToSide && item(<Eye className="w-3 h-3" />, 'Open to the side', () => onOpenToSide(path))}
       <MenuSeparator />
 
-      {canWrite && item(<Plus className="w-3 h-3" />, 'New folder', async () => {
-        const n = askName('New folder name:')
-        if (!n) return
-        if (isBackends) await ops.onCreateBackendFolder?.(path, n)
-        else await ops.onInsertPath(`${path === '/' ? '' : path}/${n}`)
-      })}
+      {canWrite && <InsertMenu variant="context" include={['folder']}
+        onCanvas={isBackends ? undefined : () => run(() => createCanvas(workspaceName, path, treeName))}
+        onSelect={() => run(async () => {
+          const n = askName('New folder name:')
+          if (!n) return
+          if (isBackends) await ops.onCreateBackendFolder?.(path, n)
+          else await ops.onInsertPath(`${path === '/' ? '' : path}/${n}`)
+        })} />}
       {!isBackends && path !== '/' && (
         <FolderStorageMenu workspaceId={workspaceName} tree={treeType} path={path} onClose={onClose} />
       )}

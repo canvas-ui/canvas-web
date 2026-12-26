@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router-dom'
-import { buildWorkspaceUrl } from '@/utils/url-params'
+import { useCreateCanvas } from '@/hooks/useCreateCanvas'
+import { InsertMenu } from '@/components/common/insert-menu'
 import { useState, type ReactNode } from 'react'
 import { ContextMenuShell } from '@/components/common/context-menu-shell'
 import { useToast } from '@/components/ui/use-toast'
@@ -11,7 +11,7 @@ export function WorkspaceAreaMenu({ workspaceId, treeName = 'directory', path = 
 }) {
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null)
   const { showToast } = useToast()
-  const navigate = useNavigate()
+  const createCanvas = useCreateCanvas()
   const ops = useTreeOperations({ workspaceId, treeName })
   const actions = [
     ...(headerOnly ? [{ label: 'Copy URL', run: async () => {
@@ -19,15 +19,6 @@ export function WorkspaceAreaMenu({ workspaceId, treeName = 'directory', path = 
       await navigator.clipboard.writeText(url.href)
       showToast({ title: 'URL copied' })
     } }] : []),
-    ...(!readOnly && treeName !== 'backends' ? [
-      { label: 'New folder…', run: async () => {
-        const name = prompt('New folder name:')?.trim()
-        if (!name) return
-        if (/[\\/]/.test(name) || name === '.' || name === '..') throw new Error('Enter a folder name without slashes')
-        await ops.onInsertPath(`${path === '/' ? '' : path}/${name}`)
-      } },
-      { label: 'New canvas…', run: async () => { navigate(`${buildWorkspaceUrl(workspaceId, path, treeName)}?createCanvas=1`) } },
-    ] : []),
     ...(!readOnly && ops.onImportDocuments ? [{ label: 'Import documents…', run: () => ops.onImportDocuments!(path) }] : []),
     { label: 'Export documents…', run: () => ops.onExportDocuments!(path) },
   ]
@@ -38,6 +29,15 @@ export function WorkspaceAreaMenu({ workspaceId, treeName = 'directory', path = 
   }}>
     {children}
     {anchor && <ContextMenuShell {...anchor} onClose={() => setAnchor(null)} className="min-w-44 rounded-md border bg-popover p-1 shadow-elevation-3">
+      {!readOnly && treeName !== 'backends' && <InsertMenu variant="context" include={['folder']}
+        onCanvas={() => { setAnchor(null); createCanvas(workspaceId, path, treeName) }}
+        onSelect={() => {
+          setAnchor(null)
+          const name = prompt('New folder name:')?.trim()
+          if (!name) return
+          if (/[\\/]/.test(name) || name === '.' || name === '..') return alert('Enter a folder name without slashes')
+          void ops.onInsertPath(`${path === '/' ? '' : path}/${name}`).catch(error => alert(String(error)))
+        }} />}
       {actions.map(action => <button key={action.label} type="button" className="block w-full rounded-sm px-3 py-1.5 text-left text-xs hover:bg-accent" onClick={() => {
         setAnchor(null)
         void action.run().catch(error => alert(error instanceof Error ? error.message : String(error)))

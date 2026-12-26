@@ -24,7 +24,21 @@ const menuRows = {
   MenuLabel: props => ({ type: 'div', props }),
   MenuNote: props => ({ type: 'div', props }),
 }
-const rowTypes = new Set(Object.values(menuRows))
+function loadInsertModule(file, dependencies) {
+  const code = ts.transpileModule(readFileSync(new URL('../src/components/common/' + file, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const exports = {}
+  vm.runInNewContext(code, { exports, require: name => dependencies[name] })
+  return exports
+}
+const jsx = (type, props) => ({ type, props })
+const icons = new Proxy({}, { get: (_, name) => name })
+const insertMenu = loadInsertModule('insert-menu.tsx', {
+  './insert-kinds': loadInsertModule('insert-kinds.ts', { 'lucide-react': icons }),
+  './context-menu': menuRows, 'lucide-react': icons, 'react/jsx-runtime': { jsx, jsxs: jsx },
+})
+const rowTypes = new Set([...Object.values(menuRows), insertMenu.InsertMenu])
 
 function children(element) {
   if (Array.isArray(element)) return element.flatMap(children)
@@ -45,11 +59,10 @@ function setup() {
     useRef(initial) { return slots[cursor++] ??= { current: initial } },
     useEffect() {}, useCallback: fn => fn,
   }
-  const jsx = (type, props) => ({ type, props })
   const alerts = [], requests = [], selected = []
   const dependencies = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'lucide-react': new Proxy({}, { get: (_, name) => name }),
+    'lucide-react': icons,
     '@iconify/react': { Icon: 'icon' },
     '@/hooks/use-long-press-context-menu': {},
     '@/lib/utils': { cn: (...args) => args.filter(Boolean).join(' ') },
@@ -63,7 +76,7 @@ function setup() {
     '@/components/common/context-menu': menuRows,
     '@/components/common/action-menu': {},
     '@/services/workspace': targets.exports, '@/lib/tree-style': { useTreeAccordion: () => false }, '@/utils/color': {},
-    '@/components/common/insert-kinds': { INSERT_KINDS: [] },
+    '@/components/common/insert-menu': insertMenu,
     './tree-picker-utils': loadTreePickerUtils(),
   }
   const source = readFileSync(new URL('../src/components/menu/shared/MenuTreeView.tsx', import.meta.url), 'utf8')

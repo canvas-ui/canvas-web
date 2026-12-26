@@ -33,7 +33,7 @@
 .canvas-address-search { border-radius: 0 11px 11px 0; }
 .canvas-add-button { color: var(--primary-foreground); border-radius: 50%; }
 /* A quieter 32px circle inside the same 44px touch target as its neighbours. */
-.canvas-add-button::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--primary); }
+.canvas-add-button::before { content: ''; position: absolute; inset: 0; margin: auto; width: 32px; height: 32px; border-radius: 50%; background: var(--primary); }
 .canvas-add-button > svg { position: relative; width: 18px; height: 18px; }
 .canvas-add-button:hover { background: transparent; color: var(--primary-foreground); }
 .canvas-add-button:hover::before { opacity: .85; }

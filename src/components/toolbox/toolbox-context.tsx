@@ -1,3 +1,4 @@
+import type { InsertKind } from '@/components/common/insert-kinds'
 import type { AgentViewContext } from '@/lib/agent-view-context'
 import {
   useReducer,
@@ -39,7 +40,8 @@ export type ToolsTab = 'features' | 'timeline' | 'map' | 'lens'
 // Maps directly to synapsd feature sigil algebra: anyOf (OR), allOf (+ gate), noneOf (! exclude).
 export type FeatureMode = 'off' | 'anyOf' | 'allOf' | 'noneOf'
 export type ActiveContextType = 'canvas' | 'context' | null
-export type AddKind = 'message' | 'note' | 'link' | 'todo' | 'event' | 'identity' | 'sketch' | 'file' | 'photo' | 'existing' | 'folder' | 'plaintext'
+export type AddKind = InsertKind
+type PickerOptions = { modal?: boolean; fresh?: boolean; target?: AppletTarget }
 export type { WorkspaceDocument }
 
 export interface RelateSeed {
@@ -65,6 +67,7 @@ export interface ToolboxState {
   addModal: boolean
   addOpen: boolean
   addKind: AddKind | null
+  addTarget: AppletTarget
   // Documents the new document should be related to — seeded by "Add related
   // document…" on a selection. The forms turn it into pending relation rows;
   // the edges are written once the new id exists (see add/useRelationFields).
@@ -119,7 +122,7 @@ type ToolboxAction =
   | { type: 'CLOSE_T2' }
   // relateTo: undefined keeps the current seed (picking a kind from the
   // picker), null clears it (a fresh open), a value replaces it.
-  | { type: 'OPEN_ADD'; kind: AddKind | null; modal?: boolean; relateTo?: RelateSeed | null }
+  | { type: 'OPEN_ADD'; kind: AddKind | null; target?: AppletTarget; modal?: boolean; relateTo?: RelateSeed | null }
   | { type: 'CLOSE_ADD' }
   | { type: 'SET_ADD_MODAL'; modal: boolean }
   | { type: 'OPEN_EDIT'; document: WorkspaceDocument; workspaceId: string }
@@ -178,6 +181,7 @@ const initialState: ToolboxState = {
   addModal: false,
   addOpen: false,
   addKind: null,
+  addTarget: null,
   addRelateTo: null,
   editDocument: null,
   editWorkspaceId: null,
@@ -222,6 +226,7 @@ function toolboxReducer(state: ToolboxState, action: ToolboxAction): ToolboxStat
         addOpen: true,
         addModal: action.modal ?? (state.addOpen && state.addModal),
         addKind: action.kind,
+        addTarget: action.target === undefined ? state.addTarget : action.target,
         addRelateTo: action.relateTo === undefined ? state.addRelateTo : action.relateTo,
         editDocument: null,
         editWorkspaceId: null,
@@ -229,9 +234,9 @@ function toolboxReducer(state: ToolboxState, action: ToolboxAction): ToolboxStat
     case 'SET_ADD_MODAL':
       return state.addOpen ? { ...state, addModal: action.modal } : state
     case 'CLOSE_ADD':
-      return { ...state, addOpen: false, addModal: false, addKind: null, addRelateTo: null, editDocument: null, editWorkspaceId: null }
+      return { ...state, addOpen: false, addModal: false, addKind: null, addTarget: null, addRelateTo: null, editDocument: null, editWorkspaceId: null }
     case 'OPEN_EDIT':
-      return { ...state, addOpen: true, addModal: false, addKind: null, addRelateTo: null, editDocument: action.document, editWorkspaceId: action.workspaceId }
+      return { ...state, addOpen: true, addModal: false, addKind: null, addTarget: null, addRelateTo: null, editDocument: action.document, editWorkspaceId: action.workspaceId }
     case 'SET_TOOLS_TAB':
       return { ...state, toolsTab: action.tab }
     case 'SET_APPS_APPLET':
@@ -422,7 +427,7 @@ export interface ToolboxContextValue {
   openAgentT2: (agentId: string) => void
   closeT2: () => void
   openAdd: (kind: AddKind) => void
-  openAddPicker: (options?: { modal?: boolean; fresh?: boolean }) => void
+  openAddPicker: (options?: PickerOptions) => void
   /** Open the picker with the new document pre-related to `seed.documents`. */
   openAddRelated: (seed: RelateSeed, modal?: boolean) => void
   closeAdd: () => void
@@ -746,8 +751,8 @@ export function ToolboxProvider({ children, target: ownTarget, remote = false }:
   const openAgentT2 = useCallback((agentId: string) => dispatch({ type: 'OPEN_T2_AGENT', agentId }), [])
   const closeT2 = useCallback(() => dispatch({ type: 'CLOSE_T2' }), [])
   const openAdd = useCallback((kind: AddKind) => dispatch({ type: 'OPEN_ADD', kind }), [])
-  const openAddPicker = useCallback((options?: { modal?: boolean; fresh?: boolean }) => dispatch({ type: 'OPEN_ADD', kind: null, modal: options?.modal, relateTo: options?.fresh ? null : undefined }), [])
-  const openAddRelated = useCallback((seed: RelateSeed, modal = false) => dispatch({ type: 'OPEN_ADD', kind: null, relateTo: seed, modal }), [])
+  const openAddPicker = useCallback((options?: PickerOptions) => dispatch({ type: 'OPEN_ADD', kind: null, target: options?.fresh ? options.target ?? null : undefined, modal: options?.modal, relateTo: options?.fresh ? null : undefined }), [])
+  const openAddRelated = useCallback((seed: RelateSeed, modal = false) => dispatch({ type: 'OPEN_ADD', kind: null, target: null, relateTo: seed, modal }), [])
   const closeAdd = useCallback(() => dispatch({ type: 'CLOSE_ADD' }), [])
   const setAddModal = useCallback((modal: boolean) => dispatch({ type: 'SET_ADD_MODAL', modal }), [])
   const openEdit = useCallback((document: WorkspaceDocument, workspaceId: string) => dispatch({ type: 'OPEN_EDIT', document, workspaceId }), [])

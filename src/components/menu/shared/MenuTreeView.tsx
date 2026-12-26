@@ -10,7 +10,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import {
   ChevronRight, ChevronDown,
   Plus, Trash2, RotateCcw, Edit2, Copy, Scissors, Clipboard,
-  Layers, LayoutDashboard, MoreHorizontal, Lock, Unlock, Eye, Share2, Palette, RefreshCw,
+  Layers, MoreHorizontal, Lock, Unlock, Eye, Share2, Palette, RefreshCw,
   FolderSymlink, FolderTree, ArrowDownToLine, ArrowUpFromLine, HardDrive, Download, Pin, PinOff, FolderSync, NotebookPen } from 'lucide-react'
 import { Icon } from '@iconify/react'
 import { cn, isCoarsePointer } from '@/lib/utils'
@@ -31,7 +31,8 @@ import { isFileDrag } from '@/components/toolbox/add/dropped-files'
 import { uploadDroppedFiles } from '@/components/toolbox/add/upload-manager'
 import { useTreeAccordion } from '@/lib/tree-style'
 import { onAccentTextClass } from '@/utils/color'
-import { INSERT_KINDS, type InsertKind } from '@/components/common/insert-kinds'
+import { InsertMenu } from '@/components/common/insert-menu'
+import type { InsertKind } from '@/components/common/insert-kinds'
 import { buildPath, nodeMatchesSearch } from './tree-picker-utils'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -252,7 +253,6 @@ function CtxMenu({
   const newKinds: InsertKind[] = !onAddDocument ? []
     : isBackendsTree ? (fileBackendTarget(path, true) ? ['plaintext', 'file'] : [])
       : ['note', 'link', 'todo', 'event', 'identity', 'sketch', 'file', 'existing']
-  const newEntries = INSERT_KINDS.filter(k => newKinds.includes(k.kind))
   const canNewCanvas = !!onNewCanvas && !isBackendsTree
   // Not inside the read-only backends tree, except under a writable file
   // backend, where it creates a real directory (the server mirrors it).
@@ -331,17 +331,11 @@ function CtxMenu({
         {node.type === 'canvas' && onShareCanvas && item(<Share2 className={ICON} />, 'Share canvas', async () => { await onShareCanvas(path) })}
         {(onShowContent || onOpenToSide) && <MenuSeparator />}
 
-        {(canNewFolder || newEntries.length > 0 || canNewCanvas) && (
+        {(canNewFolder || newKinds.length > 0 || canNewCanvas) && (
           <SubMenu id="new" icon={<Plus className={ICON} />} label="New">
-            {canNewFolder && item(<Plus className={ICON} />, 'Folder', () => onStartInlineCreate(path))}
-            {canNewFolder && (newEntries.length > 0 || canNewCanvas) && <MenuSeparator />}
-            {newEntries.map(({ kind, label, icon: KindIcon }) => (
-              <MenuItem
-                key={kind} icon={<KindIcon className={ICON} />} label={kind === 'existing' ? 'Existing document…' : `${label}…`}
-                onSelect={() => { onAddDocument?.(path, kind); onClose() }}
-              />
-            ))}
-            {canNewCanvas && item(<LayoutDashboard className={cn(ICON, 'text-primary')} />, 'Canvas…', () => onNewCanvas?.(path))}
+            <InsertMenu variant="context" include={canNewFolder ? ['folder', ...newKinds] : newKinds}
+              onSelect={kind => run(() => kind === 'folder' ? onStartInlineCreate(path) : onAddDocument?.(path, kind))}
+              onCanvas={canNewCanvas ? () => run(() => onNewCanvas?.(path)) : undefined} />
           </SubMenu>
         )}
 

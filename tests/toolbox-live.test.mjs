@@ -168,3 +168,14 @@ test('opening Filters refreshes the same workspace and ignores late catalog resu
   assert.equal(state.bitmapsLoading, false)
   assert.equal(state.timelinesLoading, false)
 })
+
+test('split Add keeps the chosen pane through form changes and releases it on close', () => {
+  const { current, reducer } = harness()
+  const target = { mode: 'workspace', workspaceName: 'demo', treeName: 'directory', path: '/Inbox', treeType: 'directory' }
+  const picker = reducer(current, { type: 'OPEN_ADD', kind: null, target })
+  const form = reducer(picker, { type: 'OPEN_ADD', kind: 'note' })
+  assert.equal(form.addTarget, target)
+  assert.equal(reducer(form, { type: 'OPEN_ADD', kind: null }).addTarget, target)
+  assert.equal(reducer(form, { type: 'CLOSE_ADD' }).addTarget, null)
+  assert.equal(reducer(form, { type: 'OPEN_ADD', kind: null, target: null }).addTarget, null)
+})

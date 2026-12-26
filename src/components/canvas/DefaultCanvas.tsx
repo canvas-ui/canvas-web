@@ -197,7 +197,12 @@ export function DefaultCanvas({
         onBrowseWorkspaces={onBrowseWorkspaces} onBrowseTree={onBrowseTree} onNavigatePath={onNavigatePath}
         splitView={splitView}
         onFilter={() => toggleView('tools')} filtersActive={hasActiveFilters}
-        filtersOpen={toolbox.t1Open && toolbox.t1View === 'tools'} onAdd={event => openAddPicker({ modal: event.shiftKey, fresh: true })}
+        filtersOpen={toolbox.t1Open && toolbox.t1View === 'tools'} onAdd={event => openAddPicker({
+          modal: event.shiftKey, fresh: true,
+          target: splitControls && workspaceId && treeName
+            ? { mode: 'workspace', workspaceName: workspaceId, treeName, treeType: treeTypeForName(treeName), path: contextPath }
+            : null,
+        })}
         search={onBackendSearch || !children ? { workspaceId, queries: backendSearchQueries || [], onSearch: onBackendSearch ?? setDraft, localOnly: !onBackendSearch, onRemoveQuery: onRemoveBackendQuery, scope, onScopeChange } : undefined}
         onDraftChange={children ? undefined : setDraft}
       />

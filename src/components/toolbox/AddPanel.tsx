@@ -1,3 +1,4 @@
+import { useCreateCanvas } from '@/hooks/useCreateCanvas'
 import { PlaintextFileForm } from './add/PlaintextFileForm'
 import { FileText } from 'lucide-react'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
@@ -64,6 +65,7 @@ export function AddPanel() {
     : ['plaintext']
   if (omitMessage) omittedKinds.push('message')
   const formKey = target?.mode === 'workspace' ? `${target.workspaceName}:${target.treeName}:${target.path}` : target?.contextId
+  const createCanvas = useCreateCanvas()
   const navigate = useNavigate()
 
   // Sketching needs the full viewport, not a side panel: picking Sketch
@@ -195,7 +197,13 @@ export function AddPanel() {
                   : backend.error}
           </p>
         )}
-        {!isEditMode && isPicker && (!backend.isBackend || backend.destination || backendTodo) && <InsertMenu onSelect={openAdd} omit={omittedKinds} />}
+        {!isEditMode && isPicker && (!backend.isBackend || backend.destination || backendTodo) && <InsertMenu
+          onSelect={openAdd} omit={omittedKinds}
+          onCanvas={target?.mode === 'workspace' && !backend.isBackend && !state.addRelateTo && state.activeContextType !== 'canvas' ? () => {
+            closeAdd()
+            createCanvas(target.workspaceName, target.path, target.treeName)
+          } : undefined}
+        />}
         {!isEditMode && addKind === 'message' && !omitMessage && messageWorkspace && <MessageComposer key={messageWorkspace} workspaceId={messageWorkspace} onClose={closeAdd} embedded wide={addModal} />}
         {!isEditMode && !backend.isBackend && addKind === 'note' && <NoteForm key={formKey} />}
         {!isEditMode && !backend.isBackend && addKind === 'link' && <LinkForm />}

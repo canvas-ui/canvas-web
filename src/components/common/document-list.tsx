@@ -1,3 +1,4 @@
+import { useCreateCanvas } from '@/hooks/useCreateCanvas'
 import { matchSplitKey, splitActions, splitOrder, useSplitKeys, type SplitAction, type SplitControls } from '@/lib/split-shortcuts'
 import { EMAIL_SCHEMA } from '@/components/renderers/types'
 import { EmailSummary } from './email-summary'
@@ -24,7 +25,7 @@ import { DocumentSelectionArea } from './document-selection-area'
 import { CopyToWorkspacePanel } from '@/components/menu/shared/CopyToWorkspacePanel'
 import { BulkEditDialog } from './BulkEditDialog'
 import { Document, TreeNode } from '@/types/workspace'
-import { File, FolderPlus, FileJson, Calendar, CalendarDays, Tags, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2, Pin, PinOff } from 'lucide-react'
+import { File, LayoutDashboard, FolderPlus, FileJson, Calendar, CalendarDays, Tags, Hash, Eye, ExternalLink, Globe, X, Trash2, Copy, Move, Clipboard, CheckSquare, Square, Download, Upload, Search, Save, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Scissors, Link, Link2, Pencil, PanelRight, FileSearch, LayoutGrid, LayoutList, MoreVertical, MoreHorizontal, Play, Table as TableIcon, HardDrive, ArrowRightLeft, Loader2, Folder, FolderOpen, CornerLeftUp, Plus, Sparkles, Send, Mail, MessageCircle, Share2, Pin, PinOff } from 'lucide-react'
 import { LinkToCard, type LinkToTarget, type LinkToRelation } from '@/components/menu/shared/LinkToCard'
 import { VIRTUAL_TREE_TABS } from '@/components/menu/shared/tree-picker-utils'
 import { DocumentActionDialog } from './document-action-dialog'
@@ -1207,6 +1208,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
   const isBackendsTree = treeName === 'backends'
   const fileManager = Boolean(workspaceId && treeName && onOpenFolder && scope === 'path')
   const treeOps = useTreeOperations({ workspaceId: fileManager ? workspaceId : undefined, treeName })
+  const createCanvas = useCreateCanvas()
   const canCreateFolder = fileManager && (!isBackendsTree || backendFolderTarget(contextPath) !== null)
   // Inside a storage backend (mail accounts take messages, not files); the
   // upload itself checks the backend is writable.
@@ -1773,6 +1775,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
     const items: ActionItem[] = []
     const add = (item: ActionItem | false | undefined | null | 0) => { if (item) items.push(item) }
     add(canCreateFolder && { id: 'new-folder', group: 'new', label: 'New folder…', icon: FolderPlus, run: createFolder })
+    add(fileManager && !isBackendsTree && { id: 'new-canvas', group: 'new', label: 'New Canvas…', icon: LayoutDashboard, run: () => createCanvas(workspaceId!, contextPath, treeName!) })
     add(canUploadFiles && { id: 'upload', group: 'new', label: 'Upload files…', icon: Upload, hint: 'Uploads run in the background; you can keep browsing', run: pickUploadFiles })
     const pasteIds = pastedDocumentIds ?? []
     add(onPasteDocuments && pasteIds.length > 0 && {
@@ -1954,12 +1957,12 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
       // (paste, select all, Shift+F10) work without first focusing a row.
       tabIndex={-1}
       onKeyDown={handleListKeyDown}
-      className={`flex-1 flex flex-col min-h-0 min-w-0 p-4 max-md:p-2 max-md:overflow-y-auto rounded-(--card-radius) outline-none transition-colors ${isDragOver ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
+      className={`document-list-pane flex-1 flex flex-col min-h-0 min-w-0 p-4 max-md:p-2 overflow-y-auto rounded-(--card-radius) outline-none transition-colors ${isDragOver ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div className="border-b pb-3 mb-4 max-md:pb-2 max-md:mb-0 flex-shrink-0">
+      <div className="document-list-header border-b pb-3 mb-4 max-md:pb-2 max-md:mb-0 flex-shrink-0">
         {/* Two lines, label left / figures right at every width — stacking
             these in one column ate four lines of vertical space on phones. */}
         <div className="min-w-0 space-y-0.5">
@@ -1977,11 +1980,11 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
               {selectedDocuments.size > 0 && (
                 <span className="text-info">{selectedDocuments.size} selected</span>
               )}
-              {selectedDocuments.size > 0 && (searchQuery || totalCount > pageSize) && <span className="mx-1">·</span>}
+              {selectedDocuments.size > 0 && (searchQuery || totalCount > pageSize) && <span className={searchQuery ? "mx-1" : "document-range mx-1"}>·</span>}
               {searchQuery
                 ? 'on this page'
                 : totalCount > pageSize
-                  ? `Showing ${Math.min((currentPage - 1) * pageSize + 1, totalCount)}–${Math.min(currentPage * pageSize, totalCount)}`
+                  ? <span className="document-range">Showing {Math.min((currentPage - 1) * pageSize + 1, totalCount)}–{Math.min(currentPage * pageSize, totalCount)}</span>
                   : null}
             </p>
           </div>
@@ -2107,7 +2110,7 @@ export function DocumentList({ readingPane = false, externalSearchQuery, toolbar
         <div className="document-toolbar mt-3 max-md:mt-1">
           <div className="document-toolbar-row" data-view-open={viewOptionsOpen}>
             {(allowViewToggle || showSort || (onPageChange && totalCount > 0)) && (
-              <Button variant="outline" size="sm" className="md:hidden touch-target" aria-expanded={viewOptionsOpen}
+              <Button variant="outline" size="sm" className="document-view-toggle touch-target" aria-expanded={viewOptionsOpen}
                 onClick={() => setViewOptionsOpen(open => !open)}>
                 View <ChevronDown className={viewOptionsOpen ? 'rotate-180' : ''} />
               </Button>

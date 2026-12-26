@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { FolderPlus, LayoutDashboard, Plus, Check, X } from 'lucide-react'
+import { InsertMenu } from '@/components/common/insert-menu'
+import { LayoutDashboard, Check, X } from 'lucide-react'
 import { useTreeOperations } from '@/hooks/useTreeOperations'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { openCanvasToSide } from '@/lib/screen'
@@ -28,10 +29,8 @@ export function SimplifiedFolderBar({ workspace, tree, path, folder, onNewCanvas
   const cancel = () => { setName(null); setError('') }
 
   return <>
-    {canCreate && name === null && <>
-      <button type="button" className={action} onClick={() => setName('')}><FolderPlus className="size-4" /> New folder</button>
-      <button type="button" className={action} onClick={onNewCanvas}><Plus className="size-4" /> New Canvas</button>
-    </>}
+    {canCreate && name === null && <InsertMenu variant="inline" include={['folder']}
+      onSelect={() => setName('')} onCanvas={onNewCanvas} />}
     {name !== null && <form className="flex min-w-0 flex-1 flex-wrap items-center gap-1" onSubmit={async event => {
       event.preventDefault()
       const leaf = name.trim()
