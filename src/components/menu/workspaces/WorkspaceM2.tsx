@@ -667,7 +667,7 @@ function WorkspaceM2Content() {
       />
 
       {/* Tab bar — icon only, drag to reorder (first tab = default) */}
-      <div {...treeNavigation} className="flex border-b border-border shrink-0 touch-pan-y" aria-label="Workspace trees">
+      <div {...treeNavigation} className="flex border-b border-border bg-muted shrink-0 touch-pan-y" aria-label="Workspace trees">
         {visibleTabs.map(tab => (
           <button
             key={tab}
@@ -701,8 +701,8 @@ function WorkspaceM2Content() {
               'relative flex-1 flex items-center justify-center py-2 transition-colors',
               simplified && 'gap-1.5 text-xs font-medium min-h-10',
               activeTab === tab
-                ? 'text-foreground border-b-2 border-foreground -mb-px'
-                : 'text-muted-foreground hover:text-foreground',
+                ? 'bg-background text-foreground border-b-2 border-foreground -mb-px'
+                : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
               dragTab === tab && 'opacity-40',
               dropTab?.id === tab && dropTab.before && 'shadow-[inset_2px_0_0_0_hsl(var(--primary))]',
               dropTab?.id === tab && !dropTab.before && 'shadow-[inset_-2px_0_0_0_hsl(var(--primary))]',

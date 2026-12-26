@@ -202,7 +202,7 @@ export function MenuBar({ simplified = false }: { simplified?: boolean }) {
         {/* Main nav — scrolls on vertically small screens so the bottom
             section (logout) never overlaps the rail toggle below the card. */}
         <nav className="flex flex-col items-center gap-1 py-2 flex-1 min-h-0 overflow-y-auto">
-          {showAll && (!runtime.local || runtime.workspace !== false) && <MenuItem section="contexts" icon={<Layers3 className="w-5 h-5" />} label="Contexts" />}
+          {(!runtime.local || runtime.workspace !== false) && <MenuItem section="contexts" icon={<Layers3 className="w-5 h-5" />} label="Contexts" />}
           {showAll && (!runtime.local || runtime.workspace !== false) && <MenuItem section="canvases" icon={<LayoutDashboard className="w-5 h-5" />} label="Canvases" />}
           {(!runtime.local || runtime.workspace !== false) && <MenuItem section="workspaces" icon={simplified ? <FolderOpen className="w-5 h-5" /> : <LayoutGrid className="w-5 h-5" />} label="Workspaces" />}
           {(!runtime.local || runtime.agent) && <MenuItem section="agents" icon={<Brain className="w-5 h-5" />} label="Agents" />}

@@ -96,12 +96,11 @@ export function ContentViewTabs({ views, activeId, onSelect, onSave, readOnly = 
   }
 
   return (
-    // All tabs share one borderless shape. The divider runs over inactive
-    // fills; the active workspace fill joins it from above.
+    // The active tab joins the sheet across the divider.
     <div className={cn('relative flex h-full min-w-0 items-end', className)}>
       {/* Only the tab list scrolls — the add control stays pinned outside the
           scroll region so it can never drift out of view. */}
-      <div ref={stripRef} className="flex min-w-0 items-end gap-0.5 overflow-x-auto overscroll-x-contain pt-1 [scrollbar-width:none]">
+      <div ref={stripRef} className="flex min-w-0 items-end gap-1 overflow-x-auto overscroll-x-contain pt-1 [scrollbar-width:none]">
       {views.map((view) => {
         const isActive = view.id === activeId
         const ViewIcon = view.kind === 'columns' ? Columns3 : view.kind === 'app' && view.app ? appIcons[view.app] : LayoutList
@@ -118,8 +117,8 @@ export function ContentViewTabs({ views, activeId, onSelect, onSave, readOnly = 
                 if (e.key === 'Enter') commitRename()
                 if (e.key === 'Escape') setEditingId(null)
               }}
-              className={cn('relative h-[2.3rem] w-28 shrink-0 rounded-t-[.5rem] border-0 px-3 pb-1 text-xs outline-none ring-0',
-                isActive ? cn('z-[2] bg-background font-medium', accentColor ? onAccentSolidTextClass(accentColor) : 'text-foreground') : 'bg-muted text-muted-foreground')}
+              className={cn('relative h-[2.3rem] w-28 shrink-0 canvas-view-tab rounded-t-[.5rem] px-3 pb-1 text-xs outline-none ring-0',
+                isActive ? cn('is-active z-[2] font-semibold', accentColor ? onAccentSolidTextClass(accentColor) : 'text-foreground') : 'text-muted-foreground')}
               style={{ backgroundColor: isActive ? accentColor : undefined }}
             />
           )
@@ -149,11 +148,11 @@ export function ContentViewTabs({ views, activeId, onSelect, onSave, readOnly = 
             onDrop={(e) => { e.preventDefault(); handleDrop() }}
             onDragEnd={endDrag}
             className={cn(
-              'group relative flex h-[2.3rem] shrink-0 items-center gap-1.5 rounded-t-[.5rem] border-0 px-3 pb-1 text-xs transition-colors',
+              'group relative flex h-[2.3rem] shrink-0 items-center gap-1.5 canvas-view-tab rounded-t-[.5rem] px-3 pb-1 text-xs transition-colors',
               isActive
                 // The workspace fill joins the divider without a bottom seam.
-                ? cn('z-[2] bg-background font-medium', accentColor ? onAccentSolidTextClass(accentColor) : 'text-foreground')
-                : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
+                ? cn('is-active z-[2] font-semibold', accentColor ? onAccentSolidTextClass(accentColor) : 'text-foreground')
+                : 'text-muted-foreground',
               dragId === view.id && 'opacity-50',
             )}
             // An inset drop indicator does not shift the tab's contents.

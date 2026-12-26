@@ -2,7 +2,17 @@
 .canvas-navigation.has-tabs { border-top: 0; }
 /* The strip belongs to the full sheet. The active tab shares the workspace
    colour with its divider, joining the tab to the canvas below. */
-.canvas-navigation-tabs { position: relative; display: flex; flex-direction: column; justify-content: flex-end; flex-shrink: 0; height: 3rem; padding: 0 8px; background: var(--background); }
+.canvas-navigation-tabs { position: relative; display: flex; flex-direction: column; justify-content: flex-end; flex-shrink: 0; height: 3rem; padding: 0 8px; background: color-mix(in srgb, var(--foreground) 9%, var(--background)); }
+.canvas-view-tab {
+  border: 1px solid color-mix(in srgb, var(--foreground) 21%, var(--background));
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+}
+.canvas-view-tab:not(.is-active):hover { background: var(--background); color: var(--foreground); }
+.canvas-view-tab.is-active {
+  background: var(--background);
+}
+.canvas-view-tab:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .canvas-tab-divider { position: absolute; z-index: 1; inset-inline: 0; bottom: 0; height: 4px; background: var(--border); pointer-events: none; }
 .canvas-surface-body { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; background: var(--background); }
 .canvas-surface-body > .canvas-navigation { border-top: 0; }
