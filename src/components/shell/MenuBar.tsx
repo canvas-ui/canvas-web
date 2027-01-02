@@ -58,6 +58,7 @@ function MenuItem({ section, icon, label, disabled }: MenuItemProps) {
             <span className="absolute right-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-foreground rounded-l" />
           )}
           {icon}
+          <span className="strip-menu-label hidden">{label}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8}>
@@ -93,6 +94,7 @@ function NavItem({ path, icon, label, section = 'settings' }: NavItemProps) {
           className="flex items-center justify-center w-10 h-10 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
         >
           {icon}
+          <span className="strip-menu-label hidden">{label}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8}>
@@ -127,7 +129,7 @@ export function MobileMenuToggle() {
   )
 }
 
-export function MenuBar({ simplified = false }: { simplified?: boolean }) {
+export function MenuBar({ simplified = false, page = false }: { simplified?: boolean; page?: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const showAll = !simplified || expanded
   const { state, closeM0, closeM1 } = useMenu()
@@ -148,6 +150,7 @@ export function MenuBar({ simplified = false }: { simplified?: boolean }) {
     } else {
       setView('tools')
     }
+    if (page) return
     closeM1()
     closeM0()
   }
@@ -171,7 +174,7 @@ export function MenuBar({ simplified = false }: { simplified?: boolean }) {
           treatment as the M1/M2 drawer. */}
       {/* z-nav-scrim: above content, below the M1/M2 drawer (z-40) and the rail
           toggle (z-nav) — only the content section dims, not other menus. */}
-      {railOpen && (
+      {!page && railOpen && (
         <div className="fixed inset-0 z-nav-scrim bg-scrim animate-fade-in md:hidden" onClick={closeM0} aria-hidden />
       )}
       <div
@@ -180,7 +183,7 @@ export function MenuBar({ simplified = false }: { simplified?: boolean }) {
           'flex flex-col items-center w-rail h-full rounded-(--panel-radius) bg-transparent shrink-0',
           // Mobile: hidden by default; while open it floats as a slim rail
           // card anchored above the bottom-left toggle button.
-          railOpen
+          page ? 'strip-navigation' : railOpen
             ? 'max-md:fixed max-md:left-2 max-md:top-2 max-md:bottom-rail-stack max-md:z-rail max-md:h-auto max-md:bg-card max-md:surface-glass max-md:shadow-elevation-5 max-md:animate-enter-left'
             : 'max-md:hidden',
         )}
@@ -196,6 +199,7 @@ export function MenuBar({ simplified = false }: { simplified?: boolean }) {
             className="flex items-center justify-center w-10 h-10 rounded-lg hover:bg-accent/50 transition-colors"
           >
             <img src="/images/logo-br_128x128.png" alt="" className="w-6 h-6" />
+            {page && <span>Canvas</span>}
           </button>
         </div>
 
@@ -252,7 +256,9 @@ export function MenuBar({ simplified = false }: { simplified?: boolean }) {
             </TooltipContent>
           </Tooltip>
 
-          {!runtime.local && <NavItem path="/settings" section="settings" icon={<Settings className="w-5 h-5" />} label="Settings" />}
+          {!runtime.local && (page
+            ? <MenuItem section="settings" icon={<Settings className="w-5 h-5" />} label="Settings" />
+            : <NavItem path="/settings" section="settings" icon={<Settings className="w-5 h-5" />} label="Settings" />)}
 
           <Tooltip>
             <TooltipTrigger asChild>

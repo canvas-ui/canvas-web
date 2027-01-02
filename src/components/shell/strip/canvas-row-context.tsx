@@ -1,3 +1,4 @@
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import type { Document } from '@/types/workspace'
@@ -20,6 +21,7 @@ function sameEntry(a: CanvasEntrySpec, b: CanvasEntry): boolean {
 // canvas to the right instead of the classic single side card — no caller
 // needs to know which layout is on.
 export function CanvasRowProvider({ children }: { children: ReactNode }) {
+  const mobile = useIsMobile()
   const location = useLocation()
   const navigate = useNavigate()
   const [rows, setRows] = useState<CanvasRow[]>([DESK_ROW])
@@ -96,8 +98,10 @@ export function CanvasRowProvider({ children }: { children: ReactNode }) {
   }, [updateActive])
 
   const closeCanvas = useCallback((id: string) => {
+    const entries = rowsRef.current[activeRowRef.current].entries
+    const previous = entries[entries.findIndex(entry => entry.id === id) - 1]
     updateActive((row) => ({ ...row, entries: row.entries.filter((e) => e.id !== id) }))
-    setFocus((f) => (f === id ? MAIN_COLUMN : f))
+    setFocus((f) => (f === id ? previous?.id ?? MAIN_COLUMN : f))
   }, [updateActive])
 
   const navigateCanvas = useCallback((id: string, next: string) => {
@@ -157,8 +161,8 @@ export function CanvasRowProvider({ children }: { children: ReactNode }) {
   )
 
   const sideView = useMemo<SideViewContextValue>(
-    () => ({ entry: null, open: openDocument, preview: previewDocument, close: () => {} }),
-    [openDocument, previewDocument],
+    () => ({ entry: null, alwaysOn: mobile, open: openDocument, preview: mobile ? openDocument : previewDocument, close: () => {} }),
+    [mobile, openDocument, previewDocument],
   )
 
   return (

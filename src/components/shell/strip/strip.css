@@ -178,9 +178,39 @@
 
 /* Phones: one column per screen, hard snapping — a swipe IS the navigation. */
 @media (max-width: 767px) {
-  .strip-scroller { scroll-snap-type: x mandatory; }
+  .strip-shell { padding: 0; gap: 0; }
+  .strip-scroller { scroll-snap-type: x mandatory; gap: 0; }
+  .strip-row-canvases { gap: 0; }
+  .strip-row:not(.strip-row--active) { visibility: hidden; width: 0; overflow: hidden; }
+  .strip-shell > .fixed.z-panel { inset: 0; border-radius: 0; }
+  .strip-navigation[data-shell] { width: 100%; padding: 1rem; }
+  .strip-navigation > div:first-child { justify-content: start; }
+  .strip-navigation > div:first-child button {
+    width: auto; gap: .75rem; padding-inline: .75rem; font-size: 1.25rem; font-weight: 600;
+  }
+  .strip-navigation nav { width: 100%; }
+  .strip-navigation nav button {
+    width: 100%; min-height: 3rem; padding-inline: 1rem;
+    justify-content: start; gap: 1rem; color: var(--color-foreground);
+  }
+  .strip-navigation nav .strip-menu-label { display: inline; }
+  .strip-navigation > div:last-child { flex-direction: row; width: 100%; justify-content: space-between; border-top: 1px solid var(--color-border); }
+  .strip-navigation > div:last-child > div:first-child { display: none; }
+  .strip-canvas { contain: paint; }
+  .strip-canvas .canvas-address-tree.is-directory { display: none; }
+  .strip-canvas .canvas-address-crumbs { padding-left: 2px; }
+  .strip-canvas .canvas-address-workspace { max-width: 90px; }
+  .strip-canvas .strip-document-card > :first-child { padding-inline: 0; }
+  .strip-canvas-bar { padding-inline: .25rem; }
+  .strip-canvas-btn { width: 2.75rem; height: 2.75rem; }
   .strip-col, .strip-canvas, .strip-canvas--wide {
-    width: var(--strip-w, calc(100vw - 1rem));
+    width: var(--strip-w, 100vw);
+    scroll-snap-stop: always;
+    border-radius: 0;
+    border-width: 0;
+    box-shadow: none;
+    transition: none;
+    overflow: hidden;
     min-width: 0;
   }
 }

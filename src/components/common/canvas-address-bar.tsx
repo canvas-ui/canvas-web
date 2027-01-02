@@ -77,7 +77,7 @@ export function CanvasAddressBar({ workspace, workspaceIcon, tree, path, documen
           <div ref={addressRef} className={`canvas-address-crumbs${scrolled ? " is-scrolled" : ""}`} onScroll={event => setScrolled(event.currentTarget.scrollLeft > 1)} role="navigation" aria-label="Canvas address" tabIndex={0}
             onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget && search) setSearching(true) }}>
             {crumb(<><Icon icon={workspaceIcon || DEFAULT_WORKSPACE_ICON} className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="truncate">{workspace}</span></>, 'canvas-address-workspace', onBrowseWorkspaces, 'Browse workspaces')}
-            {tree && crumb(`[${tree}]`, 'canvas-address-tree', onBrowseTree, `Browse tree: ${tree}`)}
+            {tree && crumb(`[${tree}]`, tree === 'directory' ? 'canvas-address-tree is-directory' : 'canvas-address-tree', onBrowseTree, `Browse tree: ${tree}`)}
             {crumb(':/', 'canvas-address-root', onNavigatePath ? () => onNavigatePath('/') : undefined, 'Go to tree root')}
             {items.map((item, index) => <span className="canvas-address-segment" key={item.path}>
               {index > 0 && <span aria-hidden="true">/</span>}

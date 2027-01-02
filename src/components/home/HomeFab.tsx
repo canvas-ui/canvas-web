@@ -1,3 +1,4 @@
+import { useCanvasRow } from '@/components/shell/strip/use-canvas-row'
 import { draftKey } from '@/lib/durable-draft'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -60,6 +61,7 @@ function nextCardId() {
 export function HomeFab({ initialKind, initialData, onInitialCardClose, onCardsOpenChange }: HomeFabProps) {
   const [stackOpen, setStackOpen] = useState(false)
   const isMobile = useIsMobile()
+  const strip = useCanvasRow()
   // Same rule as ToolboxFab: the toolbox and the + AddPanel dock as right-most
   // columns inside the shell, and this button is `fixed right-6` — so while
   // either is open it floats on top of their content and bottom-right controls.
@@ -189,7 +191,7 @@ export function HomeFab({ initialKind, initialData, onInitialCardClose, onCardsO
           the stack sits at the bottom edge itself — and disappears entirely
           while a card is open so nothing floats over the card's controls.
           `z-40` keeps it above any card in the row. */}
-      {isMobile ? createPortal(fab, document.body) : fab}
+      {isMobile && !strip ? createPortal(fab, document.body) : fab}
     </div>
   )
 }

@@ -208,7 +208,7 @@ export function B5Card({
           typeof children === 'function' && 'flex h-8 w-8 items-center justify-center',
           // Already full-screen on mobile; keep Restore reachable if a
           // desktop-maximized window shrinks below the breakpoint.
-          !maximized && !frame && 'max-md:hidden',
+          !maximized && 'max-md:hidden',
         )}
         aria-label={frame && !maximized ? (frame.expanded ? 'Card size' : 'Expand to full width') : maximized ? 'Restore' : 'Maximize'}
         title={frame && !maximized ? (frame.expanded ? 'Card size' : 'Expand to full width') : maximized ? 'Restore' : 'Maximize'}

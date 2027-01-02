@@ -7,15 +7,16 @@ import { SETTINGS_GROUPS } from '@/lib/settings-catalog'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { isBare, isFullBleed } from '../route-chrome'
 import { Outlet, useLocation } from 'react-router-dom'
-import { Maximize2, Minimize2, X } from 'lucide-react'
+import { ArrowLeft, Maximize2, Minimize2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { matchesNavModifier, useLayoutNavModifier } from '@/lib/layout-mode'
 import { useEscapeClose } from '@/hooks/useEscapeClose'
 import { useWorkspaceListData } from '@/hooks/useWorkspaceListData'
 import { getDocumentDisplayInfo } from '@/lib/document-display'
-import { MenuBar, MobileMenuToggle } from '../MenuBar'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { MenuBar } from '../MenuBar'
 import { M2Content } from '../MenuPanelArea'
-import { useMenu } from '../use-menu'
+import { MenuContext, useMenu, type MenuContextValue } from '../use-menu'
 import { DocumentSideCard } from '../DocumentSideCard'
 import { ContextList } from '@/components/menu/contexts/ContextList'
 import { CanvasList } from '@/components/menu/canvases/CanvasList'
@@ -107,6 +108,7 @@ function titleOf(entry: CanvasEntry | null, pathname: string, workspaces: Worksp
   if (entry?.kind === 'document') return getDocumentDisplayInfo(entry.document).title
   const path = entry?.kind === 'route' ? entry.location : pathname
   const routePath = path.split(/[?#]/)[0]
+  if (routePath === '/home') return 'Home'
   if (routePath === '/settings') return 'Settings'
   const setting = SETTINGS_GROUPS.flatMap(group => [...group.items]).find(item => item.path === routePath)
   if (setting) return setting.label
@@ -136,6 +138,9 @@ interface CanvasFrameProps {
 
 function CanvasFrame({ id, title, expanded, focused, onFocus, onToggleExpanded, onClose, badge, contentHeader, children }: CanvasFrameProps) {
   const readerWidth = useReaderWidth()
+  const { state } = useMenu()
+  const previous = state.m2Open ? 'm2' : state.m1Open ? 'm1' : 'm0'
+  const mobile = useIsMobile()
   return (
     <section
       data-reader-pane={contentHeader ? true : undefined}
@@ -145,11 +150,16 @@ function CanvasFrame({ id, title, expanded, focused, onFocus, onToggleExpanded, 
       onPointerDownCapture={() => onFocus(id)}
       aria-label={title}
     >
-      {contentHeader && !expanded && <ReaderResizeHandle edge="right" />}
+      {contentHeader && !mobile && !expanded && <ReaderResizeHandle edge="right" />}
       {!contentHeader && <header className="strip-canvas-bar">
+        {mobile && id === MAIN_COLUMN && (
+          <button type="button" className="strip-canvas-btn" aria-label="Previous panel" onClick={() => onFocus(previous)}>
+            <ArrowLeft className="size-5" />
+          </button>
+        )}
         {badge && <span className="strip-row-label">{badge}</span>}
         <span className="strip-canvas-title" title={title}>{title}</span>
-        <button
+        {!mobile && <button
           type="button"
           className="strip-canvas-btn"
           title={expanded ? 'Card size' : 'Expand to full width'}
@@ -157,7 +167,7 @@ function CanvasFrame({ id, title, expanded, focused, onFocus, onToggleExpanded, 
           onClick={() => onToggleExpanded(id)}
         >
           {expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-        </button>
+        </button>}
         {onClose && (
           <button type="button" className="strip-canvas-btn" title={badge ? 'Close row' : 'Close canvas'} onClick={() => onClose(id)}>
             <X className="size-3.5" />
@@ -245,11 +255,13 @@ function GhostRow({ row, workspaces }: { row: CanvasRow; workspaces: Workspace[]
 }
 
 export function StripShell() {
-  const { state, closeM1, closeM2 } = useMenu()
+  const menu = useMenu()
+  const { state, closeM1, closeM2 } = menu
   const [menuWidth, setMenuWidth] = useState(280)
   const rowApi = useCanvasRow()!
   const { rows, activeRow, focus, setFocus, moveRow, closeRow } = rowApi
-  const { pathname } = useLocation()
+  const mobile = useIsMobile()
+  const { pathname, key } = useLocation()
   const { workspaces } = useWorkspaceListData(pathname.startsWith('/workspaces/') || rows.some(row =>
     row.main.startsWith('/workspaces/') || row.entries.some(entry => entry.kind === 'route' && entry.location.startsWith('/workspaces/'))))
   const navMod = useLayoutNavModifier()
@@ -275,40 +287,78 @@ export function StripShell() {
 
   // Menu transitions move the focus: opening M2 focuses it ("focusing it into
   // the view"), closing a layer hands focus back to the column left of it.
+  const previousKey = useRef(key)
+  useEffect(() => {
+    if (mobile && previousKey.current !== key && pathname !== '/') setFocus(MAIN_COLUMN)
+    previousKey.current = key
+  }, [mobile, key, pathname, setFocus])
+
   const wasM1 = useRef(state.m1Open)
   useEffect(() => {
-    if (state.m1Open && !wasM1.current && !state.m2Open) setFocus('m1')
+    if (!mobile && state.m1Open && !wasM1.current && !state.m2Open) setFocus('m1')
     wasM1.current = state.m1Open
-  }, [state.m1Open, state.m2Open, setFocus])
+  }, [mobile, state.m1Open, state.m2Open, setFocus])
 
   const wasM2 = useRef(state.m2Open)
   useEffect(() => {
-    if (state.m2Open && !wasM2.current) setFocus('m2')
+    if (!mobile && state.m2Open && !wasM2.current) setFocus('m2')
     if (!state.m2Open && wasM2.current && focus === 'm2') setFocus(state.m1Open ? 'm1' : MAIN_COLUMN)
     wasM2.current = state.m2Open
-  }, [state.m2Open, state.m1Open, focus, setFocus])
+  }, [mobile, state.m2Open, state.m1Open, focus, setFocus])
   useEffect(() => {
-    if (!state.m1Open && focus === 'm1') setFocus(MAIN_COLUMN)
-  }, [state.m1Open, focus, setFocus])
+    if (!state.m1Open && focus === 'm1') setFocus(mobile ? 'm0' : MAIN_COLUMN)
+    if (!mobile && focus === 'm0') setFocus(state.m1Open ? 'm1' : MAIN_COLUMN)
+    if (mobile && pathname === '/' && focus === MAIN_COLUMN) setFocus(state.m2Open ? 'm2' : state.m1Open ? 'm1' : 'm0')
+  }, [mobile, pathname, state.m1Open, state.m2Open, focus, setFocus])
 
   // Focus → scroll the column into view (nearest edge, so a new canvas on
   // the right slides in without throwing the rest of the strip away).
-  useEffect(() => {
+  useLayoutEffect(() => {
     const scroller = scrollerRef.current
     const el = scroller?.querySelector<HTMLElement>(`[data-strip-col="${CSS.escape(focus)}"]`)
     if (!scroller || !el) return
-    return tweenScrollLeft(scroller, targetScrollLeft(scroller, el))
-  }, [focus, rows, activeRow, state.m1Open, state.m2Open])
+    if (!mobile) return tweenScrollLeft(scroller, targetScrollLeft(scroller, el))
+    const left = el.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft
+    const stop = tweenScrollLeft(scroller, left)
+    scroller.addEventListener('touchstart', stop, { passive: true, once: true })
+    return () => {
+      scroller.removeEventListener('touchstart', stop)
+      stop()
+    }
+  }, [mobile, focus, rows, activeRow, state.m1Open, state.m2Open, pathname])
+
+  // Native swipes also move the insertion point for the next canvas.
+  useEffect(() => {
+    const strip = scrollerRef.current
+    if (!mobile || !strip) return
+    const settle = () => {
+      const left = strip.getBoundingClientRect().left
+      for (const page of strip.querySelectorAll<HTMLElement>('[data-strip-col]')) {
+        if (Math.abs(page.getBoundingClientRect().left - left) < 1) {
+          setFocus(page.dataset.stripCol!)
+          break
+        }
+      }
+    }
+    let timer: number
+    const scroll = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(settle, 100)
+    }
+    strip.addEventListener('scroll', scroll)
+    return () => { clearTimeout(timer); strip.removeEventListener('scroll', scroll) }
+  }, [mobile, setFocus])
 
   const columns = useCallback((): string[] => {
     const row = rows[activeRow]
     return [
+      ...(mobile ? ['m0'] : []),
       ...(state.m1Open ? ['m1'] : []),
       ...(state.m2Open ? ['m2'] : []),
       ...(pathname !== '/' ? [MAIN_COLUMN] : []),
       ...(row ? row.entries.map((e) => e.id) : []),
     ]
-  }, [rows, activeRow, state.m1Open, state.m2Open, pathname])
+  }, [mobile, rows, activeRow, state.m1Open, state.m2Open, pathname])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -334,11 +384,38 @@ export function StripShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [columns, focus, setFocus, moveRow, rows.length, navMod])
 
+  // The phone strip retains the previous pages when navigating back.
+  const phoneMenu: MenuContextValue = {
+    ...menu,
+    toggleSection(section) {
+      if (section !== state.activeSection) menu.setSection(section)
+      setFocus('m1')
+    },
+    openM2(view, entityId) {
+      menu.openM2(view, entityId)
+      setFocus('m2')
+    },
+    openM2Drawer(section, view, entityId) {
+      menu.openM2Drawer(section, view, entityId)
+      setFocus('m2')
+    },
+    openM1Drawer(section) {
+      if (section !== state.activeSection) menu.setSection(section)
+      setFocus('m1')
+    },
+    goBack() {
+      if (focus === 'm1') setFocus('m0')
+      else if (focus === 'm2') setFocus('m1')
+      else menu.goBack()
+    },
+  }
+
   return (
-    <>
+    <MenuContext.Provider value={mobile ? phoneMenu : menu}>
       <div className="strip-shell flex h-viewport w-full overflow-hidden surface-desk gap-shell p-shell">
-        <MenuBar />
+        {!mobile && <MenuBar />}
         <div ref={scrollerRef} className="strip-scroller" style={{ '--strip-menu-space': `${(state.m1Open ? 280 : 0) + (state.m2Open ? menuWidth : 0)}px` } as CSSProperties}>
+          {mobile && <div className="strip-col" data-strip-col="m0"><MenuBar page /></div>}
           {state.m1Open && (
             <div
               data-strip-col="m1"
@@ -351,12 +428,12 @@ export function StripShell() {
           {state.m2Open && (
             <div
               data-strip-col="m2"
-              style={{ width: menuWidth, position: 'relative' }}
+              style={{ width: mobile ? undefined : menuWidth, position: 'relative' }}
               className={cn('strip-col strip-menu-col', focus === 'm2' && 'strip-col--focused')}
               onPointerDownCapture={() => setFocus('m2')}
             >
               <M2Content />
-              <MenuResizeHandle width={menuWidth} onResize={setMenuWidth} />
+              {!mobile && <MenuResizeHandle width={menuWidth} onResize={setMenuWidth} />}
             </div>
           )}
           <div className="strip-rows" style={{ transform: `translateY(${-activeRow * 100}%)` }}>
@@ -381,8 +458,7 @@ export function StripShell() {
         <ToolboxPanel />
       </div>
       <ToolboxFab />
-      <MobileMenuToggle />
       <LensFeedWidget />
-    </>
+    </MenuContext.Provider>
   )
 }
