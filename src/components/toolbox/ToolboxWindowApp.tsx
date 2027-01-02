@@ -18,7 +18,7 @@ import { useToolbox } from './use-toolbox'
 import type { T1View } from './toolbox-context'
 
 const HOME = '/toolbox'
-const VIEWS: Array<Exclude<T1View, null>> = ['apps', 'tools', 'agents', 'notifications']
+const VIEWS: Array<Exclude<T1View, null>> = ['apps', 'tools', 'agents', 'notifications', 'feedback']
 
 // Any route other than the toolbox's own goes to the opener; this window stays put.
 function ForwardNavigation() {

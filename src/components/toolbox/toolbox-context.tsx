@@ -35,7 +35,7 @@ import { HOST_ACTIONS, useToolboxWindowHost, useToolboxWindowRemote, type HostAc
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
-export type T1View = 'home' | 'apps' | 'tools' | 'agents' | 'notifications' | null
+export type T1View = 'home' | 'apps' | 'tools' | 'agents' | 'notifications' | 'feedback' | null
 export type ToolsTab = 'features' | 'timeline' | 'map' | 'lens'
 // Maps directly to synapsd feature sigil algebra: anyOf (OR), allOf (+ gate), noneOf (! exclude).
 export type FeatureMode = 'off' | 'anyOf' | 'allOf' | 'noneOf'

@@ -1,6 +1,6 @@
 import { useEscapeClose } from '@/hooks/useEscapeClose'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LayoutGrid, SlidersHorizontal, Brain, Bell, X, Maximize2, Minimize2, AppWindow, type LucideIcon } from 'lucide-react'
+import { LayoutGrid, SlidersHorizontal, Brain, Bell, Bug, X, Maximize2, Minimize2, AppWindow, type LucideIcon } from 'lucide-react'
 import { openToolboxWindow } from './toolbox-window-link'
 import { cn } from '@/lib/utils'
 import { DEFAULT_SIDE_PANEL_WIDTH } from '@/lib/panel-size'
@@ -10,6 +10,8 @@ import { type T1View } from './toolbox-context'
 import { HomePanel } from './panels/HomePanel'
 import { ToolsPanel } from './panels/ToolsPanel'
 import { AgentsPanel } from './panels/AgentsPanel'
+import { FeedbackPanel } from './panels/FeedbackPanel'
+import { useFeedback } from './panels/use-feedback'
 import { NotificationsPanel } from './panels/NotificationsPanel'
 import { AgentChatPanel } from './panels/AgentChatPanel'
 import { AppsPanel } from './panels/AppsPanel'
@@ -19,6 +21,7 @@ const TABS: Array<{ view: Exclude<T1View, null>; icon: LucideIcon; label: string
   { view: 'tools', icon: SlidersHorizontal, label: 'Filters' },
   { view: 'agents', icon: Brain, label: 'Agents' },
   { view: 'notifications', icon: Bell, label: 'Notifications' },
+  { view: 'feedback', icon: Bug, label: 'Feedback' },
 ]
 
 // Desktop width bounds. The panel is resizable (drag the left edge) and can be
@@ -97,6 +100,7 @@ export function ToolboxPanel({ detached = false }: { detached?: boolean }) {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
+  const feedback = useFeedback(t1Open && t1View === 'feedback')
   if (!t1Open || !t1View) return null
 
   return (
@@ -139,16 +143,17 @@ export function ToolboxPanel({ detached = false }: { detached?: boolean }) {
         className="flex h-[calc(3rem-1px)] shrink-0 items-center justify-between gap-1 border-b-4 px-2"
         style={activeAccentColor ? { borderBottomColor: activeAccentColor } : undefined}
       >
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 items-center gap-0.5">
           {TABS.map(({ view, icon: Icon, label }) => (
             <button
               key={view}
               type="button"
               onClick={() => setView(view)}
               aria-label={label}
+              aria-pressed={t1View === view}
               title={label}
               className={cn(
-                'flex h-10 w-11 items-center justify-center rounded-md transition-colors',
+                'flex h-10 w-10 min-w-0 items-center justify-center rounded-md transition-colors',
                 t1View === view
                   ? 'bg-muted text-foreground'
                   : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -202,6 +207,7 @@ export function ToolboxPanel({ detached = false }: { detached?: boolean }) {
           {t1View === 'tools' && <ToolsPanel />}
           {t1View === 'agents' && <AgentsPanel />}
           {t1View === 'notifications' && <NotificationsPanel />}
+          {t1View === 'feedback' && <FeedbackPanel feedback={feedback} />}
         </div>
 
         {/* T2 — agent chat overlay */}
