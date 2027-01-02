@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { ExternalLink, KeyRound, Loader2, Mail, Network, Plus, RefreshCw, Scale, ShieldAlert, SlidersHorizontal } from 'lucide-react'
 import { useSettingsMenuBack } from '@/components/common/use-settings-back'
 import { PageHeader } from '@/components/common/page-header'
@@ -61,7 +62,7 @@ export default function AdminAuthPage() {
   const backToSettings = useSettingsMenuBack()
   const { showToast } = useToast()
   const isAdmin = getCurrentUserFromToken()?.userType === 'admin'
-  const [server, setServer] = useState<Pick<AuthConfigResponse, 'configPath' | 'redirectUris'> | null>(null)
+  const [server, setServer] = useState<Pick<AuthConfigResponse, 'configPath' | 'redirectUris' | 'registrationProblems'> | null>(null)
   const [saved, setSaved] = useState<Draft | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   // Bumped whenever the draft is replaced wholesale (load, save, discard), so
@@ -77,7 +78,7 @@ export default function AdminAuthPage() {
 
   const adopt = useCallback((res: AuthConfigResponse) => {
     const next = toDraft(res.config)
-    setServer({ configPath: res.configPath, redirectUris: res.redirectUris })
+    setServer({ configPath: res.configPath, redirectUris: res.redirectUris, registrationProblems: res.registrationProblems })
     setSaved(next)
     setDraft(next)
     setRevision((r) => r + 1)
@@ -234,6 +235,15 @@ export default function AdminAuthPage() {
   return (
     <div className="mx-auto max-w-3xl p-6 pb-28">
       {header}
+
+      {server.registrationProblems.length > 0 && (
+        <div role="status" className="mb-6 rounded-md border border-destructive/40 p-3 text-sm">
+          <p className="font-medium">Sign-up is closed on this server</p>
+          <p className="text-muted-foreground">It cannot keep the workspaces of strangers apart yet, so neither sign-up nor a first Google or Facebook sign-in creates an account:</p>
+          <ul className="mt-1 list-disc pl-5">{server.registrationProblems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+          <Link to="/admin/isolation" className="mt-1 inline-block underline">Isolation & limits</Link>
+        </div>
+      )}
 
       <div key={revision} className="space-y-6">
         <Group title="Accounts on this server">

@@ -191,6 +191,8 @@ interface ActionRow {
   fileBackend: 'home' | 'data'
   fileInsert: string
   notifyReply: boolean
+  // script action: reach the internet
+  network: boolean
 }
 
 const emptyAction = (kind: ActionKey): ActionRow => ({
@@ -198,7 +200,7 @@ const emptyAction = (kind: ActionKey): ActionRow => ({
   kind, a: '', b: '', recursive: false, storeFrom: '', storeFolder: '', storeName: 'keep', storeMode: 'copy', storeConflict: 'rename',
   attachmentMime: 'application/pdf', attachmentName: '', attachmentInclude: '', attachmentExclude: '', attachmentPath: '{{YYYY}}/{{MM}}', includeInline: false,
   deleteSource: false, dlKind: 'auto', dlDepth: '2', dlTags: '', keepLast: true,
-  notePath: '', noteTitle: '', filePath: '', fileBackend: 'home', fileInsert: '', notifyReply: false,
+  notePath: '', noteTitle: '', filePath: '', fileBackend: 'home', fileInsert: '', notifyReply: false, network: false,
 })
 
 export interface RuleForm {
@@ -487,7 +489,7 @@ function buildRule(form: RuleForm, backends: Backend[] = []): HookRule {
     }
     if (row.kind === 'script' && a) {
       const output = buildOutput(row)
-      then.push({ action: 'script', path: a, ...(output ? { output } : {}) })
+      then.push({ action: 'script', path: a, ...(row.network ? { network: true } : {}), ...(output ? { output } : {}) })
     }
   }
 
@@ -680,7 +682,7 @@ function parseRule(rule: HookRule): RuleForm | null {
     } else if (act.action === 'script' && typeof act.path === 'string') {
       const out = parseOutput(act as Record<string, unknown>)
       if (!out) return null
-      actions.push({ ...emptyAction('script'), a: act.path, ...out })
+      actions.push({ ...emptyAction('script'), a: act.path, network: act.network === true, ...out })
     } else {
       return null
     }
@@ -779,7 +781,7 @@ function summarizeAction(a: HookRuleAction): string {
   if (a.action === 'delete') return 'delete from Canvas (keeps stored files/mail)'
   if (a.action === 'destroy') return '⚠ delete everywhere (index + storage)'
   if (a.action === 'agent') { const extras = summarizeOutput(a as Record<string, unknown>); return `ask agent "${a.slug}"${extras ? ` (${extras})` : ''}` }
-  if (a.action === 'script') { const extras = summarizeOutput(a as Record<string, unknown>); return `run ${a.path}${extras ? ` (${extras})` : ''}` }
+  if (a.action === 'script') { const extras = summarizeOutput(a as Record<string, unknown>); return `run ${a.path}${a.network === true ? ' with internet access' : ''}${extras ? ` (${extras})` : ''}` }
   return a.action
 }
 
@@ -1740,6 +1742,10 @@ export function RuleBuilder({ workspaceId, renderPlacements, onOpenJson, onShowR
                           <Input className={cn(inputClass, 'font-mono sm:max-w-md')} placeholder="scripts/my-script.sh" value={row.a} onChange={(e) => set({ a: e.target.value })} />
                         )}
                       </Field>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" checked={row.network} onChange={(e) => set({ network: e.target.checked })} />
+                        Allow internet access
+                      </label>
                       {outputControls('output')}
                     </div>
                   )}

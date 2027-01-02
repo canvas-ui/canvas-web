@@ -10,6 +10,10 @@ export interface AdminUser {
   status: 'active' | 'inactive' | 'pending' | 'deleted';
   createdAt: string;
   updatedAt: string;
+  /** The account's own disk limit, e.g. "20G"; "0" = no limit, "" = server default. */
+  storageQuota: string;
+  /** Measured use and the limit in force, in bytes. `used` is null until measured. */
+  storage: { used: number | null; limit: number | null; measuredAt: string | null } | null;
 }
 
 export interface CreateUserData {
@@ -21,6 +25,7 @@ export interface CreateUserData {
 }
 
 export interface UpdateUserData {
+  storageQuota?: string;
   name?: string;
   email?: string;
   password?: string;

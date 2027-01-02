@@ -80,6 +80,8 @@ export interface AuthConfigResponse {
   configPath: string
   config: AuthConfig
   /** What to register on each provider's OAuth client, as the server sends it. */
+  /** Why the server takes in no new accounts whatever the settings say; empty when it does. */
+  registrationProblems: string[]
   redirectUris: Record<SocialProvider, string>
 }
 

@@ -10,6 +10,7 @@ import { Plus, Trash, Edit2, X } from "lucide-react"
 import { adminService, AdminUser, CreateUserData, UpdateUserData } from "@/services/admin"
 import { getCurrentUserFromToken, getAuthConfig, requestEmailVerification } from "@/services/auth"
 import { matchesSearch } from '@/lib/search-text'
+import { formatBytes } from "@/services/workspace"
 
 // Define form data interface
 interface UserFormData {
@@ -18,6 +19,7 @@ interface UserFormData {
   password: string;
   userType: 'user' | 'admin';
   status: 'active' | 'inactive' | 'pending' | 'deleted';
+  storageQuota: string;
 }
 
 type PasswordPolicy = {
@@ -59,7 +61,8 @@ export default function AdminUsersPage() {
     email: '',
     password: '',
     userType: 'user',
-    status: 'active'
+    status: 'active',
+    storageQuota: ''
   })
 
   const { showToast } = useToast()
@@ -121,6 +124,12 @@ export default function AdminUsersPage() {
     if (!value) return '-'
     const d = new Date(value)
     return isNaN(d.getTime()) ? '-' : d.toLocaleString()
+  }
+
+  const formatStorage = (storage: AdminUser['storage']) => {
+    if (!storage?.limit) return 'No limit'
+    const used = storage.used === null ? 'not measured' : formatBytes(storage.used)
+    return `${used} of ${formatBytes(storage.limit)}`
   }
 
   const handleResendActivation = async (email: string) => {
@@ -217,7 +226,8 @@ export default function AdminUsersPage() {
         email: '',
         password: '',
         userType: 'user',
-        status: requireEmailVerification ? 'pending' : 'active'
+        status: requireEmailVerification ? 'pending' : 'active',
+        storageQuota: ''
       })
       setIsModalOpen(false)
 
@@ -261,7 +271,8 @@ export default function AdminUsersPage() {
         name: formData.name.trim().toLowerCase(),
         email: formData.email.trim(),
         userType: formData.userType,
-        status: formData.status
+        status: formData.status,
+        storageQuota: formData.storageQuota.trim()
       }
 
       // Only reset password if provided
@@ -320,7 +331,8 @@ export default function AdminUsersPage() {
       email: '',
       password: '',
       userType: 'user',
-      status: requireEmailVerification ? 'pending' : 'active'
+      status: requireEmailVerification ? 'pending' : 'active',
+      storageQuota: ''
     })
     setIsModalOpen(true)
   }
@@ -332,7 +344,8 @@ export default function AdminUsersPage() {
       email: user.email,
       password: '', // Don't pre-fill password for security
       userType: user.userType,
-      status: user.status
+      status: user.status,
+      storageQuota: user.storageQuota
     })
     setIsModalOpen(true)
   }
@@ -418,6 +431,7 @@ export default function AdminUsersPage() {
                     <th className="text-left p-3 font-medium">Email</th>
                     <th className="text-left p-3 font-medium">Type</th>
                     <th className="text-left p-3 font-medium">Status</th>
+                    <th className="text-left p-3 font-medium">Storage</th>
                     <th className="text-left p-3 font-medium">Created</th>
                     <th className="text-left p-3 font-medium">Updated</th>
                     <th className="text-right p-3 font-medium">Actions</th>
@@ -450,6 +464,7 @@ export default function AdminUsersPage() {
                           {user.status}
                         </span>
                       </td>
+                      <td className="p-3 whitespace-nowrap">{formatStorage(user.storage)}</td>
                       <td className="p-3">{formatDate(user.createdAt)}</td>
                       <td className="p-3">{formatDate(user.updatedAt)}</td>
                       <td className="p-3 text-right space-x-2">
@@ -582,6 +597,22 @@ export default function AdminUsersPage() {
                   <option value="deleted">Deleted</option>
                 </select>
               </div>
+
+              {editingUser && (
+                <div>
+                  <Label htmlFor="storageQuota">Storage quota</Label>
+                  <Input
+                    id="storageQuota"
+                    value={formData.storageQuota}
+                    onChange={(e) => setFormData(prev => ({ ...prev, storageQuota: e.target.value }))}
+                    placeholder="Server default"
+                    disabled={isCreating}
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    For example 20G. 0 means no limit, empty uses the server default.
+                  </p>
+                </div>
+              )}
 
               <div className="flex gap-2 pt-4">
                 <Button
