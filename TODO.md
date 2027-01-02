@@ -10,6 +10,39 @@ everything; only what has been thought through.
 
 ---
 
+## Dedicated public origin for shared canvases (design first)
+
+Let visitors open a shared canvas without a client certificate while the
+private app stays behind mTLS. Both hosts can terminate TLS at Nginx and
+use the same Canvas server. Design the public entry point and server access
+boundary together before implementing either.
+
+- Propose an optional server setting `CANVAS_PUBLIC_URL=https://pub.example.org`.
+  When set, generate `https://pub.example.org/<code>`. Otherwise use
+  `/pub/c/<code>` on the app origin. Centralize link generation across
+  `WorkspaceM2`, the workspace page and workspace settings. They currently
+  prepend `window.location.origin` to `share.url`.
+- Route the browser-visible path explicitly. An internal Nginx rewrite
+  leaves React Router looking at `/<code>`. Reserve asset and API paths.
+  Evaluate a small public entry point that reuses `PublicCanvasPage`,
+  renderers, widgets and themes without booting the authenticated shell.
+- Coordinate with canvas-server on how to identify public ingress reliably.
+  Enforce a default-deny policy at both the proxy and server. Expose only
+  the page, required static assets and share-scoped reads under
+  `/rest/v2/pub/c/<code>`, including document content and thumbnails.
+  Keep share management and private APIs inaccessible on the public host.
+- Design an isolated transport for live updates. The Socket.IO `/pub`
+  namespace currently shares the `/socket.io/` handshake with private clients.
+  The page should remain usable when live updates are unavailable.
+- Test both deployment modes in a fresh browser without a client certificate.
+  Check copied links, direct loads, refresh, previews, downloads, live updates,
+  invalid and revoked codes, and denial of private routes and unrelated files.
+  Verify the private host still requires mTLS in the two-host setup.
+
+Defer vanity URLs and per-canvas custom domains.
+
+---
+
 ## Screens and placed canvases (server task 109052)
 
 - The strip layout does not render a placed canvas. `ScreenHost` answers a
