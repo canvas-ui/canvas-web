@@ -1,3 +1,4 @@
+import { openEntry } from './open-entry'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -9,12 +10,6 @@ const DESK_ROW: CanvasRow = { key: 'desk', label: 'Desk', main: '/', mainExpande
 
 let seq = 0
 const nextId = () => `c${++seq}`
-
-function sameEntry(a: CanvasEntrySpec, b: CanvasEntry): boolean {
-  if (a.kind === 'route' && b.kind === 'route') return a.location === b.location
-  if (a.kind === 'document' && b.kind === 'document') return a.document.id === b.document.id && a.workspaceId === b.workspaceId
-  return false
-}
 
 // Strip-mode state host. Also provides SideViewContext, so every existing
 // "open to the side" caller (document lists, the relations panel, …) opens a
@@ -64,21 +59,11 @@ export function CanvasRowProvider({ children }: { children: ReactNode }) {
   const openCanvas = useCallback((entry: CanvasEntrySpec) => {
     const row = rowsRef.current[activeRowRef.current]
     if (!row) return
-    const existing = row.entries.find((e) => sameEntry(entry, e))
-    if (existing) {
-      setFocus(existing.id)
-      return
-    }
-    const created: CanvasEntry = { ...entry, id: nextId() }
-    // Insert right of the focused canvas so "open from canvas A" lands
-    // beside A, not at the far end of the row.
-    const at = row.entries.findIndex((e) => e.id === focusRef.current)
-    const entries = row.entries.slice()
-    entries.splice(at >= 0 ? at + 1 : 0, 0, created)
-    updateActive((r) => ({ ...r, entries }))
-    focusRef.current = created.id
-    setFocus(created.id)
-  }, [updateActive])
+    const next = openEntry(row.entries, focusRef.current, entry, mobile, nextId)
+    if (next.entries !== row.entries) updateActive(r => ({ ...r, entries: next.entries }))
+    focusRef.current = next.focus
+    setFocus(next.focus)
+  }, [mobile, updateActive])
 
   const openDocument = useCallback((document: Document, workspaceId: string) => {
     openCanvas({ kind: 'document', document, workspaceId })

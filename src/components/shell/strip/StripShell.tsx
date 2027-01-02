@@ -266,6 +266,7 @@ export function StripShell() {
     row.main.startsWith('/workspaces/') || row.entries.some(entry => entry.kind === 'route' && entry.location.startsWith('/workspaces/'))))
   const navMod = useLayoutNavModifier()
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const sliding = useRef(false)
 
   useEscapeClose(closeM1, state.m1Open && !state.m2Open)
   useEscapeClose(closeM2, state.m2Open)
@@ -319,7 +320,12 @@ export function StripShell() {
     if (!scroller || !el) return
     if (!mobile) return tweenScrollLeft(scroller, targetScrollLeft(scroller, el))
     const left = el.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft
-    const stop = tweenScrollLeft(scroller, left)
+    sliding.current = true
+    const cancel = tweenScrollLeft(scroller, left, () => { sliding.current = false })
+    const stop = () => {
+      sliding.current = false
+      cancel()
+    }
     scroller.addEventListener('touchstart', stop, { passive: true, once: true })
     return () => {
       scroller.removeEventListener('touchstart', stop)
@@ -332,6 +338,7 @@ export function StripShell() {
     const strip = scrollerRef.current
     if (!mobile || !strip) return
     const settle = () => {
+      if (sliding.current) return
       const left = strip.getBoundingClientRect().left
       for (const page of strip.querySelectorAll<HTMLElement>('[data-strip-col]')) {
         if (Math.abs(page.getBoundingClientRect().left - left) < 1) {
@@ -404,9 +411,9 @@ export function StripShell() {
       setFocus('m1')
     },
     goBack() {
-      if (focus === 'm1') setFocus('m0')
-      else if (focus === 'm2') setFocus('m1')
-      else menu.goBack()
+      const panels = columns()
+      const previous = panels[panels.indexOf(focus) - 1]
+      if (previous) setFocus(previous)
     },
   }
 
